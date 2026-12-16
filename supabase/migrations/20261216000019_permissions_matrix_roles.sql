@@ -79,7 +79,7 @@ as $$
   select coalesce(public.current_user_role() in ('owner', 'manager'), false);
 $$;
 
-create or replace function public.is_assigned_to_me(p_assignee_profile_id uuid, p_contractor_id uuid)
+create or replace function public.is_assigned_to_me(p_profile_id uuid, p_contractor_id uuid)
 returns boolean
 language sql
 stable
@@ -87,12 +87,15 @@ security definer
 set search_path = public
 as $$
   select
-    p_assignee_profile_id = auth.uid()
-    or exists (
-      select 1 from public.contractors c
-      where c.id = p_contractor_id
-        and c.profile_id = auth.uid()
-        and c.archived_at is null
+    p_profile_id = auth.uid()
+    or (
+      p_contractor_id is not null
+      and exists (
+        select 1 from public.contractors c
+        where c.id = p_contractor_id
+          and c.profile_id = auth.uid()
+          and c.archived_at is null
+      )
     );
 $$;
 
