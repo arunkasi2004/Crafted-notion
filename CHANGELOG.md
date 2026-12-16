@@ -11,7 +11,7 @@ All notable changes to **Crafted Notion - Studio CRM** are documented in this fi
 - Human-readable Postgres/RLS error translation helper (`src/lib/errors.ts`) across lead and CSV mutations, plus unit tests in `stageTransitions.test.ts`.
 
 ### Fixed
-- Restyled `ScheduleCalendar` (`src/index.css` `.cn-calendar`) to match Crafted Notion's Studio Desk palette (`#FFFFFF`, `#111111`, `#D9232A`), Fraunces/Inter typography, legend pills, event count badge, mobile `timeGridDay` view, and clean empty state.
+- Added FullCalendar v7 `monarchThemePlugin`, `@fullcalendar/react/skeleton.css`, `themes/monarch/theme.css`, and `themes/monarch/palettes/red.css` to `ScheduleCalendar.tsx` (fixing unstyled raw HTML calendar layout) and mapped `.cn-calendar` CSS custom properties (`--fc-monarch-*`) to Crafted Notion's palette (`#FFFFFF`, `#111111`, `#D9232A`), Fraunces headings, legend pills, event count badge, mobile `timeGridDay` view, and clean empty state.
 - Routed Designer lead stage transitions in `useBookSiteVisit` and `SiteVisitPage.handleMarkDone` through `save_designer_lead` RPC and corrected `['lead']` / `['settings', role]` React Query cache invalidation keys.
 - Hid `Rough Budget` target mapping in `CsvImportModal` for `designer` role so CSV imports comply with strict zero-money RLS.
 

@@ -1,9 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import FullCalendar from '@fullcalendar/react';
+import monarchThemePlugin from '@fullcalendar/react/themes/monarch';
 import dayGridPlugin from '@fullcalendar/react/daygrid';
 import timeGridPlugin from '@fullcalendar/react/timegrid';
 import interactionPlugin from '@fullcalendar/react/interaction';
+import '@fullcalendar/react/skeleton.css';
+import '@fullcalendar/react/themes/monarch/theme.css';
+import '@fullcalendar/react/themes/monarch/palettes/red.css';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarDays } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -162,9 +166,9 @@ export function ScheduleCalendar({ projectId }: ScheduleCalendarProps) {
         </div>
       ) : null}
 
-      <div className="cn-calendar overflow-hidden rounded-xl border border-border bg-card p-3 sm:p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)]">
+      <div className="cn-calendar overflow-hidden rounded-xl bg-card shadow-[0_1px_2px_rgba(17,17,17,0.03)]">
         <FullCalendar
-          plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
+          plugins={[monarchThemePlugin, dayGridPlugin, timeGridPlugin, interactionPlugin]}
           initialView={isNarrowScreen ? 'timeGridDay' : 'dayGridMonth'}
           headerToolbar={{
             left: 'prev,next today',
@@ -173,6 +177,7 @@ export function ScheduleCalendar({ projectId }: ScheduleCalendarProps) {
           }}
           dayMaxEvents={3}
           nowIndicator
+          scrollTime="09:00:00"
           height="auto"
           events={events}
           eventClick={(info) => {
