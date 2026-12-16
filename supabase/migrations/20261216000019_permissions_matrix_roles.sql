@@ -1491,9 +1491,6 @@ $$;
 revoke all on function public.generate_daily_studio_digest() from public;
 grant execute on function public.generate_daily_studio_digest() to service_role;
 
-revoke all on function public.generate_daily_studio_digest() from public;
-grant execute on function public.generate_daily_studio_digest() to service_role;
-
 -- 15. Tighten RPCs (estimate_material, guard_proposal_send, create_proposal_version, create_milestone_invoice)
 -- so Designer & Site Engineer never receive money or mutate proposals/invoices
 create or replace function public.estimate_material(
