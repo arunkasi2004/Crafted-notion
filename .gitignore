@@ -1,0 +1,26 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Builds
+dist
+dist-ssr
+*.local
+
+# Environment files (never commit keys or secrets)
+.env
+.env.*
+!.env.example
+
+# Tooling & test outputs
+.vercel
+.supabase
+playwright-report
+test-results
+coverage
+*.tsbuildinfo
+
+# OS / Editor
+.DS_Store
+Thumbs.db
