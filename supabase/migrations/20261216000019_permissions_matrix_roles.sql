@@ -263,7 +263,6 @@ select
   l.stage_entered_at,
   l.next_follow_up,
   l.project_size,
-  l.suggested_size,
   l.total_sq_ft,
   l.lost_reason,
   l.notes,
