@@ -16,6 +16,7 @@ dist-ssr
 # Tooling & test outputs
 .vercel
 .supabase
+supabase/.temp
 playwright-report
 test-results
 coverage
