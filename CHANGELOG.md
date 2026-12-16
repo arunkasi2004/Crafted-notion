@@ -2,6 +2,14 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.6.0] - Phase 5: Changes, Budget & Invoicing
+
+### Added
+- Added SQL migration (`20261216000016`) for `change_orders`, `approve_change_order()`, April–March FY `invoice_sequences` + `generate_invoice_number()`, GST split (`CGST` + `SGST` intra-state vs `IGST` inter-state) & flat tax recalculation, partial-payment balance tracking with auto-`Paid` transitions, `project_financials` SQL view (`budget_total`, `spent_total`, `remaining_amount`, `percent_used`, `over_90_percent`), `mark_overdue_invoices()`, and `generate_daily_studio_digest()`.
+- Extended `get-public-doc` and `sign-public-doc` Edge Functions for `/a/:token` Change Order approvals and added `daily-job` Edge Function.
+- Built `ProjectChangesTab`, `ProjectInvoicesTab` (GST breakdown, milestone invoices, partial/manual payments with 10s undo, lazy-loaded `InvoicePdfDocument`), PO `Mark Paid` / `Mark Unpaid` toggle on `OrdersPage`, live `project_financials` header metrics, and `Over 90% budget` / `Invoices due & overdue` panels on `TodayPage`.
+- Added `supabase/tests/rls_phase5.sql`, Vitest `finance.test.ts`, and Playwright `phase5-finance.spec.ts`.
+
 ## [0.5.1] - Phase 4 RLS Hotfix
 
 ### Fixed

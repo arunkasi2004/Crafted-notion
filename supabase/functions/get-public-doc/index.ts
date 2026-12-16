@@ -177,5 +177,72 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  // 3. Check Change Orders (/a/:token)
+  const { data: changeOrder } = await admin
+    .from('change_orders')
+    .select(
+      'id, project_id, co_number, title, description, reason, cost_impact, time_impact_days, status, sent_at, approved_at, token_expires_at, token_revoked_at'
+    )
+    .eq('secret_token', token)
+    .is('archived_at', null)
+    .maybeSingle();
+
+  if (changeOrder) {
+    if (changeOrder.token_revoked_at) return jsonResponse({ error: 'This link has been revoked' }, 410);
+    if (changeOrder.token_expires_at && new Date(changeOrder.token_expires_at).getTime() < Date.now()) {
+      return jsonResponse({ error: 'This link has expired' }, 410);
+    }
+
+    const [projectRes, signaturesRes, settingsRes] = await Promise.all([
+      admin
+        .from('projects')
+        .select('id, name, site_address, budget, client_id')
+        .eq('id', changeOrder.project_id)
+        .maybeSingle(),
+      admin
+        .from('signatures')
+        .select('id, signer_name, decision, signed_at')
+        .eq('entity_type', 'change_order')
+        .eq('entity_id', changeOrder.id)
+        .order('signed_at', { ascending: false })
+        .limit(1),
+      admin
+        .from('settings')
+        .select('company_name, address, phone, email, currency, timezone')
+        .is('archived_at', null)
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    let clientName: string | null = null;
+    if (projectRes.data?.client_id) {
+      const { data: client } = await admin
+        .from('clients')
+        .select('name')
+        .eq('id', projectRes.data.client_id)
+        .maybeSingle();
+      clientName = client?.name ?? null;
+    }
+
+    return jsonResponse({
+      kind: 'change_order',
+      changeOrder,
+      project: projectRes.data
+        ? {
+            name: projectRes.data.name,
+            site_address: projectRes.data.site_address,
+            budget: projectRes.data.budget,
+            client_name: clientName,
+          }
+        : null,
+      signature: signaturesRes.data?.[0] ?? null,
+      company: settingsRes.data ?? {
+        company_name: 'Crafted Notion',
+        currency: 'INR',
+        timezone: 'Asia/Kolkata',
+      },
+    });
+  }
+
   return jsonResponse({ error: 'Document not found' }, 404);
 });

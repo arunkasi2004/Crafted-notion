@@ -1,12 +1,13 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, CalendarClock, CalendarDays, Plus } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CalendarClock, CalendarDays, Plus, Receipt } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/features/auth/authContext';
+import { useAllProjectFinancials, useOutstandingInvoices } from '@/features/finance/hooks';
 import { NewLeadModal } from '@/features/leads/NewLeadModal';
 import { useUpdateLead } from '@/features/leads/hooks';
 import type { LeadRow } from '@/features/leads/schemas';
@@ -35,6 +36,18 @@ export function TodayPage() {
   const updateLead = useUpdateLead();
   const { data: allTasks = [] } = useProjectTasks();
   const { data: allPunchItems = [] } = usePunchItems();
+  const scopedOwnerId = !(isOwner && studioWide) && user?.id ? user.id : undefined;
+  const { data: projectFinancials = [] } = useAllProjectFinancials(scopedOwnerId);
+  const { data: outstandingInvoices = [] } = useOutstandingInvoices(scopedOwnerId);
+
+  const overBudgetProjects = useMemo(
+    () => projectFinancials.filter((pf) => pf.over_90_percent),
+    [projectFinancials]
+  );
+  const overdueInvoices = useMemo(
+    () => outstandingInvoices.filter((inv) => inv.status === 'Overdue'),
+    [outstandingInvoices]
+  );
 
   const { data: leads = [], isLoading } = useQuery({
     queryKey: ['today', 'leads', isOwner && studioWide ? 'studio' : user?.id],
@@ -230,13 +243,19 @@ export function TodayPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Payments due</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">0</CardTitle>
+            <CardTitle className="text-3xl tabular-nums">
+              {outstandingInvoices.length}
+            </CardTitle>
           </CardHeader>
         </Card>
-        <Card>
+        <Card className={overBudgetProjects.length > 0 ? 'border-primary/60' : undefined}>
           <CardHeader className="pb-2">
             <CardDescription>Over 90% budget</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">0</CardTitle>
+            <CardTitle
+              className={`text-3xl tabular-nums ${overBudgetProjects.length > 0 ? 'text-primary' : ''}`}
+            >
+              {overBudgetProjects.length}
+            </CardTitle>
           </CardHeader>
         </Card>
       </div>
@@ -350,6 +369,80 @@ export function TodayPage() {
             ))}
           </CardContent>
         </Card>
+      )}
+
+      {(overBudgetProjects.length > 0 || overdueInvoices.length > 0 || outstandingInvoices.length > 0) && (
+        <div className="grid gap-6 md:grid-cols-2">
+          {overBudgetProjects.length > 0 && (
+            <Card className="border-primary/50">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-primary">
+                  <AlertTriangle className="h-5 w-5" />
+                  <span>Projects at 90%+ budget</span>
+                </CardTitle>
+                <CardDescription>
+                  Paid POs plus logged labour have reached 90% or more of project budget.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {overBudgetProjects.map((pf) => (
+                  <Link
+                    key={pf.project_id}
+                    to={`/projects/${pf.project_id}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 hover:bg-secondary/40"
+                  >
+                    <div>
+                      <p className="font-semibold text-foreground">{pf.project_name}</p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        Spent {formatCurrency(pf.spent_total, currency)} /{' '}
+                        {formatCurrency(pf.budget_total, currency)}
+                      </p>
+                    </div>
+                    <Badge>{pf.percent_used}% used</Badge>
+                  </Link>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {outstandingInvoices.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Receipt className="h-5 w-5 text-primary" />
+                  <span>Invoices due &amp; overdue</span>
+                </CardTitle>
+                <CardDescription>
+                  {overdueInvoices.length > 0
+                    ? `${overdueInvoices.length} invoice(s) past due date.`
+                    : 'Sent invoices awaiting client payment.'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {outstandingInvoices.slice(0, 6).map((inv) => (
+                  <Link
+                    key={inv.id}
+                    to={`/projects/${inv.project_id}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 hover:bg-secondary/40"
+                  >
+                    <div>
+                      <p className="font-semibold text-foreground">
+                        {inv.invoice_number}
+                        {inv.projects?.name ? ` · ${inv.projects.name}` : ''}
+                      </p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        Due {inv.due_date} · Balance {formatCurrency(inv.balance_due, currency)}
+                      </p>
+                    </div>
+                    <Badge variant={inv.status === 'Overdue' ? 'default' : 'outline'}>
+                      {inv.status}
+                    </Badge>
+                  </Link>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
       )}
 
       {dueDeliveries.length > 0 && (

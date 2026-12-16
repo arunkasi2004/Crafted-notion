@@ -259,6 +259,25 @@ export function OrdersPage() {
     toast.success(`PO marked ${status}`);
   };
 
+  const handleTogglePoPaid = async (po: PurchaseOrderRow) => {
+    const nextPaymentStatus = po.payment_status === 'Paid' ? 'Unpaid' : 'Paid';
+    const paidAt = nextPaymentStatus === 'Paid' ? new Date().toISOString().slice(0, 10) : null;
+    const { error } = await supabase
+      .from('purchase_orders')
+      .update({ payment_status: nextPaymentStatus, paid_at: paidAt })
+      .eq('id', po.id);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: ['purchase_orders'] });
+    void queryClient.invalidateQueries({ queryKey: ['project_financials'] });
+    if (selectedPo?.id === po.id) {
+      setSelectedPo((prev) => (prev ? { ...prev, payment_status: nextPaymentStatus } : null));
+    }
+    toast.success(`PO marked ${nextPaymentStatus}`);
+  };
+
   const handleEmailVendor = async (po: PurchaseOrderRow) => {
     if (!po.vendors?.email) {
       toast.error('Vendor has no email configured');
@@ -391,6 +410,13 @@ export function OrdersPage() {
                       <span className="font-semibold tabular-nums">
                         {formatCurrency(po.total_cost, currency)}
                       </span>
+                      <Button
+                        type="button"
+                        variant={po.payment_status === 'Paid' ? 'outline' : 'secondary'}
+                        onClick={() => void handleTogglePoPaid(po)}
+                      >
+                        {po.payment_status === 'Paid' ? 'Mark Unpaid' : 'Mark Paid'}
+                      </Button>
                       <Button type="button" variant="outline" onClick={() => setSelectedPo(po)}>
                         Manage
                       </Button>
@@ -602,7 +628,14 @@ export function OrdersPage() {
                   </option>
                 ))}
               </Select>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant={selectedPo.payment_status === 'Paid' ? 'outline' : 'secondary'}
+                  onClick={() => void handleTogglePoPaid(selectedPo)}
+                >
+                  {selectedPo.payment_status === 'Paid' ? 'Paid (Mark Unpaid)' : 'Mark Paid'}
+                </Button>
                 <Button
                   type="button"
                   variant="outline"

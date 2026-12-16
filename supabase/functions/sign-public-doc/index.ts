@@ -67,6 +67,27 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ ok: true, result: data }, 200);
   }
 
+  if (kind === 'change_order') {
+    if (decision !== 'approved' && decision !== 'declined') {
+      return jsonResponse({ error: 'Decision must be approved or declined' }, 400);
+    }
+
+    const { data, error } = await admin.rpc('approve_change_order', {
+      p_token: token,
+      p_signer_name: signerName,
+      p_decision: decision,
+      p_comment: comment,
+      p_ip: ipAddress,
+      p_user_agent: userAgent,
+    });
+
+    if (error) {
+      return jsonResponse({ error: error.message }, 400);
+    }
+
+    return jsonResponse({ ok: true, result: data }, 200);
+  }
+
   if (decision !== 'accepted' && decision !== 'declined') {
     return jsonResponse({ error: 'Decision must be accepted or declined' }, 400);
   }

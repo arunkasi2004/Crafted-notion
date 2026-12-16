@@ -13,6 +13,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
 import { ProjectBoardsTab } from '@/features/boards/ProjectBoardsTab';
+import { ProjectChangesTab } from '@/features/finance/ProjectChangesTab';
+import { ProjectInvoicesTab } from '@/features/finance/ProjectInvoicesTab';
+import { useProjectFinancials } from '@/features/finance/hooks';
 import { MaterialEstimatorModal } from '@/features/orders/MaterialEstimatorModal';
 import { useProjectOrderSummaries } from '@/features/orders/hooks';
 import { ProjectScheduleTab } from '@/features/schedule/ProjectScheduleTab';
@@ -56,9 +59,9 @@ export function ProjectDetailPage() {
     clientQuery,
     roomsQuery,
     proposalsQuery,
-    invoicesQuery,
     attachmentsQuery,
   } = useProjectDetail(id);
+  const { data: financials } = useProjectFinancials(id);
   const { data: projectOrders = [] } = useProjectOrderSummaries(id);
   const updateProject = useUpdateProject();
   const archiveProject = useArchiveProject();
@@ -67,7 +70,6 @@ export function ProjectDetailPage() {
   const client = clientQuery.data;
   const rooms = roomsQuery.data ?? [];
   const proposals = proposalsQuery.data ?? [];
-  const invoices = invoicesQuery.data ?? [];
   const attachments = useMemo(() => attachmentsQuery.data ?? [], [attachmentsQuery.data]);
 
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
@@ -250,8 +252,11 @@ export function ProjectDetailPage() {
   }
 
   const totalArea = rooms.reduce((sum, r) => sum + Number(r.floor_sq_ft), 0);
-  const spent = 0; // Paid POs + logged labour arrive in Phases 3-5
-  const remaining = Math.max(0, Number(project.budget) - spent);
+  const budgetTotal = financials ? Number(financials.budget_total) : Number(project.budget);
+  const spent = financials ? Number(financials.spent_total) : 0;
+  const remaining = financials ? Number(financials.remaining_amount) : budgetTotal - spent;
+  const percentUsed = financials ? Number(financials.percent_used) : 0;
+  const over90 = financials ? financials.over_90_percent : false;
 
   return (
     <div className="space-y-6">
@@ -300,19 +305,38 @@ export function ProjectDetailPage() {
         <Card>
           <CardHeader className="pb-3">
             <CardDescription>Budget</CardDescription>
-            <CardTitle className="tabular-nums">{formatCurrency(project.budget, currency)}</CardTitle>
+            <CardTitle className="tabular-nums">{formatCurrency(budgetTotal, currency)}</CardTitle>
+            {financials && Number(financials.approved_change_orders_total) !== 0 && (
+              <p className="text-xs text-muted-foreground tabular-nums">
+                Includes {Number(financials.approved_change_orders_total) >= 0 ? '+' : ''}
+                {formatCurrency(financials.approved_change_orders_total, currency)} approved COs
+              </p>
+            )}
           </CardHeader>
         </Card>
-        <Card>
+        <Card className={over90 ? 'border-primary/60' : undefined}>
           <CardHeader className="pb-3">
-            <CardDescription>Spent</CardDescription>
+            <div className="flex items-center justify-between gap-2">
+              <CardDescription>Spent ({percentUsed}%)</CardDescription>
+              {over90 && <Badge>90%+ Budget</Badge>}
+            </div>
             <CardTitle className="tabular-nums">{formatCurrency(spent, currency)}</CardTitle>
+            {financials && (
+              <p className="text-xs text-muted-foreground tabular-nums">
+                POs {formatCurrency(financials.paid_po_total, currency)} + Labour{' '}
+                {formatCurrency(financials.labour_cost_total, currency)}
+              </p>
+            )}
           </CardHeader>
         </Card>
         <Card>
           <CardHeader className="pb-3">
             <CardDescription>Remaining</CardDescription>
-            <CardTitle className="tabular-nums">{formatCurrency(remaining, currency)}</CardTitle>
+            <CardTitle
+              className={`tabular-nums ${remaining < 0 ? 'text-primary' : ''}`}
+            >
+              {formatCurrency(remaining, currency)}
+            </CardTitle>
           </CardHeader>
         </Card>
         <Card>
@@ -571,39 +595,12 @@ export function ProjectDetailPage() {
       )}
 
       {activeTab === 'Invoices' && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Invoices</CardTitle>
-            <CardDescription>
-              Deposit invoices generate automatically when a client accepts a proposal online.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {invoices.length === 0 ? (
-              <p className="text-base text-muted-foreground">No invoices created yet.</p>
-            ) : (
-              invoices.map((inv) => (
-                <div
-                  key={inv.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold">{inv.invoice_number}</span>
-                      <Badge>{inv.status}</Badge>
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      Due: {inv.due_date} · {inv.notes ?? ''}
-                    </p>
-                  </div>
-                  <span className="text-lg font-semibold tabular-nums">
-                    {formatCurrency(inv.total_amount, currency)}
-                  </span>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+        <ProjectInvoicesTab
+          projectId={project.id}
+          projectName={project.name}
+          client={client}
+          proposals={proposals}
+        />
       )}
 
       {activeTab === 'Files' && (
@@ -704,14 +701,12 @@ export function ProjectDetailPage() {
       {activeTab === 'Schedule' && <ProjectScheduleTab projectId={project.id} rooms={rooms} />}
 
       {activeTab === 'Changes' && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Changes</CardTitle>
-            <CardDescription>
-              Change orders with online client approval arrive in Phase 5.
-            </CardDescription>
-          </CardHeader>
-        </Card>
+        <ProjectChangesTab
+          projectId={project.id}
+          projectName={project.name}
+          clientName={client?.name}
+          clientPhone={client?.phone}
+        />
       )}
 
       <MaterialEstimatorModal
