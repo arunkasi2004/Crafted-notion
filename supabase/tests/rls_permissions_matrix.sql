@@ -59,8 +59,8 @@ begin
 
   insert into public.vendors (name) values ('Matrix Vendor') returning id into v_vendor_id;
   insert into public.products (sku, name, vendor_id) values ('MAT-001', 'Oak Flooring', v_vendor_id) returning id into v_product_id;
-  insert into public.product_trade_prices (product_id, cost) values (v_product_id, 400.00);
-  insert into public.product_retail_prices (product_id, price) values (v_product_id, 650.00);
+  insert into public.product_trade_prices (product_id, unit_cost) values (v_product_id, 400.00);
+  insert into public.product_retail_prices (product_id, unit_price) values (v_product_id, 650.00);
 
   insert into public.purchase_orders (project_id, vendor_id, po_number, total_cost)
   values (v_project_id, v_vendor_id, 'PO-MAT-1', 50000.00) returning id into v_po_id;
