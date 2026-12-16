@@ -2,6 +2,11 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.6.1] - Phase 5 Change Order Signature Hotfix
+
+### Fixed
+- Added SQL migration (`20261216000017`) mapping `approve_change_order()` decision values (`approved` / `accepted` / `declined`) to `signatures_decision_check` (`accepted` / `declined`) while setting `change_orders.status` to `Approved` / `Declined`.
+
 ## [0.6.0] - Phase 5: Changes, Budget & Invoicing
 
 ### Added
