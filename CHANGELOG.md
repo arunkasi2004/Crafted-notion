@@ -2,6 +2,11 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.5.1] - Phase 4 RLS Hotfix
+
+### Fixed
+- Added SQL migration (`20261216000015`) updating `projects_select_scoped` to evaluate `owner_id`, `member_ids`, and `created_by` directly on the row instead of self-querying `public.projects` via `can_access_project(id)`, fixing `INSERT ... RETURNING` failures for Designers in both `ProjectsPage` and `rls_phase4.sql`.
+
 ## [0.5.0] - Phase 4: Schedule & Site Work
 
 ### Added
