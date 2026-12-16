@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useId, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Button } from './button';
 import { cn } from '@/lib/utils';
@@ -20,35 +21,44 @@ export function Modal({
   children,
   maxWidthClassName = 'max-w-lg',
 }: ModalProps) {
+  const titleId = useId();
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prevOverflow;
+    };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="cn-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
+      className="cn-backdrop-enter fixed inset-0 z-[100] flex items-end justify-center bg-black/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="modal-title"
+      aria-labelledby={titleId}
       onClick={onClose}
     >
       <div
         className={cn(
-          'cn-modal-enter w-full max-h-[92vh] overflow-y-auto rounded-t-xl border border-border bg-card p-6 shadow-xl sm:rounded-xl',
+          'cn-modal-enter w-full max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-border bg-card p-5 shadow-[0_24px_60px_-16px_rgba(17,17,17,0.28)] sm:rounded-xl sm:p-6',
           maxWidthClassName
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-border">
-          <div>
-            <h2 id="modal-title" className="text-xl font-semibold text-foreground">
+        <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
+          <div className="min-w-0">
+            <h2 id={titleId} className="font-headline text-xl font-semibold text-foreground">
               {title}
             </h2>
             {description && (
@@ -61,12 +71,14 @@ export function Modal({
             size="icon"
             aria-label="Close dialog"
             onClick={onClose}
+            className="shrink-0"
           >
             <X className="h-5 w-5" />
           </Button>
         </div>
         <div className="pt-4">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

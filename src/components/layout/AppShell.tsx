@@ -113,13 +113,13 @@ export function AppShell() {
   }, []);
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-background text-foreground flex flex-col md:flex-row">
-      {/* Desktop Left Sidebar (7 items max per PRD Section 7, collapsible) */}
+    <div className="min-h-screen overflow-x-clip bg-background text-foreground flex flex-col md:flex-row">
+      {/* Desktop Left Sidebar (7 items max per PRD Section 7, collapsible & sticky) */}
       <aside
         aria-label="Primary navigation"
         className={cn(
-          'hidden md:flex md:flex-col md:border-r md:border-border md:bg-card md:py-5 md:justify-between shrink-0 transition-[width] duration-200 ease-out',
-          sidebarCollapsed ? 'md:w-[76px] md:px-2.5' : 'md:w-64 md:px-4'
+          'hidden md:sticky md:top-0 md:flex md:h-screen md:flex-col md:overflow-y-auto md:border-r md:border-border md:bg-card md:py-5 md:justify-between shrink-0 transition-[width] duration-200 ease-out',
+          sidebarCollapsed ? 'md:w-[76px] md:px-2' : 'md:w-64 md:px-4'
         )}
       >
         <div className="space-y-6">
@@ -177,8 +177,8 @@ export function AppShell() {
                 }}
                 className={({ isActive }) =>
                   cn(
-                    'flex min-h-[44px] items-center rounded-full py-2 text-base font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-4',
+                    'flex min-h-[44px] items-center rounded-full text-base font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    sidebarCollapsed ? 'mx-auto h-11 w-11 justify-center p-0' : 'gap-3 px-4 py-2',
                     isActive
                       ? 'bg-accent text-accent-foreground font-semibold'
                       : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
@@ -232,7 +232,7 @@ export function AppShell() {
 
       <div className="flex-1 flex flex-col min-w-0">
         {/* Sticky Top Utility Bar (Global Search + Live Notifications) */}
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-4 py-3 backdrop-blur md:px-8">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-4 py-3 backdrop-blur md:px-8">
           <div className="flex items-center gap-2 md:hidden">
             <CraftedNotionLogo variant="light" showSubtitle={false} className="scale-75 origin-left" />
           </div>

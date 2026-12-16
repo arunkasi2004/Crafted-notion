@@ -375,6 +375,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
               id={listboxId}
               role="listbox"
               aria-label={ariaLabel ?? 'Options'}
+              onClick={(e) => e.stopPropagation()}
               style={{
                 position: 'fixed',
                 top: menuPos.top,

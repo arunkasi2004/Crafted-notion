@@ -16,6 +16,8 @@ All notable changes to **Crafted Notion - Studio CRM** are documented in this fi
 - Routed Designer lead stage transitions in `useBookSiteVisit` and `SiteVisitPage.handleMarkDone` through `save_designer_lead` RPC and corrected `['lead']` / `['settings', role]` React Query cache invalidation keys.
 - Hid `Rough Budget` target mapping in `CsvImportModal` for `designer` role so CSV imports comply with strict zero-money RLS.
 
+- Portal-rendered `<Modal>` (`createPortal` to `document.body` at `z-[100]` with scroll-lock), `overflow-x-clip` shell with `md:sticky` collapsible desktop sidebar (`mx-auto h-11 w-11` collapsed pills), non-trapping `cn-page-enter` animations (`transform: none` end state), and outside-click/`Escape` dismissal on `NotificationsBell` so dialogs and popovers never clip under the sticky header on any page.
+
 ## [0.9.0] - Performance & Smoothness Pass
 
 ### Added
