@@ -6,6 +6,7 @@ All notable changes to **Crafted Notion - Studio CRM** are documented in this fi
 
 ### Added
 - Collapsible desktop sidebar navigation (`w-64` ↔ `w-[76px]`, persisted in `localStorage`) with tooltips and centered active pill states in `AppShell.tsx`.
+- Studio Desk custom `<Select>` dropdown (`src/components/ui/select.tsx` + `select.test.tsx`) replacing native OS `<select>` menus across all forms and filters with portal-positioned listboxes, keyboard/typeahead navigation, auto-flipping, Crafted Red active indicators, and full `react-hook-form` support.
 - Delete warning confirmation dialog (`ConfirmDeleteLeadModal`) on both Leads board/list and Lead Detail, keeping the 10-second Undo action.
 - Plain-English lead pipeline transition rules (`evaluateLeadStageTransition` + `StageActionModals`): blocks moving converted `Won` leads backward with a direct link to the project, prompts for a reason + follow-up date when reopening `Won`/`Lost` leads (logged to timeline activities), and offers inline `Small`/`Medium`/`Large` selection before `Proposal sent`.
 - Human-readable Postgres/RLS error translation helper (`src/lib/errors.ts`) across lead and CSV mutations, plus unit tests in `stageTransitions.test.ts`.
