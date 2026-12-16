@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import {
   BarChart3,
@@ -5,6 +6,7 @@ import {
   CalendarCheck,
   LogOut,
   Package,
+  Search,
   Settings,
   Users,
   UserSquare2,
@@ -13,6 +15,8 @@ import { CraftedNotionLogo } from '@/components/brand/CraftedNotionLogo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/authContext';
+import { GlobalSearchModal } from '@/features/today/GlobalSearchModal';
+import { NotificationsBell } from '@/features/today/NotificationsBell';
 import { cn } from '@/lib/utils';
 
 const NAV_ITEMS = [
@@ -27,6 +31,26 @@ const NAV_ITEMS = [
 
 export function AppShell() {
   const { profile, user, signOut } = useAuth();
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+      if (e.key === '/') {
+        const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          e.preventDefault();
+          setSearchOpen(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col md:flex-row">
@@ -86,29 +110,52 @@ export function AppShell() {
         </div>
       </aside>
 
-      {/* Mobile Top Header */}
-      <header className="flex items-center justify-between border-b border-border bg-card px-4 py-3 md:hidden">
-        <CraftedNotionLogo variant="light" showSubtitle={false} className="scale-75 origin-left" />
-        <div className="flex items-center gap-2">
-          <Badge>{profile?.role ?? 'member'}</Badge>
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Utility Bar (Global Search + Live Notifications) */}
+        <header className="flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 md:px-8">
+          <div className="flex items-center gap-2 md:hidden">
+            <CraftedNotionLogo variant="light" showSubtitle={false} className="scale-75 origin-left" />
+          </div>
+
           <Button
             type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Sign out"
-            onClick={() => void signOut()}
+            variant="outline"
+            onClick={() => setSearchOpen(true)}
+            className="flex-1 max-w-md justify-between text-muted-foreground font-normal"
           >
-            <LogOut className="h-5 w-5" />
+            <span className="flex items-center gap-2 truncate">
+              <Search className="h-4 w-4 shrink-0" />
+              <span className="truncate">Search leads, clients...</span>
+            </span>
+            <kbd className="hidden sm:inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-xs">
+              /
+            </kbd>
           </Button>
-        </div>
-      </header>
 
-      {/* Main Content */}
-      <main className="flex-1 pb-24 md:pb-10">
-        <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
-          <Outlet />
-        </div>
-      </main>
+          <div className="flex items-center gap-2">
+            <NotificationsBell />
+            <div className="md:hidden flex items-center gap-1">
+              <Badge>{profile?.role ?? 'member'}</Badge>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Sign out"
+                onClick={() => void signOut()}
+              >
+                <LogOut className="h-5 w-5" />
+              </Button>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Content */}
+        <main className="flex-1 pb-24 md:pb-10">
+          <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">
+            <Outlet />
+          </div>
+        </main>
+      </div>
 
       {/* Mobile Bottom Navigation Bar */}
       <nav
@@ -131,6 +178,8 @@ export function AppShell() {
           </NavLink>
         ))}
       </nav>
+
+      <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>
   );
 }

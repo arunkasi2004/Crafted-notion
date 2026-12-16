@@ -63,3 +63,24 @@ insert into public.lookup_values (kind, label, sort_order) values
   ('product_category', 'Hardware & Fittings', 50),
   ('product_category', 'Paint & Wallcoverings', 60)
 on conflict (kind, label) do nothing;
+
+-- Default public enquiry form (Phase 1)
+insert into public.enquiry_forms (
+  slug,
+  title,
+  description,
+  default_source,
+  default_project_type,
+  default_follow_up_days,
+  thank_you_message
+)
+values (
+  'studio',
+  'Design your space with Crafted Notion',
+  'Share your project details below and one of our designers will reach out within one business day.',
+  'Website',
+  'Full Home Interior',
+  1,
+  'Thank you! Your enquiry has been received by Crafted Notion. A designer will contact you shortly.'
+)
+on conflict (slug) do nothing;

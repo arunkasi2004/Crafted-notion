@@ -1,0 +1,294 @@
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Archive, Pencil, Plus, Search } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Modal } from '@/components/ui/modal';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
+import { useSettings } from '@/features/settings/hooks';
+import { formatDateTimeToSecond } from '@/lib/format';
+import { useArchiveClient, useClients, useSaveClient } from './hooks';
+import { clientFormSchema, type ClientFormInput, type ClientRow } from './schemas';
+
+export function ClientsPage() {
+  const [search, setSearch] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingClient, setEditingClient] = useState<ClientRow | null>(null);
+  const [showMore, setShowMore] = useState(false);
+
+  const { data: settings } = useSettings();
+  const { data: clients = [], isLoading } = useClients(search);
+  const saveClient = useSaveClient();
+  const archiveClient = useArchiveClient();
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<ClientFormInput>({
+    resolver: zodResolver(clientFormSchema),
+  });
+
+  const openCreate = () => {
+    setEditingClient(null);
+    setShowMore(false);
+    reset({
+      name: '',
+      phone: '',
+      email: '',
+      billing_address: '',
+      site_address: '',
+      state: '',
+      style_notes: '',
+      palette: '',
+      notes: '',
+    });
+    setModalOpen(true);
+  };
+
+  const openEdit = (client: ClientRow) => {
+    setEditingClient(client);
+    setShowMore(true);
+    reset({
+      name: client.name,
+      phone: client.phone ?? '',
+      email: client.email ?? '',
+      billing_address: client.billing_address ?? '',
+      site_address: client.site_address ?? '',
+      state: client.state ?? '',
+      style_notes: client.style_notes ?? '',
+      palette: client.palette ?? '',
+      notes: client.notes ?? '',
+    });
+    setModalOpen(true);
+  };
+
+  const onSubmit = async (values: ClientFormInput) => {
+    await saveClient.mutateAsync({ id: editingClient?.id, values });
+    setModalOpen(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Clients</h1>
+          <p className="text-base text-muted-foreground">
+            Client contacts, site addresses, and design preferences.
+          </p>
+        </div>
+        <Button type="button" onClick={openCreate}>
+          <Plus className="h-4 w-4" />
+          <span>New client</span>
+        </Button>
+      </div>
+
+      <div className="relative max-w-md">
+        <Search className="pointer-events-none absolute left-3 top-3.5 h-5 w-5 text-muted-foreground" />
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search clients by name, phone, email, or state..."
+          className="pl-10"
+        />
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-3">
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      ) : clients.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center gap-4 py-12 text-center">
+            <p className="text-base text-muted-foreground">
+              No clients yet. Add your first client or convert a won lead.
+            </p>
+            <Button type="button" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              <span>New client</span>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {/* Mobile stacked cards */}
+          <div className="space-y-3 md:hidden">
+            {clients.map((c) => (
+              <Card key={c.id}>
+                <CardContent className="p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-foreground">{c.name}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {c.phone || c.email || 'No contact info'}
+                      </p>
+                    </div>
+                    <div className="flex gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Edit ${c.name}`}
+                        onClick={() => openEdit(c)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Archive ${c.name}`}
+                        onClick={() => archiveClient.mutate(c.id)}
+                      >
+                        <Archive className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                  {c.site_address && (
+                    <p className="text-sm text-muted-foreground">{c.site_address}</p>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {/* Desktop table */}
+          <div className="hidden md:block overflow-x-auto rounded-lg border border-border bg-card">
+            <table className="w-full text-left text-base">
+              <thead className="border-b border-border bg-secondary/50 text-sm font-semibold text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3">Client</th>
+                  <th className="px-4 py-3">Contact</th>
+                  <th className="px-4 py-3">Site / State</th>
+                  <th className="px-4 py-3">Updated</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {clients.map((c) => (
+                  <tr key={c.id} className="hover:bg-secondary/30">
+                    <td className="px-4 py-3 font-medium">{c.name}</td>
+                    <td className="px-4 py-3 text-sm text-muted-foreground">
+                      <div>{c.phone ?? '—'}</div>
+                      <div>{c.email ?? ''}</div>
+                    </td>
+                    <td className="px-4 py-3 text-sm text-muted-foreground">
+                      <div>{c.site_address ?? '—'}</div>
+                      <div>{c.state ?? ''}</div>
+                    </td>
+                    <td className="px-4 py-3 text-sm text-muted-foreground">
+                      {formatDateTimeToSecond(c.updated_at, settings?.timezone)}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Edit ${c.name}`}
+                        onClick={() => openEdit(c)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Archive ${c.name}`}
+                        onClick={() => archiveClient.mutate(c.id)}
+                      >
+                        <Archive className="h-4 w-4" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingClient ? 'Edit client' : 'New client'}
+      >
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <div>
+            <Label htmlFor="c-name">Client name *</Label>
+            <Input id="c-name" {...register('name')} />
+            {errors.name && <p className="mt-1 text-sm text-destructive">{errors.name.message}</p>}
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="c-phone">Phone</Label>
+              <Input id="c-phone" {...register('phone')} />
+            </div>
+            <div>
+              <Label htmlFor="c-email">Email</Label>
+              <Input id="c-email" type="email" {...register('email')} />
+              {errors.email && (
+                <p className="mt-1 text-sm text-destructive">{errors.email.message}</p>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <Label htmlFor="c-site">Site address</Label>
+            <Input id="c-site" {...register('site_address')} />
+          </div>
+
+          <button
+            type="button"
+            className="text-sm font-semibold text-primary hover:underline"
+            onClick={() => setShowMore((v) => !v)}
+          >
+            {showMore ? 'Hide extra details' : 'More details'}
+          </button>
+
+          {showMore && (
+            <div className="space-y-4 border-t border-border pt-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="c-state">State</Label>
+                  <Input id="c-state" {...register('state')} />
+                </div>
+                <div>
+                  <Label htmlFor="c-palette">Colour palette</Label>
+                  <Input id="c-palette" placeholder="Warm oak, travertine..." {...register('palette')} />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="c-billing">Billing address</Label>
+                <Input id="c-billing" {...register('billing_address')} />
+              </div>
+              <div>
+                <Label htmlFor="c-style">Style preferences</Label>
+                <Textarea id="c-style" {...register('style_notes')} />
+              </div>
+              <div>
+                <Label htmlFor="c-notes">Notes</Label>
+                <Textarea id="c-notes" {...register('notes')} />
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? 'Saving...' : 'Save client'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

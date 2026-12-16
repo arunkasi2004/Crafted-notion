@@ -1,0 +1,245 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowRight, CalendarClock, Plus } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useAuth } from '@/features/auth/authContext';
+import { NewLeadModal } from '@/features/leads/NewLeadModal';
+import { useUpdateLead } from '@/features/leads/hooks';
+import type { LeadRow } from '@/features/leads/schemas';
+import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
+import { isSupabaseConfigured } from '@/lib/env';
+import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
+import { supabase } from '@/lib/supabase';
+
+export function TodayPage() {
+  const { user, profile } = useAuth();
+  const isOwner = profile?.role === 'owner';
+  const [studioWide, setStudioWide] = useState(false);
+  const [newLeadOpen, setNewLeadOpen] = useState(false);
+
+  const { data: settings } = useSettings();
+  const { data: team = [] } = useTeamProfiles();
+  const updateLead = useUpdateLead();
+
+  const { data: leads = [], isLoading } = useQuery({
+    queryKey: ['today', 'leads', isOwner && studioWide ? 'studio' : user?.id],
+    queryFn: async () => {
+      let query = supabase
+        .from('leads')
+        .select('*')
+        .is('archived_at', null)
+        .order('next_follow_up', { ascending: true });
+
+      if (!(isOwner && studioWide) && user?.id) {
+        query = query.eq('owner_id', user.id);
+      }
+
+      const { data, error } = await query;
+      if (error) throw error;
+      return (data ?? []) as LeadRow[];
+    },
+    enabled: Boolean(user?.id && isSupabaseConfigured),
+  });
+
+  const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
+  const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
+  const teamMap = useMemo(() => new Map(team.map((m) => [m.id, m.full_name])), [team]);
+
+  const metrics = useMemo(() => {
+    const now = Date.now();
+    const weekAgo = now - 7 * 24 * 60 * 60 * 1000;
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+
+    const newThisWeek = leads.filter((l) => new Date(l.created_at).getTime() >= weekAgo).length;
+    const openLeads = leads.filter((l) => l.stage !== 'Won' && l.stage !== 'Lost');
+    const openPipelineValue = openLeads.reduce((sum, l) => sum + Number(l.rough_budget ?? 0), 0);
+
+    const dueFollowUps = openLeads.filter(
+      (l) => l.next_follow_up && new Date(l.next_follow_up).getTime() <= endOfToday.getTime()
+    );
+
+    return {
+      newThisWeek,
+      openPipelineValue,
+      dueFollowUps,
+      now,
+    };
+  }, [leads]);
+
+  const rescheduleOneDay = async (lead: LeadRow) => {
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    await updateLead.mutateAsync({
+      id: lead.id,
+      patch: { next_follow_up: tomorrow },
+    });
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Today</h1>
+          <p className="text-base text-muted-foreground">
+            {isOwner && studioWide
+              ? 'Studio-wide follow-ups and pipeline snapshot.'
+              : 'Your follow-ups and studio work for today.'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {isOwner && (
+            <div className="flex rounded-md border border-border bg-card p-0.5">
+              <Button
+                type="button"
+                size="sm"
+                variant={!studioWide ? 'default' : 'ghost'}
+                onClick={() => setStudioWide(false)}
+              >
+                My work
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={studioWide ? 'default' : 'ghost'}
+                onClick={() => setStudioWide(true)}
+              >
+                Studio-wide
+              </Button>
+            </div>
+          )}
+
+          <Button type="button" onClick={() => setNewLeadOpen(true)}>
+            <Plus className="h-4 w-4" />
+            <span>New lead</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Summary Tiles */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>New leads (7d)</CardDescription>
+            <CardTitle className="text-3xl tabular-nums">{metrics.newThisWeek}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>Open pipeline</CardDescription>
+            <CardTitle className="text-2xl tabular-nums">
+              {formatCurrency(metrics.openPipelineValue, currency)}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>Active projects</CardDescription>
+            <CardTitle className="text-3xl tabular-nums">0</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>Payments due</CardDescription>
+            <CardTitle className="text-3xl tabular-nums">0</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>Over 90% budget</CardDescription>
+            <CardTitle className="text-3xl tabular-nums">0</CardTitle>
+          </CardHeader>
+        </Card>
+      </div>
+
+      {/* Follow-ups Due Today & Overdue */}
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <CalendarClock className="h-5 w-5 text-primary" />
+              <span>Follow-ups due & overdue</span>
+            </CardTitle>
+            <CardDescription>
+              Every open lead keeps a follow-up date so no enquiry goes cold.
+            </CardDescription>
+          </div>
+          <Link to="/leads">
+            <Button type="button" variant="outline">
+              <span>View pipeline</span>
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </Link>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </div>
+          ) : metrics.dueFollowUps.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
+              <p className="text-base text-muted-foreground">
+                All caught up on follow-ups for today.
+              </p>
+              <Button type="button" variant="outline" onClick={() => setNewLeadOpen(true)}>
+                <Plus className="h-4 w-4" />
+                <span>New lead</span>
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {metrics.dueFollowUps.map((lead) => {
+                const overdue =
+                  lead.next_follow_up && new Date(lead.next_follow_up).getTime() < metrics.now;
+                return (
+                  <div
+                    key={lead.id}
+                    className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border p-4"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          to={`/leads/${lead.id}`}
+                          className="text-lg font-semibold text-foreground hover:text-primary hover:underline"
+                        >
+                          {lead.name}
+                        </Link>
+                        <Badge variant="outline">{lead.stage}</Badge>
+                        {overdue ? <Badge>Overdue</Badge> : <Badge variant="neutral">Due today</Badge>}
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        {lead.project_type} · Owner:{' '}
+                        {teamMap.get(lead.owner_id ?? '') ?? 'Unassigned'} · Due:{' '}
+                        {lead.next_follow_up ? formatDateTimeToSecond(lead.next_follow_up, tz) : '—'}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => void rescheduleOneDay(lead)}
+                      >
+                        Snooze +1 day
+                      </Button>
+                      <Link to={`/leads/${lead.id}`}>
+                        <Button type="button">Open lead</Button>
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <NewLeadModal open={newLeadOpen} onClose={() => setNewLeadOpen(false)} />
+    </div>
+  );
+}

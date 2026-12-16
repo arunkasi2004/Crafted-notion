@@ -9,6 +9,24 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute';
 import { SignupPage } from '@/features/auth/SignupPage';
 
+const TodayPage = lazy(() =>
+  import('@/features/today/TodayPage').then((m) => ({ default: m.TodayPage }))
+);
+const LeadsPage = lazy(() =>
+  import('@/features/leads/LeadsPage').then((m) => ({ default: m.LeadsPage }))
+);
+const LeadDetailPage = lazy(() =>
+  import('@/features/leads/LeadDetailPage').then((m) => ({ default: m.LeadDetailPage }))
+);
+const PublicEnquiryPage = lazy(() =>
+  import('@/features/leads/PublicEnquiryPage').then((m) => ({ default: m.PublicEnquiryPage }))
+);
+const ClientsPage = lazy(() =>
+  import('@/features/clients/ClientsPage').then((m) => ({ default: m.ClientsPage }))
+);
+const SettingsPage = lazy(() =>
+  import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
 const SectionPlaceholderPage = lazy(() =>
   import('@/pages/SectionPlaceholderPage').then((m) => ({
     default: m.SectionPlaceholderPage,
@@ -42,6 +60,7 @@ export function App() {
             <Routes>
               <Route path="/login" element={<LoginPage />} />
               <Route path="/signup" element={<SignupPage />} />
+              <Route path="/enquiry/:formId" element={<PublicEnquiryPage />} />
 
               <Route
                 element={
@@ -51,28 +70,11 @@ export function App() {
                 }
               >
                 <Route index element={<Navigate to="/today" replace />} />
-                <Route
-                  path="/today"
-                  element={
-                    <SectionPlaceholderPage
-                      title="Today"
-                      phaseLabel="Phase 0 Foundation"
-                      description="Your daily studio command center for follow-ups, visits, deliveries, and alerts will activate in Phase 1."
-                      ctaLabel="Explore Settings"
-                      ctaTo="/settings"
-                    />
-                  }
-                />
-                <Route
-                  path="/leads"
-                  element={
-                    <SectionPlaceholderPage
-                      title="Leads"
-                      phaseLabel="Upcoming · Phase 1"
-                      description="Lead capture, round-robin assignment, and the live Kanban pipeline board arrive in Phase 1."
-                    />
-                  }
-                />
+                <Route path="/today" element={<TodayPage />} />
+                <Route path="/leads" element={<LeadsPage />} />
+                <Route path="/leads/:id" element={<LeadDetailPage />} />
+                <Route path="/clients" element={<ClientsPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
                 <Route
                   path="/projects"
                   element={
@@ -80,16 +82,6 @@ export function App() {
                       title="Projects"
                       phaseLabel="Upcoming · Phase 2"
                       description="Site visits, room sq ft measurements, proposals, and project budgets arrive in Phase 2."
-                    />
-                  }
-                />
-                <Route
-                  path="/clients"
-                  element={
-                    <SectionPlaceholderPage
-                      title="Clients"
-                      phaseLabel="Upcoming · Phase 1"
-                      description="Client contact records, style preferences, and project links arrive in Phase 1."
                     />
                   }
                 />
@@ -110,16 +102,6 @@ export function App() {
                       title="Reports"
                       phaseLabel="Upcoming · Phase 6"
                       description="Conversion rates, pipeline value, response times, and revenue reports arrive in Phase 6."
-                    />
-                  }
-                />
-                <Route
-                  path="/settings"
-                  element={
-                    <SectionPlaceholderPage
-                      title="Settings"
-                      phaseLabel="Phase 0 Foundation"
-                      description="Company defaults, team roles, editable lists, tax rules, and data export will expand starting in Phase 1."
                     />
                   }
                 />
