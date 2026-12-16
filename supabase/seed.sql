@@ -84,3 +84,34 @@ values (
   'Thank you! Your enquiry has been received by Crafted Notion. A designer will contact you shortly.'
 )
 on conflict (slug) do nothing;
+
+-- Default proposal templates per project size (Phase 2)
+insert into public.proposal_templates (name, project_size, default_terms, default_payment_schedule, default_items, is_default)
+select * from (
+  values
+    (
+      'Compact Studio / Room Refresh',
+      'Small',
+      '50% booking deposit to begin design & procurement, 40% prior to dispatch, 10% on handover. Prices valid for 15 days.',
+      '[{"label":"Booking Deposit","percent":50},{"label":"Pre-Dispatch","percent":40},{"label":"Handover","percent":10}]'::jsonb,
+      '[{"kind":"design_fee","description":"Concept & space planning fee","quantity":1,"unit":"lumpsum","unit_price":45000,"markup_percent":0,"taxable":true}]'::jsonb,
+      true
+    ),
+    (
+      'Standard Residence Interior',
+      'Medium',
+      '50% booking deposit upon acceptance, 30% on material sign-off, 15% on installation start, 5% on handover. Prices valid for 21 days.',
+      '[{"label":"Booking Deposit","percent":50},{"label":"Material Sign-off","percent":30},{"label":"Installation","percent":15},{"label":"Handover","percent":5}]'::jsonb,
+      '[{"kind":"design_fee","description":"Full interior design & 3D documentation fee","quantity":1,"unit":"lumpsum","unit_price":125000,"markup_percent":0,"taxable":true},{"kind":"service","description":"Site supervision & project coordination","quantity":1,"unit":"lumpsum","unit_price":35000,"markup_percent":0,"taxable":true}]'::jsonb,
+      true
+    ),
+    (
+      'Turnkey Villa / Full Commercial',
+      'Large',
+      '40% booking deposit upon signing, 30% at civil & procurement milestone, 20% prior to bespoke millwork install, 10% on handover.',
+      '[{"label":"Booking Deposit","percent":40},{"label":"Procurement Milestone","percent":30},{"label":"Millwork Dispatch","percent":20},{"label":"Handover","percent":10}]'::jsonb,
+      '[{"kind":"design_fee","description":"Turnkey architectural interior design & BOQ","quantity":1,"unit":"lumpsum","unit_price":280000,"markup_percent":0,"taxable":true},{"kind":"service","description":"Dedicated site project management","quantity":1,"unit":"lumpsum","unit_price":75000,"markup_percent":0,"taxable":true}]'::jsonb,
+      true
+    )
+) as t(name, project_size, default_terms, default_payment_schedule, default_items, is_default)
+where not exists (select 1 from public.proposal_templates);

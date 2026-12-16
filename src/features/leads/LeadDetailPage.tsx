@@ -3,10 +3,13 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Archive,
   ArrowLeft,
+  Briefcase,
+  CalendarPlus,
   Clock,
   Mail,
   MessageCircle,
   Phone,
+  Ruler,
   Send,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -20,7 +23,16 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
 import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
+import { BookVisitModal } from '@/features/visits/BookVisitModal';
+import { useLeadVisits } from '@/features/visits/hooks';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
+import {
+  DEFAULT_SIZE_THRESHOLDS,
+  formatArea,
+  suggestProjectSize,
+  type ProjectSize,
+} from '@/lib/measurements';
+import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { buildWhatsAppUrl, renderWhatsAppMessage } from '@/lib/whatsapp';
 import {
@@ -55,6 +67,7 @@ export function LeadDetailPage() {
   const { data: settings } = useSettings();
   const { data: team = [] } = useTeamProfiles();
   const { leadQuery, historyQuery, activitiesQuery } = useLeadDetail(id);
+  const { data: visits = [] } = useLeadVisits(id);
   const updateLead = useUpdateLead();
   const { moveStage } = useMoveLeadStage();
   const logActivity = useLogActivity();
@@ -62,6 +75,8 @@ export function LeadDetailPage() {
 
   const [noteBody, setNoteBody] = useState('');
   const [lostModalOpen, setLostModalOpen] = useState(false);
+  const [visitModalOpen, setVisitModalOpen] = useState(false);
+  const [converting, setConverting] = useState(false);
 
   const lead = leadQuery.data;
   const history = historyQuery.data ?? [];
@@ -92,17 +107,44 @@ export function LeadDetailPage() {
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
   const companyName = settings?.company_name ?? DEFAULT_SETTINGS.company_name;
+  const measurementUnit = settings?.measurement_unit ?? 'sqft';
+  const sizeThresholds = settings?.size_thresholds ?? DEFAULT_SIZE_THRESHOLDS;
+  const suggestedSize = suggestProjectSize(Number(lead.total_sq_ft ?? 0), sizeThresholds);
   const teamMap = new Map(team.map((m) => [m.id, m.full_name]));
   const designers = team.filter((m) => m.active && (m.role === 'designer' || m.role === 'owner'));
 
   const handleStageSelect = async (nextStage: LeadStage) => {
     if (nextStage === lead.stage) return;
+    if (nextStage === 'Proposal sent' && !lead.project_size) {
+      toast.error('Select a project size (Small, Medium, or Large) before moving to Proposal sent.');
+      return;
+    }
     if (nextStage === 'Lost') {
       setLostModalOpen(true);
       return;
     }
     await moveStage(lead.id, nextStage);
     toast.success(`Stage moved to ${nextStage}`);
+  };
+
+  const handleConvertToProject = async () => {
+    if (lead.project_id) {
+      navigate(`/projects/${lead.project_id}`);
+      return;
+    }
+    setConverting(true);
+    try {
+      const { data: projectId, error } = await supabase.rpc('convert_lead', {
+        p_lead_id: lead.id,
+      });
+      if (error) throw error;
+      toast.success('Project created from lead');
+      navigate(`/projects/${projectId}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to convert lead');
+    } finally {
+      setConverting(false);
+    }
   };
 
   const handleQuickAction = async (kind: 'call' | 'email' | 'whatsapp') => {
@@ -202,6 +244,18 @@ export function LeadDetailPage() {
               </Button>
             </a>
           )}
+          <Button type="button" variant="outline" onClick={() => setVisitModalOpen(true)}>
+            <CalendarPlus className="h-4 w-4" />
+            <span>Book visit</span>
+          </Button>
+          <Button
+            type="button"
+            disabled={converting}
+            onClick={() => void handleConvertToProject()}
+          >
+            <Briefcase className="h-4 w-4" />
+            <span>{lead.project_id ? 'Open Project' : converting ? 'Creating...' : 'Create Project'}</span>
+          </Button>
           <Button
             type="button"
             variant="ghost"
@@ -234,10 +288,39 @@ export function LeadDetailPage() {
                     onChange={(e) => void handleStageSelect(e.target.value as LeadStage)}
                   >
                     {LEAD_STAGES.map((stage) => (
-                      <option key={stage} value={stage}>
+                      <option
+                        key={stage}
+                        value={stage}
+                        disabled={stage === 'Proposal sent' && !lead.project_size}
+                      >
                         {stage}
+                        {stage === 'Proposal sent' && !lead.project_size ? ' (set size first)' : ''}
                       </option>
                     ))}
+                  </Select>
+                </div>
+
+                <div>
+                  <Label htmlFor="ld-size">
+                    Project size (Suggested: {suggestedSize})
+                  </Label>
+                  <Select
+                    id="ld-size"
+                    value={lead.project_size ?? ''}
+                    onChange={(e) => {
+                      const val = (e.target.value || null) as ProjectSize | null;
+                      void updateLead.mutate({
+                        id: lead.id,
+                        patch: { project_size: val },
+                      });
+                    }}
+                  >
+                    <option value="">Not chosen yet</option>
+                    <option value="Small">Small (&lt; {sizeThresholds.small_max_sqft} sq ft)</option>
+                    <option value="Medium">
+                      Medium ({sizeThresholds.small_max_sqft}–{sizeThresholds.medium_max_sqft} sq ft)
+                    </option>
+                    <option value="Large">Large (&gt; {sizeThresholds.medium_max_sqft} sq ft)</option>
                   </Select>
                 </div>
 
@@ -406,8 +489,51 @@ export function LeadDetailPage() {
           </Card>
         </div>
 
-        {/* Right col: Stage History Timeline (to the second) */}
+        {/* Right col: Area & Site Visits + Stage History Timeline */}
         <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Ruler className="h-5 w-5 text-primary" />
+                <span>Site Visits & Area</span>
+              </CardTitle>
+              <CardDescription>
+                Measured area:{' '}
+                <strong className="text-foreground">
+                  {formatArea(Number(lead.total_sq_ft ?? 0), measurementUnit)}
+                </strong>{' '}
+                · Suggested: <Badge variant="outline">{suggestedSize}</Badge>
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {visits.length === 0 ? (
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">No site visits booked yet.</p>
+                  <Button type="button" variant="outline" onClick={() => setVisitModalOpen(true)}>
+                    <CalendarPlus className="h-4 w-4" />
+                    <span>Book site visit</span>
+                  </Button>
+                </div>
+              ) : (
+                visits.map((v) => (
+                  <Link
+                    key={v.id}
+                    to={`/visits/${v.id}`}
+                    className="block rounded-lg border border-border p-3 transition-colors hover:bg-secondary/40"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground">{v.address || 'Site Visit'}</span>
+                      <Badge>{v.status}</Badge>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {formatDateTimeToSecond(v.scheduled_at, tz)}
+                    </p>
+                  </Link>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -457,6 +583,17 @@ export function LeadDetailPage() {
           setLostModalOpen(false);
           toast.success('Lead marked as Lost');
         }}
+      />
+
+      <BookVisitModal
+        open={visitModalOpen}
+        onClose={() => setVisitModalOpen(false)}
+        leadId={lead.id}
+        leadStage={lead.stage}
+        clientName={lead.name}
+        clientEmail={lead.email}
+        defaultAddress={lead.city ?? ''}
+        ownerId={lead.owner_id}
       />
     </div>
   );

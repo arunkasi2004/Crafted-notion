@@ -45,6 +45,45 @@ export function TodayPage() {
     enabled: Boolean(user?.id && isSupabaseConfigured),
   });
 
+  const { data: projects = [] } = useQuery({
+    queryKey: ['today', 'projects', isOwner && studioWide ? 'studio' : user?.id],
+    queryFn: async () => {
+      let query = supabase
+        .from('projects')
+        .select('id, stage')
+        .is('archived_at', null)
+        .neq('stage', 'Closed');
+      if (!(isOwner && studioWide) && user?.id) {
+        query = query.eq('owner_id', user.id);
+      }
+      const { data, error } = await query;
+      if (error) throw error;
+      return data ?? [];
+    },
+    enabled: Boolean(user?.id && isSupabaseConfigured),
+  });
+
+  const { data: upcomingVisits = [] } = useQuery({
+    queryKey: ['today', 'visits', isOwner && studioWide ? 'studio' : user?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('site_visits')
+        .select('id, address, scheduled_at, status')
+        .eq('status', 'Booked')
+        .is('archived_at', null)
+        .order('scheduled_at', { ascending: true })
+        .limit(10);
+      if (error) throw error;
+      return (data ?? []) as Array<{
+        id: string;
+        address: string | null;
+        scheduled_at: string;
+        status: string;
+      }>;
+    },
+    enabled: Boolean(user?.id && isSupabaseConfigured),
+  });
+
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
   const teamMap = useMemo(() => new Map(team.map((m) => [m.id, m.full_name])), [team]);
@@ -139,7 +178,7 @@ export function TodayPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Active projects</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">0</CardTitle>
+            <CardTitle className="text-3xl tabular-nums">{projects.length}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
@@ -240,6 +279,32 @@ export function TodayPage() {
       </Card>
 
       <NewLeadModal open={newLeadOpen} onClose={() => setNewLeadOpen(false)} />
+
+      {upcomingVisits.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Booked site visits</CardTitle>
+            <CardDescription>Tap any visit to check in and record room measurements.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {upcomingVisits.map((v) => (
+              <Link
+                key={v.id}
+                to={`/visits/${v.id}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3.5 hover:bg-secondary/40"
+              >
+                <div>
+                  <p className="font-semibold">{v.address || 'Site Visit'}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatDateTimeToSecond(v.scheduled_at, tz)}
+                  </p>
+                </div>
+                <Badge>{v.status}</Badge>
+              </Link>
+            ))}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

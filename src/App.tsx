@@ -27,6 +27,27 @@ const ClientsPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
+const SiteVisitPage = lazy(() =>
+  import('@/features/visits/SiteVisitPage').then((m) => ({ default: m.SiteVisitPage }))
+);
+const ProjectsPage = lazy(() =>
+  import('@/features/projects/ProjectsPage').then((m) => ({ default: m.ProjectsPage }))
+);
+const ProjectDetailPage = lazy(() =>
+  import('@/features/projects/ProjectDetailPage').then((m) => ({
+    default: m.ProjectDetailPage,
+  }))
+);
+const ProposalBuilderPage = lazy(() =>
+  import('@/features/proposals/ProposalBuilderPage').then((m) => ({
+    default: m.ProposalBuilderPage,
+  }))
+);
+const PublicProposalPage = lazy(() =>
+  import('@/features/proposals/PublicProposalPage').then((m) => ({
+    default: m.PublicProposalPage,
+  }))
+);
 const SectionPlaceholderPage = lazy(() =>
   import('@/pages/SectionPlaceholderPage').then((m) => ({
     default: m.SectionPlaceholderPage,
@@ -61,6 +82,7 @@ export function App() {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/enquiry/:formId" element={<PublicEnquiryPage />} />
+              <Route path="/p/:token" element={<PublicProposalPage />} />
 
               <Route
                 element={
@@ -73,17 +95,14 @@ export function App() {
                 <Route path="/today" element={<TodayPage />} />
                 <Route path="/leads" element={<LeadsPage />} />
                 <Route path="/leads/:id" element={<LeadDetailPage />} />
+                <Route path="/visits/:id" element={<SiteVisitPage />} />
                 <Route path="/clients" element={<ClientsPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/projects" element={<ProjectsPage />} />
+                <Route path="/projects/:id" element={<ProjectDetailPage />} />
                 <Route
-                  path="/projects"
-                  element={
-                    <SectionPlaceholderPage
-                      title="Projects"
-                      phaseLabel="Upcoming · Phase 2"
-                      description="Site visits, room sq ft measurements, proposals, and project budgets arrive in Phase 2."
-                    />
-                  }
+                  path="/projects/:projectId/proposals/:proposalId"
+                  element={<ProposalBuilderPage />}
                 />
                 <Route
                   path="/orders"

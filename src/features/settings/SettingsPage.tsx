@@ -68,6 +68,13 @@ export function SettingsPage() {
     state: DEFAULT_SETTINGS.state,
     timezone: DEFAULT_SETTINGS.timezone,
     round_robin_enabled: DEFAULT_SETTINGS.round_robin_enabled,
+    tax_mode: DEFAULT_SETTINGS.tax_mode,
+    measurement_unit: DEFAULT_SETTINGS.measurement_unit ?? 'sqft',
+    small_max_sqft: '500',
+    medium_max_sqft: '1500',
+    office_start: '10:00',
+    office_end: '19:00',
+    digest_time: '10:00',
     first_response: DEFAULT_SETTINGS.whatsapp_templates.first_response,
     follow_up: DEFAULT_SETTINGS.whatsapp_templates.follow_up,
     site_visit_confirm: DEFAULT_SETTINGS.whatsapp_templates.site_visit_confirm,
@@ -84,6 +91,13 @@ export function SettingsPage() {
       state: settings.state,
       timezone: settings.timezone,
       round_robin_enabled: settings.round_robin_enabled,
+      tax_mode: settings.tax_mode ?? 'gst_split',
+      measurement_unit: settings.measurement_unit ?? 'sqft',
+      small_max_sqft: String(settings.size_thresholds?.small_max_sqft ?? 500),
+      medium_max_sqft: String(settings.size_thresholds?.medium_max_sqft ?? 1500),
+      office_start: settings.office_hours?.start ?? '10:00',
+      office_end: settings.office_hours?.end ?? '19:00',
+      digest_time: settings.digest_time ?? '10:00',
       first_response:
         settings.whatsapp_templates?.first_response ??
         DEFAULT_SETTINGS.whatsapp_templates.first_response,
@@ -161,6 +175,17 @@ export function SettingsPage() {
       state: companyForm.state.trim(),
       timezone: companyForm.timezone.trim(),
       round_robin_enabled: companyForm.round_robin_enabled,
+      tax_mode: companyForm.tax_mode,
+      measurement_unit: companyForm.measurement_unit,
+      size_thresholds: {
+        small_max_sqft: Number(companyForm.small_max_sqft || 500),
+        medium_max_sqft: Number(companyForm.medium_max_sqft || 1500),
+      },
+      office_hours: {
+        start: companyForm.office_start || '10:00',
+        end: companyForm.office_end || '19:00',
+      },
+      digest_time: companyForm.digest_time || '10:00',
       whatsapp_templates: {
         first_response: companyForm.first_response,
         follow_up: companyForm.follow_up,
@@ -304,6 +329,92 @@ export function SettingsPage() {
               value={companyForm.address}
               onChange={(e) => setCompanyForm((f) => ({ ...f, address: e.target.value }))}
             />
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
+            <div>
+              <Label htmlFor="s-tax-mode">Tax rule</Label>
+              <Select
+                id="s-tax-mode"
+                disabled={!isOwner}
+                value={companyForm.tax_mode}
+                onChange={(e) =>
+                  setCompanyForm((f) => ({ ...f, tax_mode: e.target.value as 'flat' | 'gst_split' }))
+                }
+              >
+                <option value="gst_split">GST split (CGST+SGST / IGST)</option>
+                <option value="flat">Single flat tax rate</option>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="s-unit">Measurement display</Label>
+              <Select
+                id="s-unit"
+                disabled={!isOwner}
+                value={companyForm.measurement_unit}
+                onChange={(e) =>
+                  setCompanyForm((f) => ({
+                    ...f,
+                    measurement_unit: e.target.value as 'sqft' | 'sqm',
+                  }))
+                }
+              >
+                <option value="sqft">Feet &amp; sq ft</option>
+                <option value="sqm">Metric (sq m)</option>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="s-digest">Daily digest time</Label>
+              <Input
+                id="s-digest"
+                type="time"
+                disabled={!isOwner}
+                value={companyForm.digest_time}
+                onChange={(e) => setCompanyForm((f) => ({ ...f, digest_time: e.target.value }))}
+              />
+            </div>
+            <div>
+              <Label htmlFor="s-small">Small max (sq ft)</Label>
+              <Input
+                id="s-small"
+                type="number"
+                disabled={!isOwner}
+                value={companyForm.small_max_sqft}
+                onChange={(e) => setCompanyForm((f) => ({ ...f, small_max_sqft: e.target.value }))}
+              />
+            </div>
+            <div>
+              <Label htmlFor="s-medium">Medium max (sq ft)</Label>
+              <Input
+                id="s-medium"
+                type="number"
+                disabled={!isOwner}
+                value={companyForm.medium_max_sqft}
+                onChange={(e) => setCompanyForm((f) => ({ ...f, medium_max_sqft: e.target.value }))}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label htmlFor="s-off-start">Office open</Label>
+                <Input
+                  id="s-off-start"
+                  type="time"
+                  disabled={!isOwner}
+                  value={companyForm.office_start}
+                  onChange={(e) => setCompanyForm((f) => ({ ...f, office_start: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label htmlFor="s-off-end">Office close</Label>
+                <Input
+                  id="s-off-end"
+                  type="time"
+                  disabled={!isOwner}
+                  value={companyForm.office_end}
+                  onChange={(e) => setCompanyForm((f) => ({ ...f, office_end: e.target.value }))}
+                />
+              </div>
+            </div>
           </div>
 
           <label className="flex min-h-[44px] items-center gap-3 rounded-md border border-border px-3 py-2 cursor-pointer">

@@ -27,19 +27,31 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
     queryKey: ['global-search', trimmed],
     queryFn: async () => {
       const pattern = `%${trimmed}%`;
-      const [leadsRes, clientsRes] = await Promise.all([
+      const [leadsRes, clientsRes, projectsRes, proposalsRes] = await Promise.all([
         supabase
           .from('leads')
           .select('id, name, stage, project_type')
           .is('archived_at', null)
           .or(`name.ilike.${pattern},phone.ilike.${pattern},email.ilike.${pattern},city.ilike.${pattern}`)
-          .limit(6),
+          .limit(5),
         supabase
           .from('clients')
           .select('id, name, phone, email')
           .is('archived_at', null)
           .or(`name.ilike.${pattern},phone.ilike.${pattern},email.ilike.${pattern}`)
-          .limit(6),
+          .limit(5),
+        supabase
+          .from('projects')
+          .select('id, name, stage')
+          .is('archived_at', null)
+          .or(`name.ilike.${pattern},site_address.ilike.${pattern}`)
+          .limit(5),
+        supabase
+          .from('proposals')
+          .select('id, project_id, title, status')
+          .is('archived_at', null)
+          .ilike('title', pattern)
+          .limit(5),
       ]);
 
       return {
@@ -54,6 +66,17 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
           name: string;
           phone: string | null;
           email: string | null;
+        }>,
+        projects: (projectsRes.data ?? []) as Array<{
+          id: string;
+          name: string;
+          stage: string;
+        }>,
+        proposals: (proposalsRes.data ?? []) as Array<{
+          id: string;
+          project_id: string;
+          title: string;
+          status: string;
         }>,
       };
     },
@@ -160,6 +183,48 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                 <p className="text-sm text-muted-foreground">No matching clients.</p>
               )}
             </div>
+
+            {data?.projects && data.projects.length > 0 && (
+              <div>
+                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Projects
+                </p>
+                <div className="space-y-1">
+                  {data.projects.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => go(`/projects/${p.id}`)}
+                      className="flex w-full min-h-[44px] items-center justify-between rounded-md px-3 py-2 text-left hover:bg-secondary"
+                    >
+                      <span className="font-medium">{p.name}</span>
+                      <Badge variant="outline">{p.stage}</Badge>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {data?.proposals && data.proposals.length > 0 && (
+              <div>
+                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Proposals
+                </p>
+                <div className="space-y-1">
+                  {data.proposals.map((prop) => (
+                    <button
+                      key={prop.id}
+                      type="button"
+                      onClick={() => go(`/projects/${prop.project_id}/proposals/${prop.id}`)}
+                      className="flex w-full min-h-[44px] items-center justify-between rounded-md px-3 py-2 text-left hover:bg-secondary"
+                    >
+                      <span className="font-medium">{prop.title}</span>
+                      <Badge variant="outline">{prop.status}</Badge>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

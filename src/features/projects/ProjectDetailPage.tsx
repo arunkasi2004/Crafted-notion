@@ -1,0 +1,667 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { Archive, ArrowLeft, Copy, ExternalLink, FileText, Plus, Upload } from 'lucide-react';
+import { toast } from 'sonner';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
+import { useAuth } from '@/features/auth/authContext';
+import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
+import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
+import { compressImageForUpload } from '@/lib/imageCompression';
+import { formatArea, parseFeetInches } from '@/lib/measurements';
+import { supabase } from '@/lib/supabase';
+import { useArchiveProject, useProjectDetail, useUpdateProject } from './hooks';
+import { PROJECT_STAGES, type ProjectStage } from './schemas';
+
+const TABS = [
+  'Overview',
+  'Rooms',
+  'Proposals',
+  'Boards',
+  'Orders',
+  'Schedule',
+  'Changes',
+  'Invoices',
+  'Files',
+] as const;
+
+type ProjectTab = (typeof TABS)[number];
+
+export function ProjectDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<ProjectTab>('Overview');
+  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
+  const [creatingProposal, setCreatingProposal] = useState(false);
+
+  const [newRoom, setNewRoom] = useState({ name: '', length: '', width: '', height: '10 ft' });
+
+  const { data: settings } = useSettings();
+  const {
+    projectQuery,
+    clientQuery,
+    roomsQuery,
+    proposalsQuery,
+    invoicesQuery,
+    attachmentsQuery,
+  } = useProjectDetail(id);
+  const updateProject = useUpdateProject();
+  const archiveProject = useArchiveProject();
+
+  const project = projectQuery.data;
+  const client = clientQuery.data;
+  const rooms = roomsQuery.data ?? [];
+  const proposals = proposalsQuery.data ?? [];
+  const invoices = invoicesQuery.data ?? [];
+  const attachments = useMemo(() => attachmentsQuery.data ?? [], [attachmentsQuery.data]);
+
+  const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
+  const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
+  const unit = settings?.measurement_unit ?? 'sqft';
+
+  useEffect(() => {
+    if (attachments.length === 0) return;
+    Promise.all(
+      attachments.map(async (att) => {
+        const { data } = await supabase.storage
+          .from('studio-files')
+          .createSignedUrl(att.storage_path, 3600);
+        return [att.id, data?.signedUrl ?? ''] as const;
+      })
+    ).then((entries) => {
+      setSignedUrls(Object.fromEntries(entries.filter(([, u]) => Boolean(u))));
+    });
+  }, [attachments]);
+
+  const handleCreateProposal = async () => {
+    if (!project) return;
+    setCreatingProposal(true);
+    try {
+      const nextVersion =
+        proposals.length > 0 ? Math.max(...proposals.map((p) => p.version)) + 1 : 1;
+
+      const { data: tpl } = await supabase
+        .from('proposal_templates')
+        .select('*')
+        .eq('project_size', project.size ?? 'Medium')
+        .eq('is_default', true)
+        .limit(1)
+        .maybeSingle();
+
+      const { data: created, error } = await supabase
+        .from('proposals')
+        .insert({
+          project_id: project.id,
+          lead_id: project.lead_id,
+          version: nextVersion,
+          title: `${project.name} — Proposal`,
+          template_id: tpl?.id ?? null,
+          terms: tpl?.default_terms ?? '50% booking deposit to begin.',
+          payment_schedule: tpl?.default_payment_schedule ?? [],
+          created_by: user?.id ?? null,
+        })
+        .select('*')
+        .single();
+
+      if (error) throw error;
+
+      const defaultItems = (tpl?.default_items ?? []) as Array<{
+        kind: string;
+        description: string;
+        quantity: number;
+        unit: string;
+        unit_price: number;
+        markup_percent: number;
+        taxable: boolean;
+      }>;
+
+      if (defaultItems.length > 0) {
+        await supabase.from('proposal_items').insert(
+          defaultItems.map((it, idx) => ({
+            proposal_id: created.id,
+            kind: it.kind,
+            description: it.description,
+            quantity: it.quantity,
+            unit: it.unit,
+            unit_price: it.unit_price,
+            markup_percent: it.markup_percent ?? 0,
+            taxable: it.taxable ?? true,
+            sort_order: idx,
+            created_by: user?.id ?? null,
+          }))
+        );
+      }
+
+      void queryClient.invalidateQueries({ queryKey: ['proposals', 'project', project.id] });
+      navigate(`/projects/${project.id}/proposals/${created.id}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to create proposal');
+    } finally {
+      setCreatingProposal(false);
+    }
+  };
+
+  const handleDuplicateProposal = async (proposalId: string) => {
+    try {
+      const { data: newId, error } = await supabase.rpc('create_proposal_version', {
+        p_proposal_id: proposalId,
+      });
+      if (error) throw error;
+      toast.success('New draft version created');
+      void queryClient.invalidateQueries({ queryKey: ['proposals', 'project', project?.id] });
+      navigate(`/projects/${project?.id}/proposals/${newId}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not duplicate proposal');
+    }
+  };
+
+  const handleAddRoom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!project) return;
+    const len = parseFeetInches(newRoom.length);
+    const wid = parseFeetInches(newRoom.width);
+    const ht = parseFeetInches(newRoom.height) ?? 0;
+    if (!newRoom.name.trim() || len === null || wid === null) {
+      toast.error('Enter room name, length, and width');
+      return;
+    }
+
+    const { error } = await supabase.from('rooms').insert({
+      project_id: project.id,
+      lead_id: project.lead_id,
+      name: newRoom.name.trim(),
+      length_ft: len,
+      width_ft: wid,
+      height_ft: ht,
+      measured_by: user?.id ?? null,
+      created_by: user?.id ?? null,
+    });
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setNewRoom({ name: '', length: '', width: '', height: '10 ft' });
+    void queryClient.invalidateQueries({ queryKey: ['rooms', 'project', project.id] });
+    toast.success('Room added');
+  };
+
+  const handleFileUpload = async (file: File | undefined) => {
+    if (!file || !project) return;
+    try {
+      const compressed = await compressImageForUpload(file);
+      const path = `project/${project.id}/${Date.now()}-${file.name.replace(/\.[^.]+$/, '')}.webp`;
+      const { error: upErr } = await supabase.storage
+        .from('studio-files')
+        .upload(path, compressed.blob, { contentType: 'image/webp' });
+      if (upErr) throw upErr;
+
+      await supabase.from('attachments').insert({
+        entity_type: 'project',
+        entity_id: project.id,
+        storage_path: path,
+        kind: 'photo',
+        caption: file.name,
+        file_size_bytes: compressed.sizeBytes,
+        created_by: user?.id ?? null,
+      });
+
+      void queryClient.invalidateQueries({ queryKey: ['attachments', 'project', project.id] });
+      toast.success('File uploaded');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Upload failed');
+    }
+  };
+
+  if (projectQuery.isLoading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-44 w-full" />
+      </div>
+    );
+  }
+
+  if (!project) {
+    return (
+      <Card>
+        <CardContent className="py-12 text-center space-y-4">
+          <p className="text-base text-muted-foreground">Project not found.</p>
+          <Link to="/projects">
+            <Button>Back to Projects</Button>
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const totalArea = rooms.reduce((sum, r) => sum + Number(r.floor_sq_ft), 0);
+  const spent = 0; // Paid POs + logged labour arrive in Phases 3-5
+  const remaining = Math.max(0, Number(project.budget) - spent);
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <Link
+            to="/projects"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Back to Projects</span>
+          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{project.name}</h1>
+            <Badge>{project.stage}</Badge>
+            {project.size && <Badge variant="outline">{project.size}</Badge>}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {client?.name ?? 'Client'} · {project.site_address ?? 'Address pending'} · Updated{' '}
+            {formatDateTimeToSecond(project.updated_at, tz)}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" disabled={creatingProposal} onClick={() => void handleCreateProposal()}>
+            <Plus className="h-4 w-4" />
+            <span>{creatingProposal ? 'Creating...' : 'New proposal'}</span>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={async () => {
+              await archiveProject.mutateAsync(project.id);
+              navigate('/projects');
+            }}
+          >
+            <Archive className="h-4 w-4" />
+            <span>Archive</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Summary Strip: Stage, Budget, Spent, Remaining, Next Task */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader className="pb-3">
+            <CardDescription>Budget</CardDescription>
+            <CardTitle className="tabular-nums">{formatCurrency(project.budget, currency)}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardDescription>Spent</CardDescription>
+            <CardTitle className="tabular-nums">{formatCurrency(spent, currency)}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardDescription>Remaining</CardDescription>
+            <CardTitle className="tabular-nums">{formatCurrency(remaining, currency)}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardDescription>Next task</CardDescription>
+            <CardTitle className="text-base font-medium">
+              {proposals.some((p) => p.status === 'Accepted')
+                ? 'Proceed with Procurement'
+                : proposals.some((p) => p.status === 'Sent')
+                  ? 'Awaiting client proposal signature'
+                  : 'Build and send proposal'}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+      </div>
+
+      {/* 9 PRD Tabs */}
+      <div className="flex gap-1.5 overflow-x-auto border-b border-border pb-2">
+        {TABS.map((tab) => (
+          <Button
+            key={tab}
+            type="button"
+            variant={activeTab === tab ? 'default' : 'ghost'}
+            onClick={() => setActiveTab(tab)}
+          >
+            {tab}
+          </Button>
+        ))}
+      </div>
+
+      {/* Tab Content */}
+      {activeTab === 'Overview' && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Project Details</CardTitle>
+            <CardDescription>Changes save automatically.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="p-stage">Stage</Label>
+                <Select
+                  id="p-stage"
+                  value={project.stage}
+                  onChange={(e) =>
+                    void updateProject.mutate({
+                      id: project.id,
+                      patch: { stage: e.target.value as ProjectStage },
+                    })
+                  }
+                >
+                  {PROJECT_STAGES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="p-size">Project size</Label>
+                <Select
+                  id="p-size"
+                  value={project.size ?? 'Medium'}
+                  onChange={(e) =>
+                    void updateProject.mutate({
+                      id: project.id,
+                      patch: { size: e.target.value as 'Small' | 'Medium' | 'Large' },
+                    })
+                  }
+                >
+                  <option value="Small">Small</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Large">Large</option>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="p-start">Start date</Label>
+                <Input
+                  id="p-start"
+                  type="date"
+                  defaultValue={project.start_date ?? ''}
+                  onBlur={(e) =>
+                    void updateProject.mutate({
+                      id: project.id,
+                      patch: { start_date: e.target.value || null },
+                    })
+                  }
+                />
+              </div>
+              <div>
+                <Label htmlFor="p-target">Target handover</Label>
+                <Input
+                  id="p-target"
+                  type="date"
+                  defaultValue={project.target_date ?? ''}
+                  onBlur={(e) =>
+                    void updateProject.mutate({
+                      id: project.id,
+                      patch: { target_date: e.target.value || null },
+                    })
+                  }
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="p-notes">Notes</Label>
+              <Textarea
+                id="p-notes"
+                defaultValue={project.notes ?? ''}
+                onBlur={(e) =>
+                  void updateProject.mutate({
+                    id: project.id,
+                    patch: { notes: e.target.value.trim() || null },
+                  })
+                }
+              />
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {activeTab === 'Rooms' && (
+        <div className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Rooms ({formatArea(totalArea, unit)} total)</CardTitle>
+              <CardDescription>Add rooms with feet-and-inches dimensions (e.g. 14 ft 6 in).</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form onSubmit={handleAddRoom} className="grid gap-3 sm:grid-cols-5 items-end">
+                <div>
+                  <Label htmlFor="pr-rm-name">Room</Label>
+                  <Input
+                    id="pr-rm-name"
+                    value={newRoom.name}
+                    onChange={(e) => setNewRoom((r) => ({ ...r, name: e.target.value }))}
+                    placeholder="Kitchen"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="pr-rm-l">Length</Label>
+                  <Input
+                    id="pr-rm-l"
+                    value={newRoom.length}
+                    onChange={(e) => setNewRoom((r) => ({ ...r, length: e.target.value }))}
+                    placeholder="12 ft 6 in"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="pr-rm-w">Width</Label>
+                  <Input
+                    id="pr-rm-w"
+                    value={newRoom.width}
+                    onChange={(e) => setNewRoom((r) => ({ ...r, width: e.target.value }))}
+                    placeholder="10 ft"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="pr-rm-h">Height</Label>
+                  <Input
+                    id="pr-rm-h"
+                    value={newRoom.height}
+                    onChange={(e) => setNewRoom((r) => ({ ...r, height: e.target.value }))}
+                    placeholder="10 ft"
+                  />
+                </div>
+                <Button type="submit">Add room</Button>
+              </form>
+
+              <div className="space-y-2">
+                {rooms.map((r) => (
+                  <div
+                    key={r.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3.5"
+                  >
+                    <div>
+                      <p className="font-semibold">{r.name}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {r.length_ft} ft × {r.width_ft} ft (H {r.height_ft} ft)
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <Badge variant="neutral">Floor: {formatArea(r.floor_sq_ft, unit)}</Badge>
+                      <Badge variant="outline">Wall: {formatArea(r.wall_sq_ft, unit)}</Badge>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {activeTab === 'Proposals' && (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 space-y-0">
+            <div>
+              <CardTitle>Proposals & Versions</CardTitle>
+              <CardDescription>
+                Sending freezes a version; editing creates a new draft version automatically.
+              </CardDescription>
+            </div>
+            <Button type="button" disabled={creatingProposal} onClick={() => void handleCreateProposal()}>
+              <Plus className="h-4 w-4" />
+              <span>New proposal</span>
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {proposals.length === 0 ? (
+              <p className="text-base text-muted-foreground">No proposals yet.</p>
+            ) : (
+              proposals.map((prop) => (
+                <div
+                  key={prop.id}
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border p-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-foreground">
+                        {prop.title} (v{prop.version})
+                      </span>
+                      <Badge>{prop.status}</Badge>
+                    </div>
+                    <p className="text-sm text-muted-foreground tabular-nums">
+                      Total: {formatCurrency(prop.total_amount, currency)}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <Link to={`/projects/${project.id}/proposals/${prop.id}`}>
+                      <Button type="button" variant="outline">
+                        <FileText className="h-4 w-4" />
+                        <span>Open</span>
+                      </Button>
+                    </Link>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => void handleDuplicateProposal(prop.id)}
+                    >
+                      <Copy className="h-4 w-4" />
+                      <span>New version</span>
+                    </Button>
+                    <a href={`/p/${prop.secret_token}`} target="_blank" rel="noreferrer">
+                      <Button type="button" variant="ghost">
+                        <ExternalLink className="h-4 w-4" />
+                        <span>Client link</span>
+                      </Button>
+                    </a>
+                  </div>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {activeTab === 'Invoices' && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Invoices</CardTitle>
+            <CardDescription>
+              Deposit invoices generate automatically when a client accepts a proposal online.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {invoices.length === 0 ? (
+              <p className="text-base text-muted-foreground">No invoices created yet.</p>
+            ) : (
+              invoices.map((inv) => (
+                <div
+                  key={inv.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold">{inv.invoice_number}</span>
+                      <Badge>{inv.status}</Badge>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      Due: {inv.due_date} · {inv.notes ?? ''}
+                    </p>
+                  </div>
+                  <span className="text-lg font-semibold tabular-nums">
+                    {formatCurrency(inv.total_amount, currency)}
+                  </span>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {activeTab === 'Files' && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
+            <div>
+              <CardTitle>Project Files</CardTitle>
+              <CardDescription>Images compress automatically to &le;1600px WebP.</CardDescription>
+            </div>
+            <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md border border-input bg-card px-4 py-2 text-base font-medium hover:bg-secondary">
+              <Upload className="h-4 w-4" />
+              <span>Upload image</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={(e) => void handleFileUpload(e.target.files?.[0])}
+              />
+            </label>
+          </CardHeader>
+          <CardContent>
+            {attachments.length === 0 ? (
+              <p className="text-base text-muted-foreground">No files uploaded yet.</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {attachments.map((att) => (
+                  <div key={att.id} className="overflow-hidden rounded-lg border border-border">
+                    {signedUrls[att.id] ? (
+                      <img
+                        src={signedUrls[att.id]}
+                        alt={att.caption ?? 'Project file'}
+                        className="h-32 w-full object-cover"
+                      />
+                    ) : (
+                      <Skeleton className="h-32 w-full" />
+                    )}
+                    <p className="truncate px-2 py-1.5 text-xs text-muted-foreground">
+                      {att.caption ?? att.kind}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {(activeTab === 'Boards' ||
+        activeTab === 'Orders' ||
+        activeTab === 'Schedule' ||
+        activeTab === 'Changes') && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{activeTab}</CardTitle>
+            <CardDescription>
+              {activeTab === 'Boards' || activeTab === 'Orders'
+                ? 'Mood boards, selections, and purchase orders arrive in Phase 3.'
+                : activeTab === 'Schedule'
+                  ? 'Project calendar, tasks with timers, and punch list arrive in Phase 4.'
+                  : 'Change orders with online client approval arrive in Phase 5.'}
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      )}
+    </div>
+  );
+}

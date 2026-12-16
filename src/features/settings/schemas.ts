@@ -31,6 +31,9 @@ export type SettingsRow = z.infer<typeof settingsSchema> & {
     sgst_percent: number;
     igst_percent: number;
   };
+  office_hours?: { start: string; end: string };
+  digest_time?: string;
+  measurement_unit?: 'sqft' | 'sqm';
 };
 
 export const lookupKindSchema = z.enum([

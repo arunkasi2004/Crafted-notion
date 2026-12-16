@@ -12,6 +12,7 @@ import {
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import { Columns3, List, Plus, Search, Upload } from 'lucide-react';
+import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -88,6 +89,7 @@ function LeadBoardCard({
         <Badge variant="outline">{lead.source}</Badge>
         {overdue && <Badge>Follow-up overdue</Badge>}
         {lead.total_sq_ft > 0 && <Badge variant="neutral">{lead.total_sq_ft} sq ft</Badge>}
+        {lead.project_size && <Badge variant="outline">{lead.project_size}</Badge>}
       </div>
 
       <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 border-t border-border/70">
@@ -196,6 +198,10 @@ export function LeadsPage() {
 
   const handleStageChange = async (lead: LeadRow, nextStage: LeadStage) => {
     if (lead.stage === nextStage) return;
+    if (nextStage === 'Proposal sent' && !lead.project_size) {
+      toast.error('Set project size (Small, Medium, or Large) on the lead before moving to Proposal sent.');
+      return;
+    }
     if (nextStage === 'Lost') {
       setPendingLost({ lead });
       return;

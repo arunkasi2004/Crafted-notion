@@ -17,6 +17,11 @@ export const DEFAULT_SETTINGS: Omit<SettingsRow, 'id'> = {
   default_lead_time_days: 14,
   round_robin_enabled: true,
   invoice_prefix: 'CN',
+  measurement_unit: 'sqft',
+  office_hours: { start: '10:00', end: '19:00' },
+  digest_time: '10:00',
+  size_thresholds: { small_max_sqft: 500, medium_max_sqft: 1500 },
+  tax_rates: { flat_percent: 18, cgst_percent: 9, sgst_percent: 9, igst_percent: 18 },
   whatsapp_templates: {
     first_response:
       'Hi {{name}}, thank you for reaching out to {{company_name}} regarding your {{project_type}}. When is a good time for a quick discovery call?',

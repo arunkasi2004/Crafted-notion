@@ -2,6 +2,17 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.3.0] - Phase 2: Site Visits, Size, Projects & Proposals
+
+### Added
+- Added SQL migrations (`20261216000008`–`20261216000010`) for `site_visits`, `rooms` (generated `floor_sq_ft` and `wall_sq_ft`), `attachments`, private Storage bucket `studio-files`, `projects`, `project_stage_history`, `proposal_templates`, `proposals`, `proposal_items`, Owner-only `proposal_item_costs`, `signatures`, and base `invoices` / `invoice_items` / `payments`.
+- Added SQL triggers & functions: `sync_lead_total_sq_ft()`, lead Size Gate in `guard_lead_rules()`, `guard_proposal_send()`, `freeze_sent_proposal()`, `recalculate_proposal_totals()`, `convert_lead()`, `create_proposal_version()`, and `accept_proposal()`.
+- Added `get-public-doc`, `sign-public-doc`, and `send-email` Edge Functions.
+- Built feet-and-inches measurement parser, browser WebP image compressor (`<= 1600px`, `~300 KB`), and Dexie IndexedDB offline queue with `Synced` / `Waiting to sync` indicators.
+- Built `SiteVisitPage`, `BookVisitModal`, Lead Size Gate & `Create Project` action, 9-tab `ProjectDetailPage`, `ProposalBuilderPage` with `@react-pdf/renderer` PDF export, and mobile-first `PublicProposalPage` (`/p/:token`).
+- Extended `SettingsPage` with editable tax mode (`gst_split` / `flat`), size thresholds, measurement unit (`sqft` / `sqm`), `10:00`–`19:00` office hours, and daily digest time.
+- Added `supabase/tests/rls_phase2.sql`, Vitest unit tests (`measurements`, `visits/schemas`), and Playwright `phase2-visits-proposals.spec.ts`.
+
 ## [0.2.0] - Phase 1: Leads and Today
 
 ### Added
