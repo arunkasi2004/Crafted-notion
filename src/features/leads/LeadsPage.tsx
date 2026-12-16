@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   DndContext,
@@ -24,11 +24,18 @@ import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/setti
 import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { CsvImportModal } from './CsvImportModal';
 import { useLeads, useMoveLeadStage } from './hooks';
-import { LostReasonModal } from './LostReasonModal';
-import { NewLeadModal } from './NewLeadModal';
 import { LEAD_STAGES, STAGE_BADGE_STYLES, type LeadRow, type LeadStage } from './schemas';
+
+const CsvImportModal = lazy(() =>
+  import('./CsvImportModal').then((m) => ({ default: m.CsvImportModal }))
+);
+const LostReasonModal = lazy(() =>
+  import('./LostReasonModal').then((m) => ({ default: m.LostReasonModal }))
+);
+const NewLeadModal = lazy(() =>
+  import('./NewLeadModal').then((m) => ({ default: m.NewLeadModal }))
+);
 
 function isOverdue(lead: LeadRow): boolean {
   if (!lead.next_follow_up || lead.stage === 'Won' || lead.stage === 'Lost') return false;
@@ -438,22 +445,33 @@ export function LeadsPage() {
         </div>
       )}
 
-      <NewLeadModal open={newOpen} onClose={() => setNewOpen(false)} />
-      <CsvImportModal
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        existingLeads={leads}
-      />
-      <LostReasonModal
-        open={Boolean(pendingLost)}
-        leadName={pendingLost?.lead.name ?? ''}
-        onCancel={() => setPendingLost(null)}
-        onConfirm={async (reason) => {
-          if (!pendingLost) return;
-          await moveStage(pendingLost.lead.id, 'Lost', reason);
-          setPendingLost(null);
-        }}
-      />
+      {newOpen && (
+        <Suspense fallback={null}>
+          <NewLeadModal open={newOpen} onClose={() => setNewOpen(false)} />
+        </Suspense>
+      )}
+      {importOpen && (
+        <Suspense fallback={null}>
+          <CsvImportModal
+            open={importOpen}
+            onClose={() => setImportOpen(false)}
+            existingLeads={leads}
+          />
+        </Suspense>
+      )}
+      {pendingLost && (
+        <Suspense fallback={null}>
+          <LostReasonModal
+            open={Boolean(pendingLost)}
+            leadName={pendingLost.lead.name}
+            onCancel={() => setPendingLost(null)}
+            onConfirm={async (reason) => {
+              await moveStage(pendingLost.lead.id, 'Lost', reason);
+              setPendingLost(null);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

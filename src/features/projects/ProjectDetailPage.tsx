@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Archive, ArrowLeft, Copy, Download, ExternalLink, FileText, Plus, Upload } from 'lucide-react';
@@ -12,14 +12,28 @@ import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
-import { ProjectBoardsTab } from '@/features/boards/ProjectBoardsTab';
-import { ProjectChangesTab } from '@/features/finance/ProjectChangesTab';
-import { ProjectInvoicesTab } from '@/features/finance/ProjectInvoicesTab';
 import { useProjectFinancials } from '@/features/finance/hooks';
-import { MaterialEstimatorModal } from '@/features/orders/MaterialEstimatorModal';
 import { useProjectOrderSummaries } from '@/features/orders/hooks';
-import { ProjectScheduleTab } from '@/features/schedule/ProjectScheduleTab';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
+
+const loadBoardsTab = () =>
+  import('@/features/boards/ProjectBoardsTab').then((m) => ({ default: m.ProjectBoardsTab }));
+const loadChangesTab = () =>
+  import('@/features/finance/ProjectChangesTab').then((m) => ({ default: m.ProjectChangesTab }));
+const loadInvoicesTab = () =>
+  import('@/features/finance/ProjectInvoicesTab').then((m) => ({ default: m.ProjectInvoicesTab }));
+const loadScheduleTab = () =>
+  import('@/features/schedule/ProjectScheduleTab').then((m) => ({ default: m.ProjectScheduleTab }));
+const loadEstimatorModal = () =>
+  import('@/features/orders/MaterialEstimatorModal').then((m) => ({
+    default: m.MaterialEstimatorModal,
+  }));
+
+const ProjectBoardsTab = lazy(loadBoardsTab);
+const ProjectChangesTab = lazy(loadChangesTab);
+const ProjectInvoicesTab = lazy(loadInvoicesTab);
+const ProjectScheduleTab = lazy(loadScheduleTab);
+const MaterialEstimatorModal = lazy(loadEstimatorModal);
 import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { compressImageForUpload } from '@/lib/imageCompression';
@@ -383,6 +397,18 @@ export function ProjectDetailPage() {
                   type="button"
                   role="tab"
                   aria-selected={active}
+                  onMouseEnter={() => {
+                    if (tab === 'Boards') void loadBoardsTab();
+                    else if (tab === 'Changes') void loadChangesTab();
+                    else if (tab === 'Invoices') void loadInvoicesTab();
+                    else if (tab === 'Schedule') void loadScheduleTab();
+                  }}
+                  onFocus={() => {
+                    if (tab === 'Boards') void loadBoardsTab();
+                    else if (tab === 'Changes') void loadChangesTab();
+                    else if (tab === 'Invoices') void loadInvoicesTab();
+                    else if (tab === 'Schedule') void loadScheduleTab();
+                  }}
                   onClick={() => setActiveTab(tab)}
                   className={`inline-flex min-h-[44px] whitespace-nowrap items-center border-b-2 px-1 py-2 text-base font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     active
@@ -650,12 +676,14 @@ export function ProjectDetailPage() {
       )}
 
       {activeTab === 'Invoices' && (
-        <ProjectInvoicesTab
-          projectId={project.id}
-          projectName={project.name}
-          client={client}
-          proposals={proposals}
-        />
+        <Suspense fallback={<Skeleton className="h-64 w-full rounded-lg" />}>
+          <ProjectInvoicesTab
+            projectId={project.id}
+            projectName={project.name}
+            client={client}
+            proposals={proposals}
+          />
+        </Suspense>
       )}
 
       {activeTab === 'Files' && (
@@ -703,7 +731,11 @@ export function ProjectDetailPage() {
         </Card>
       )}
 
-      {activeTab === 'Boards' && <ProjectBoardsTab projectId={project.id} rooms={rooms} />}
+      {activeTab === 'Boards' && (
+        <Suspense fallback={<Skeleton className="h-64 w-full rounded-lg" />}>
+          <ProjectBoardsTab projectId={project.id} rooms={rooms} />
+        </Suspense>
+      )}
 
       {activeTab === 'Orders' && (
         <Card>
@@ -774,22 +806,32 @@ export function ProjectDetailPage() {
         </Card>
       )}
 
-      {activeTab === 'Schedule' && <ProjectScheduleTab projectId={project.id} rooms={rooms} />}
-
-      {activeTab === 'Changes' && (
-        <ProjectChangesTab
-          projectId={project.id}
-          projectName={project.name}
-          clientName={client?.name}
-          clientPhone={client?.phone}
-        />
+      {activeTab === 'Schedule' && (
+        <Suspense fallback={<Skeleton className="h-64 w-full rounded-lg" />}>
+          <ProjectScheduleTab projectId={project.id} rooms={rooms} />
+        </Suspense>
       )}
 
-      <MaterialEstimatorModal
-        open={estimatorOpen}
-        onClose={() => setEstimatorOpen(false)}
-        defaultProjectId={project.id}
-      />
+      {activeTab === 'Changes' && (
+        <Suspense fallback={<Skeleton className="h-64 w-full rounded-lg" />}>
+          <ProjectChangesTab
+            projectId={project.id}
+            projectName={project.name}
+            clientName={client?.name}
+            clientPhone={client?.phone}
+          />
+        </Suspense>
+      )}
+
+      {estimatorOpen && (
+        <Suspense fallback={null}>
+          <MaterialEstimatorModal
+            open={estimatorOpen}
+            onClose={() => setEstimatorOpen(false)}
+            defaultProjectId={project.id}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

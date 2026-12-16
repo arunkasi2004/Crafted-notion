@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,7 +19,10 @@ import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
 import { parseCsv, downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
-import { MaterialEstimatorModal } from './MaterialEstimatorModal';
+
+const MaterialEstimatorModal = lazy(() =>
+  import('./MaterialEstimatorModal').then((m) => ({ default: m.MaterialEstimatorModal }))
+);
 import {
   useDeliveries,
   useProducts,
@@ -1086,7 +1089,11 @@ export function OrdersPage() {
         </form>
       </Modal>
 
-      <MaterialEstimatorModal open={estimatorOpen} onClose={() => setEstimatorOpen(false)} />
+      {estimatorOpen && (
+        <Suspense fallback={null}>
+          <MaterialEstimatorModal open={estimatorOpen} onClose={() => setEstimatorOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

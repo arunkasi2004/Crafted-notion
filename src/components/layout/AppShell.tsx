@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import {
   BarChart3,
@@ -15,7 +15,10 @@ import { CraftedNotionLogo } from '@/components/brand/CraftedNotionLogo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/authContext';
-import { GlobalSearchModal } from '@/features/today/GlobalSearchModal';
+
+const loadGlobalSearchModal = () =>
+  import('@/features/today/GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal }));
+const GlobalSearchModal = lazy(loadGlobalSearchModal);
 import { NotificationsBell } from '@/features/today/NotificationsBell';
 import { formatRoleLabel } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
@@ -132,6 +135,8 @@ export function AppShell() {
             type="button"
             variant="outline"
             onClick={() => setSearchOpen(true)}
+            onMouseEnter={() => void loadGlobalSearchModal()}
+            onFocus={() => void loadGlobalSearchModal()}
             className="flex-1 max-w-md justify-between rounded-full bg-card text-muted-foreground font-normal"
           >
             <span className="flex items-center gap-2 truncate">
@@ -191,7 +196,11 @@ export function AppShell() {
         ))}
       </nav>
 
-      <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {searchOpen && (
+        <Suspense fallback={null}>
+          <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }
