@@ -32,7 +32,8 @@ grant execute on function public.is_notification_enabled(uuid, text, text) to au
 -- 2. Authoritative SQL View: lead_response_times
 -- Computes enquiry -> Contacted, Site visit booked, Proposal sent (seconds) and enquiry -> Won (days)
 -- split by project_size, source, and owner.
-create or replace view public.lead_response_times as
+drop view if exists public.lead_response_times;
+create view public.lead_response_times as
 select
   l.id as lead_id,
   l.name as lead_name,
@@ -101,7 +102,8 @@ where l.archived_at is null
 grant select on public.lead_response_times to authenticated;
 
 -- 3. Authoritative SQL View: pipeline_by_stage
-create or replace view public.pipeline_by_stage as
+drop view if exists public.pipeline_by_stage;
+create view public.pipeline_by_stage as
 select
   l.stage,
   count(*)::integer as lead_count,
