@@ -89,14 +89,28 @@ export function NewLeadModal({ open, onClose }: NewLeadModalProps) {
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="lead-phone">Phone</Label>
-            <Input id="lead-phone" placeholder="+91 98765 43210" {...register('phone')} />
+            <Input
+              id="lead-phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="+91 98765 43210"
+              {...register('phone')}
+            />
             {errors.phone && (
               <p className="mt-1 text-sm text-destructive">{errors.phone.message}</p>
             )}
           </div>
           <div>
             <Label htmlFor="lead-email">Email</Label>
-            <Input id="lead-email" type="email" placeholder="rohan@example.com" {...register('email')} />
+            <Input
+              id="lead-email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              placeholder="rohan@example.com"
+              {...register('email')}
+            />
             {errors.email && (
               <p className="mt-1 text-sm text-destructive">{errors.email.message}</p>
             )}
@@ -151,7 +165,14 @@ export function NewLeadModal({ open, onClose }: NewLeadModalProps) {
               {canSeeMoney && (
                 <div>
                   <Label htmlFor="lead-budget">Rough budget</Label>
-                  <Input id="lead-budget" type="number" min="0" placeholder="1500000" {...register('rough_budget')} />
+                  <Input
+                    id="lead-budget"
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    placeholder="1500000"
+                    {...register('rough_budget')}
+                  />
                 </div>
               )}
               <div>

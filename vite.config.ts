@@ -7,7 +7,7 @@ export default defineConfig(async ({ mode }) => {
   const plugins: PluginOption[] = [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['brand-mark-dark.png', 'fonts/*.woff2'],
       manifest: {
         name: 'Crafted Notion - Studio CRM',
@@ -27,6 +27,57 @@ export default defineConfig(async ({ mode }) => {
             src: '/brand-mark-dark.png',
             sizes: '512x512',
             type: 'image/png',
+          },
+        ],
+      },
+      workbox: {
+        globIgnores: ['**/stats.html'],
+        runtimeCaching: [
+          {
+            urlPattern: /\/fonts\/.*\.woff2$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'studio-fonts',
+              expiration: {
+                maxEntries: 12,
+                maxAgeSeconds: 365 * 24 * 60 * 60,
+              },
+            },
+          },
+          {
+            urlPattern: ({ url, request }) =>
+              request.method === 'GET' &&
+              url.hostname.endsWith('.supabase.co') &&
+              url.pathname.startsWith('/rest/v1/'),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'studio-api-reads',
+              networkTimeoutSeconds: 4,
+              expiration: {
+                maxEntries: 80,
+                maxAgeSeconds: 24 * 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            urlPattern: ({ url, request }) =>
+              request.method === 'GET' &&
+              url.hostname.endsWith('.supabase.co') &&
+              url.pathname.startsWith('/storage/v1/object/sign/'),
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'studio-storage-images',
+              expiration: {
+                maxEntries: 120,
+                maxAgeSeconds: 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
           },
         ],
       },

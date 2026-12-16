@@ -289,11 +289,11 @@ export function ClientsPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label htmlFor="c-phone">Phone</Label>
-              <Input id="c-phone" {...register('phone')} />
+              <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" {...register('phone')} />
             </div>
             <div>
               <Label htmlFor="c-email">Email</Label>
-              <Input id="c-email" type="email" {...register('email')} />
+              <Input id="c-email" type="email" inputMode="email" autoComplete="email" {...register('email')} />
               {errors.email && (
                 <p className="mt-1 text-sm text-destructive">{errors.email.message}</p>
               )}

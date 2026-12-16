@@ -10,6 +10,9 @@ import { queryClient } from '@/lib/queryClient';
 const AppShell = lazy(() =>
   import('@/components/layout/AppShell').then((m) => ({ default: m.AppShell }))
 );
+const PwaUpdateToast = lazy(() =>
+  import('@/components/pwa/PwaUpdateToast').then((m) => ({ default: m.PwaUpdateToast }))
+);
 const LoginPage = lazy(() =>
   import('@/features/auth/LoginPage').then((m) => ({ default: m.LoginPage }))
 );
@@ -120,6 +123,9 @@ export function App() {
             </Routes>
           </Suspense>
           <Toaster position="bottom-right" duration={10_000} richColors />
+          <Suspense fallback={null}>
+            <PwaUpdateToast />
+          </Suspense>
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>

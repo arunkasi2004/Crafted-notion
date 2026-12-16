@@ -360,6 +360,7 @@ export function LeadDetailPage() {
                     <Input
                       id="ld-budget"
                       type="number"
+                      inputMode="decimal"
                       defaultValue={lead.rough_budget ?? ''}
                       onBlur={(e) => {
                         const val = e.target.value.trim();

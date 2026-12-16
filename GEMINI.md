@@ -68,3 +68,10 @@ Single-page app talking directly to Supabase. Security lives in Postgres Row Lev
 8. Follow section 7 interface rules: 7 sidebar items max, <= 3 clicks, `16 px` minimum body text, light theme, one accent colour (`#D9232A`), stacked cards on phones, `>= 44 px` tap targets.
 9. Keep `CHANGELOG.md` and `README.md` updated (env vars, how to run, how to deploy). Seed script creates demo data.
 10. Finish a phase only when its tests pass and the acceptance test works in a browser. State what was not done.
+
+## 4. UX & Performance Rules (Follow in All Future Work)
+
+Full checklist in [CONTRIBUTING.md](./CONTRIBUTING.md):
+- **Budgets**: Initial first-route JS **<= 200 KB gzipped** (`npm run budget:check` enforced in CI), LCP < 2 s, INP < 200 ms, CLS < 0.05.
+- **Perceived speed**: Optimistic mutations with rollback on failure, intent prefetching (`prefetchRoute`, `prefetchLeadDetail`, `prefetchProjectDetail`), `QUERY_STALE` caching + Realtime (no polling), 400 ms debounced autosave (`useDebouncedSave` + `<SaveIndicator />`), 150 ms debounced search, layout-matched skeletons.
+- **Motion & lists**: Animate only `transform` and `opacity` (120–220 ms, `prefers-reduced-motion` compliant), View Transitions (`navigateWithTransition`), 50-row server pagination + `@tanstack/react-virtual` (`<VirtualList />`), compressed WebP + `<StorageImage />` lazy/cached thumbnails, self-hosted fonts, mobile `inputMode`s, safe-area insets, and prompt-mode PWA updates (`<PwaUpdateToast />`).

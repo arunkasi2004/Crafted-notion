@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
   Briefcase,
@@ -19,6 +20,7 @@ import { useAuth } from '@/features/auth/authContext';
 import { NotificationsBell } from '@/features/today/NotificationsBell';
 import { formatRoleLabel } from '@/lib/supabase';
 import { prefetchRoute } from '@/lib/prefetch';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { cn } from '@/lib/utils';
 import { navigateWithTransition } from '@/lib/viewTransition';
 
@@ -38,9 +40,30 @@ const NAV_ITEMS = [
 
 export function AppShell() {
   const { profile, user, signOut } = useAuth();
+  const queryClient = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = useState(false);
+  const scrollPositionsRef = useRef<Map<string, number>>(new Map());
+  const prevPathRef = useRef<string>(location.pathname);
+
+  const pullToRefresh = usePullToRefresh({
+    onRefresh: () => queryClient.invalidateQueries(),
+  });
+
+  useEffect(() => {
+    const prevPath = prevPathRef.current;
+    if (prevPath !== location.pathname) {
+      prevPathRef.current = location.pathname;
+      const savedY = scrollPositionsRef.current.get(location.pathname) ?? 0;
+      requestAnimationFrame(() => window.scrollTo(0, savedY));
+    }
+  }, [location.pathname]);
+
+  const navigateSavingScroll = (to: string) => {
+    scrollPositionsRef.current.set(location.pathname, window.scrollY);
+    navigateWithTransition(navigate, to);
+  };
 
   const visibleNavItems = NAV_ITEMS.filter((item) => {
     const role = profile?.role;
@@ -69,7 +92,7 @@ export function AppShell() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col md:flex-row">
+    <div className="min-h-screen overflow-x-hidden bg-background text-foreground flex flex-col md:flex-row">
       {/* Desktop Left Sidebar (7 items max per PRD Section 7) */}
       <aside
         aria-label="Primary navigation"
@@ -178,8 +201,27 @@ export function AppShell() {
           </div>
         </header>
 
-        {/* Main Content */}
-        <main className="flex-1 pb-24 md:pb-12">
+        {/* Main Content (with mobile pull-to-refresh + safe bottom spacing) */}
+        <main
+          className="flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-12"
+          {...pullToRefresh.bind}
+        >
+          {(pullToRefresh.pullDistance > 8 || pullToRefresh.refreshing) && (
+            <div
+              className="flex justify-center pt-2 md:hidden"
+              style={{
+                transform: `translate3d(0, ${Math.round(pullToRefresh.pullDistance * 0.25)}px, 0)`,
+              }}
+            >
+              <span className="rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground shadow-sm">
+                {pullToRefresh.refreshing
+                  ? 'Refreshing…'
+                  : pullToRefresh.readyToRelease
+                    ? 'Release to refresh'
+                    : 'Pull to refresh'}
+              </span>
+            </div>
+          )}
           <div className="mx-auto max-w-[1360px] px-4 py-6 md:px-8 md:py-8">
             <PageTransition routeKey={location.pathname}>
               <Outlet />
@@ -188,10 +230,10 @@ export function AppShell() {
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation Bar (preserves per-tab scroll position + safe area inset) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid border-t border-border bg-card md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 grid border-t border-border bg-card/95 backdrop-blur pb-[env(safe-area-inset-bottom)] md:hidden"
         style={{ gridTemplateColumns: `repeat(${visibleNavItems.length}, minmax(0, 1fr))` }}
       >
         {visibleNavItems.map(({ to, label, icon: Icon }) => (
@@ -203,7 +245,7 @@ export function AppShell() {
             onClick={(e) => {
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
               e.preventDefault();
-              navigateWithTransition(navigate, to);
+              navigateSavingScroll(to);
             }}
             className={({ isActive }) =>
               cn(

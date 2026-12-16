@@ -2,6 +2,19 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.9.0] - Performance & Smoothness Pass
+
+### Added
+- Self-hosted Latin WOFF2 font subsets (`Inter` + `Fraunces` in `public/fonts/`, `font-display: swap`, preloading weights `400` and `600`).
+- Cross-platform bundle analysis (`npm run build:analyze`) and 200 KB gzipped first-route CI budget gate (`scripts/check-bundle-budget.mjs` wired into `.github/workflows/ci.yml`).
+- Lazy-loaded `ReportsCharts` (Recharts), `GlobalSearchModal`, `CsvImportModal`, `NewLeadModal`, `LostReasonModal`, `MaterialEstimatorModal`, and inactive `ProjectDetailPage` tabs.
+- Shared `queryClient` with reference/operational/live stale tiers, `keepPreviousData`, 150 ms debounced search (`useDebouncedValue`), and hover/focus/touchStart intent prefetching (`src/lib/prefetch.ts`).
+- Added SQL migration (`20261217000020_performance_indexes.sql`) with missing FK, array GIN, and optional `pg_trgm` search indexes.
+- Added optimistic mutations with snapshot rollback across Leads, Projects, Tasks, Punch Items, Timers, Deliveries, Activities, and Notifications, plus 400 ms debounced autosave (`useDebouncedSave` + `SaveIndicator`) and layout-matched skeletons.
+- Added GPU-only motion tokens, View Transitions API navigation (`navigateWithTransition`), sliding tab indicators (`SlidingTabs`), summary tile count-up (`CountUpNumber`), and 60 fps Kanban `DragOverlay` with `React.memo`.
+- Added 50-row server pagination + `@tanstack/react-virtual` (`VirtualList`) on Leads, Clients, Orders, and Audit Trail, plus 400 px thumbnail compression, cached signed URLs (`signedUrlCache`), and lazy `StorageImage` placeholders.
+- Added mobile safe-area padding, bottom-tab scroll restoration, pull-to-refresh (`usePullToRefresh`), `inputMode` hints, `prompt`-mode PWA update toast (`PwaUpdateToast`), immutable Vercel asset caching headers, Playwright perf smoke test (`tests/e2e/perf-smoke.spec.ts`), and `CONTRIBUTING.md` UX rules.
+
 ## [0.8.0] - 4-Role Permissions Matrix, Strict Zero-Money Isolation & End-to-End CSV Exports
 
 ### Added
