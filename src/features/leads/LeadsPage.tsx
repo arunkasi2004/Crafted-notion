@@ -15,8 +15,7 @@ import {
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import { useQueryClient } from '@tanstack/react-query';
-import { Columns3, Download, List, Plus, Search, Upload } from 'lucide-react';
-import { toast } from 'sonner';
+import { Columns3, Download, List, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -28,11 +27,19 @@ import { useAuth } from '@/features/auth/authContext';
 import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
 import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
+import { DEFAULT_SIZE_THRESHOLDS, suggestProjectSize } from '@/lib/measurements';
 import { prefetchLeadDetail } from '@/lib/prefetch';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { cn } from '@/lib/utils';
-import { useInfiniteLeads, useMoveLeadStage } from './hooks';
+import {
+  useArchiveLead,
+  useInfiniteLeads,
+  useLogActivity,
+  useMoveLeadStage,
+  useUpdateLead,
+} from './hooks';
 import { LEAD_STAGES, STAGE_BADGE_STYLES, type LeadRow, type LeadStage } from './schemas';
+import { evaluateLeadStageTransition } from './stageTransitions';
 
 const CsvImportModal = lazy(() =>
   import('./CsvImportModal').then((m) => ({ default: m.CsvImportModal }))
@@ -42,6 +49,18 @@ const LostReasonModal = lazy(() =>
 );
 const NewLeadModal = lazy(() =>
   import('./NewLeadModal').then((m) => ({ default: m.NewLeadModal }))
+);
+const ConfirmDeleteLeadModal = lazy(() =>
+  import('./StageActionModals').then((m) => ({ default: m.ConfirmDeleteLeadModal }))
+);
+const ConvertedWonBlockedModal = lazy(() =>
+  import('./StageActionModals').then((m) => ({ default: m.ConvertedWonBlockedModal }))
+);
+const PickProjectSizeModal = lazy(() =>
+  import('./StageActionModals').then((m) => ({ default: m.PickProjectSizeModal }))
+);
+const ReopenLeadReasonModal = lazy(() =>
+  import('./StageActionModals').then((m) => ({ default: m.ReopenLeadReasonModal }))
 );
 
 function isOverdue(lead: LeadRow): boolean {
@@ -57,6 +76,7 @@ function LeadCardBody({
   canSeeMoney,
   role,
   onStageChange,
+  onDeleteLead,
   dragHandleProps,
   isOverlay = false,
 }: {
@@ -67,6 +87,7 @@ function LeadCardBody({
   canSeeMoney: boolean;
   role?: import('@/lib/supabase').UserRole;
   onStageChange: (lead: LeadRow, nextStage: LeadStage) => void;
+  onDeleteLead?: (lead: LeadRow) => void;
   dragHandleProps?: Record<string, unknown>;
   isOverlay?: boolean;
 }) {
@@ -88,14 +109,27 @@ function LeadCardBody({
         >
           {lead.name}
         </Link>
-        <button
-          type="button"
-          aria-label={`Drag ${lead.name}`}
-          {...dragHandleProps}
-          className="min-h-[36px] cursor-grab touch-none rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-secondary active:cursor-grabbing"
-        >
-          Drag
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {onDeleteLead && (
+            <button
+              type="button"
+              aria-label={`Delete ${lead.name}`}
+              title="Delete lead"
+              onClick={() => onDeleteLead(lead)}
+              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-primary"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={`Drag ${lead.name}`}
+            {...dragHandleProps}
+            className="min-h-[36px] cursor-grab touch-none rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-secondary active:cursor-grabbing"
+          >
+            Drag
+          </button>
+        </div>
       </div>
 
       <p className="text-sm text-muted-foreground">
@@ -149,6 +183,7 @@ const LeadBoardCard = memo(function LeadBoardCard({
   canSeeMoney,
   role,
   onStageChange,
+  onDeleteLead,
 }: {
   lead: LeadRow;
   ownerName: string;
@@ -157,6 +192,7 @@ const LeadBoardCard = memo(function LeadBoardCard({
   canSeeMoney: boolean;
   role?: import('@/lib/supabase').UserRole;
   onStageChange: (lead: LeadRow, nextStage: LeadStage) => void;
+  onDeleteLead: (lead: LeadRow) => void;
 }) {
   const queryClient = useQueryClient();
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
@@ -183,6 +219,7 @@ const LeadBoardCard = memo(function LeadBoardCard({
         canSeeMoney={canSeeMoney}
         role={role}
         onStageChange={onStageChange}
+        onDeleteLead={onDeleteLead}
         dragHandleProps={{ ...listeners, ...attributes }}
       />
     </div>
@@ -199,6 +236,7 @@ const StageColumn = memo(function StageColumn({
   role,
   activeDragLeadId,
   onStageChange,
+  onDeleteLead,
 }: {
   stage: LeadStage;
   leads: LeadRow[];
@@ -209,6 +247,7 @@ const StageColumn = memo(function StageColumn({
   role?: import('@/lib/supabase').UserRole;
   activeDragLeadId: string | null;
   onStageChange: (lead: LeadRow, nextStage: LeadStage) => void;
+  onDeleteLead: (lead: LeadRow) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
 
@@ -242,6 +281,7 @@ const StageColumn = memo(function StageColumn({
             canSeeMoney={canSeeMoney}
             role={role}
             onStageChange={onStageChange}
+            onDeleteLead={onDeleteLead}
           />
         ))}
       </div>
@@ -260,10 +300,21 @@ export function LeadsPage() {
   const [newOpen, setNewOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [pendingLost, setPendingLost] = useState<{ lead: LeadRow } | null>(null);
+  const [pendingReopen, setPendingReopen] = useState<{ lead: LeadRow; toStage: LeadStage } | null>(
+    null
+  );
+  const [pendingSize, setPendingSize] = useState<{ lead: LeadRow; message: string } | null>(null);
+  const [blockedWon, setBlockedWon] = useState<{
+    lead: LeadRow;
+    message: string;
+    projectId: string;
+  } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<LeadRow | null>(null);
   const [activeDragLead, setActiveDragLead] = useState<LeadRow | null>(null);
 
   const { data: settings } = useSettings();
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
+  const sizeThresholds = settings?.size_thresholds ?? DEFAULT_SIZE_THRESHOLDS;
   const { data: team = [] } = useTeamProfiles();
   const {
     data: leadPages,
@@ -274,6 +325,9 @@ export function LeadsPage() {
   } = useInfiniteLeads(debouncedSearch);
   const leads = useMemo(() => leadPages?.pages.flat() ?? [], [leadPages]);
   const { moveStage } = useMoveLeadStage();
+  const updateLead = useUpdateLead();
+  const logActivity = useLogActivity();
+  const archiveLead = useArchiveLead();
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -303,21 +357,32 @@ export function LeadsPage() {
 
   const handleStageChange = useCallback(
     async (lead: LeadRow, nextStage: LeadStage) => {
-      if (lead.stage === nextStage) return;
-      if (nextStage === 'Proposal sent' && !lead.project_size) {
-        toast.error(
-          'Set project size (Small, Medium, or Large) on the lead before moving to Proposal sent.'
-        );
+      const check = evaluateLeadStageTransition(lead, nextStage);
+      if (check.kind === 'converted_won') {
+        setBlockedWon({ lead, message: check.message, projectId: check.projectId });
         return;
       }
-      if (nextStage === 'Lost') {
+      if (check.kind === 'needs_reopen_reason') {
+        setPendingReopen({ lead, toStage: check.toStage });
+        return;
+      }
+      if (check.kind === 'needs_size') {
+        setPendingSize({ lead, message: check.message });
+        return;
+      }
+      if (check.kind === 'needs_lost_reason') {
         setPendingLost({ lead });
         return;
       }
+      if (lead.stage === nextStage) return;
       await moveStage(lead.id, nextStage);
     },
     [moveStage]
   );
+
+  const handleRequestDelete = useCallback((lead: LeadRow) => {
+    setPendingDelete(lead);
+  }, []);
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
     const lead = event.active.data.current?.lead as LeadRow | undefined;
@@ -518,6 +583,7 @@ export function LeadsPage() {
                 role={profile?.role}
                 activeDragLeadId={activeDragLead?.id ?? null}
                 onStageChange={handleStageChange}
+                onDeleteLead={handleRequestDelete}
               />
             ))}
           </div>
@@ -586,9 +652,9 @@ export function LeadsPage() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
                   {canSeeMoney && lead.rough_budget && (
-                    <span className="font-semibold tabular-nums">
+                    <span className="font-semibold tabular-nums mr-1">
                       {formatCurrency(lead.rough_budget, currency)}
                     </span>
                   )}
@@ -597,6 +663,16 @@ export function LeadsPage() {
                       Open
                     </Button>
                   </Link>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-label={`Delete ${lead.name}`}
+                    title="Delete lead"
+                    onClick={() => handleRequestDelete(lead)}
+                    className="text-muted-foreground hover:text-primary"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
                 </div>
               </CardContent>
             </Card>
@@ -627,6 +703,76 @@ export function LeadsPage() {
             onConfirm={async (reason) => {
               await moveStage(pendingLost.lead.id, 'Lost', reason);
               setPendingLost(null);
+            }}
+          />
+        </Suspense>
+      )}
+      {pendingReopen && (
+        <Suspense fallback={null}>
+          <ReopenLeadReasonModal
+            open={Boolean(pendingReopen)}
+            leadName={pendingReopen.lead.name}
+            fromStage={pendingReopen.lead.stage}
+            toStage={pendingReopen.toStage}
+            existingFollowUp={pendingReopen.lead.next_follow_up}
+            onCancel={() => setPendingReopen(null)}
+            onConfirm={async (reason, nextFollowUpIso) => {
+              const target = pendingReopen;
+              await moveStage(target.lead.id, target.toStage, undefined, {
+                next_follow_up: nextFollowUpIso,
+                lost_reason: null,
+              });
+              logActivity.mutate({
+                entity_type: 'lead',
+                entity_id: target.lead.id,
+                kind: 'stage_change',
+                body: `Reopened from ${target.lead.stage} to ${target.toStage}: ${reason}`,
+              });
+              setPendingReopen(null);
+            }}
+          />
+        </Suspense>
+      )}
+      {pendingSize && (
+        <Suspense fallback={null}>
+          <PickProjectSizeModal
+            open={Boolean(pendingSize)}
+            leadName={pendingSize.lead.name}
+            message={pendingSize.message}
+            suggestedSize={suggestProjectSize(Number(pendingSize.lead.total_sq_ft ?? 0), sizeThresholds)}
+            onCancel={() => setPendingSize(null)}
+            onPickSize={async (size) => {
+              const target = pendingSize.lead;
+              await updateLead.mutateAsync({ id: target.id, patch: { project_size: size } });
+              await moveStage(target.id, 'Proposal sent');
+              setPendingSize(null);
+            }}
+          />
+        </Suspense>
+      )}
+      {blockedWon && (
+        <Suspense fallback={null}>
+          <ConvertedWonBlockedModal
+            open={Boolean(blockedWon)}
+            leadName={blockedWon.lead.name}
+            message={blockedWon.message}
+            projectId={blockedWon.projectId}
+            onClose={() => setBlockedWon(null)}
+          />
+        </Suspense>
+      )}
+      {pendingDelete && (
+        <Suspense fallback={null}>
+          <ConfirmDeleteLeadModal
+            open={Boolean(pendingDelete)}
+            leadName={pendingDelete.name}
+            hasProject={Boolean(pendingDelete.project_id)}
+            deleting={archiveLead.isPending}
+            onCancel={() => setPendingDelete(null)}
+            onConfirm={async () => {
+              const idToDelete = pendingDelete.id;
+              await archiveLead.mutateAsync(idToDelete);
+              setPendingDelete(null);
             }}
           />
         </Suspense>

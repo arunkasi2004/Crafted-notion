@@ -2,6 +2,19 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.9.1] - Calendar Theme, Collapsible Nav, Lead Deletion/Stage Logic & DB Alignment
+
+### Added
+- Collapsible desktop sidebar navigation (`w-64` ↔ `w-[76px]`, persisted in `localStorage`) with tooltips and centered active pill states in `AppShell.tsx`.
+- Delete warning confirmation dialog (`ConfirmDeleteLeadModal`) on both Leads board/list and Lead Detail, keeping the 10-second Undo action.
+- Plain-English lead pipeline transition rules (`evaluateLeadStageTransition` + `StageActionModals`): blocks moving converted `Won` leads backward with a direct link to the project, prompts for a reason + follow-up date when reopening `Won`/`Lost` leads (logged to timeline activities), and offers inline `Small`/`Medium`/`Large` selection before `Proposal sent`.
+- Human-readable Postgres/RLS error translation helper (`src/lib/errors.ts`) across lead and CSV mutations, plus unit tests in `stageTransitions.test.ts`.
+
+### Fixed
+- Restyled `ScheduleCalendar` (`src/index.css` `.cn-calendar`) to match Crafted Notion's Studio Desk palette (`#FFFFFF`, `#111111`, `#D9232A`), Fraunces/Inter typography, legend pills, event count badge, mobile `timeGridDay` view, and clean empty state.
+- Routed Designer lead stage transitions in `useBookSiteVisit` and `SiteVisitPage.handleMarkDone` through `save_designer_lead` RPC and corrected `['lead']` / `['settings', role]` React Query cache invalidation keys.
+- Hid `Rough Budget` target mapping in `CsvImportModal` for `designer` role so CSV imports comply with strict zero-money RLS.
+
 ## [0.9.0] - Performance & Smoothness Pass
 
 ### Added

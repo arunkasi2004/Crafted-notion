@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  Archive,
   ArrowLeft,
   Briefcase,
   CalendarPlus,
@@ -11,6 +10,7 @@ import {
   Phone,
   Ruler,
   Send,
+  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -26,6 +26,7 @@ import { useAuth } from '@/features/auth/authContext';
 import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
 import { BookVisitModal } from '@/features/visits/BookVisitModal';
 import { useLeadVisits } from '@/features/visits/hooks';
+import { humanizeDbError } from '@/lib/errors';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import {
   DEFAULT_SIZE_THRESHOLDS,
@@ -51,6 +52,13 @@ import {
   STAGE_BADGE_STYLES,
   type LeadStage,
 } from './schemas';
+import {
+  ConfirmDeleteLeadModal,
+  ConvertedWonBlockedModal,
+  PickProjectSizeModal,
+  ReopenLeadReasonModal,
+} from './StageActionModals';
+import { evaluateLeadStageTransition } from './stageTransitions';
 
 function toLocalDateTimeValue(iso: string | null): string {
   if (!iso) return '';
@@ -78,6 +86,10 @@ export function LeadDetailPage() {
 
   const [noteBody, setNoteBody] = useState('');
   const [lostModalOpen, setLostModalOpen] = useState(false);
+  const [reopenTargetStage, setReopenTargetStage] = useState<LeadStage | null>(null);
+  const [sizePromptMessage, setSizePromptMessage] = useState<string | null>(null);
+  const [wonBlockedMessage, setWonBlockedMessage] = useState<string | null>(null);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [visitModalOpen, setVisitModalOpen] = useState(false);
   const [converting, setConverting] = useState(false);
 
@@ -125,15 +137,24 @@ export function LeadDetailPage() {
   const designers = team.filter((m) => m.active && (m.role === 'designer' || m.role === 'owner'));
 
   const handleStageSelect = async (nextStage: LeadStage) => {
-    if (nextStage === lead.stage) return;
-    if (nextStage === 'Proposal sent' && !lead.project_size) {
-      toast.error('Select a project size (Small, Medium, or Large) before moving to Proposal sent.');
+    const check = evaluateLeadStageTransition(lead, nextStage);
+    if (check.kind === 'converted_won') {
+      setWonBlockedMessage(check.message);
       return;
     }
-    if (nextStage === 'Lost') {
+    if (check.kind === 'needs_reopen_reason') {
+      setReopenTargetStage(check.toStage);
+      return;
+    }
+    if (check.kind === 'needs_size') {
+      setSizePromptMessage(check.message);
+      return;
+    }
+    if (check.kind === 'needs_lost_reason') {
       setLostModalOpen(true);
       return;
     }
+    if (nextStage === lead.stage) return;
     await moveStage(lead.id, nextStage);
     toast.success(`Stage moved to ${nextStage}`);
   };
@@ -152,7 +173,7 @@ export function LeadDetailPage() {
       toast.success('Project created from lead');
       navigate(`/projects/${projectId}`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to convert lead');
+      toast.error(humanizeDbError(err));
     } finally {
       setConverting(false);
     }
@@ -270,13 +291,11 @@ export function LeadDetailPage() {
           <Button
             type="button"
             variant="ghost"
-            onClick={async () => {
-              await archiveLead.mutateAsync(lead.id);
-              navigate('/leads');
-            }}
+            className="text-muted-foreground hover:text-primary"
+            onClick={() => setDeleteConfirmOpen(true)}
           >
-            <Archive className="h-4 w-4" />
-            <span>Archive</span>
+            <Trash2 className="h-4 w-4" />
+            <span>Delete</span>
           </Button>
         </div>
       </div>
@@ -595,6 +614,71 @@ export function LeadDetailPage() {
           await moveStage(lead.id, 'Lost', reason);
           setLostModalOpen(false);
           toast.success('Lead marked as Lost');
+        }}
+      />
+
+      {reopenTargetStage && (
+        <ReopenLeadReasonModal
+          open={Boolean(reopenTargetStage)}
+          leadName={lead.name}
+          fromStage={lead.stage}
+          toStage={reopenTargetStage}
+          existingFollowUp={lead.next_follow_up}
+          onCancel={() => setReopenTargetStage(null)}
+          onConfirm={async (reason, nextFollowUpIso) => {
+            const target = reopenTargetStage;
+            await moveStage(lead.id, target, undefined, {
+              next_follow_up: nextFollowUpIso,
+              lost_reason: null,
+            });
+            logActivity.mutate({
+              entity_type: 'lead',
+              entity_id: lead.id,
+              kind: 'stage_change',
+              body: `Reopened from ${lead.stage} to ${target}: ${reason}`,
+            });
+            setReopenTargetStage(null);
+            toast.success(`Lead reopened to ${target}`);
+          }}
+        />
+      )}
+
+      {sizePromptMessage && (
+        <PickProjectSizeModal
+          open={Boolean(sizePromptMessage)}
+          leadName={lead.name}
+          message={sizePromptMessage}
+          suggestedSize={suggestedSize}
+          onCancel={() => setSizePromptMessage(null)}
+          onPickSize={async (size) => {
+            await updateLead.mutateAsync({ id: lead.id, patch: { project_size: size } });
+            await moveStage(lead.id, 'Proposal sent');
+            setSizePromptMessage(null);
+            toast.success(`Size set to ${size} & moved to Proposal sent`);
+          }}
+        />
+      )}
+
+      {wonBlockedMessage && (
+        <ConvertedWonBlockedModal
+          open={Boolean(wonBlockedMessage)}
+          leadName={lead.name}
+          message={wonBlockedMessage}
+          projectId={lead.project_id}
+          onClose={() => setWonBlockedMessage(null)}
+        />
+      )}
+
+      <ConfirmDeleteLeadModal
+        open={deleteConfirmOpen}
+        leadName={lead.name}
+        hasProject={Boolean(lead.project_id)}
+        deleting={archiveLead.isPending}
+        onCancel={() => setDeleteConfirmOpen(false)}
+        onConfirm={async () => {
+          await archiveLead.mutateAsync(lead.id);
+          setDeleteConfirmOpen(false);
+          navigate('/leads');
         }}
       />
 

@@ -36,7 +36,7 @@ import { roomMeasurementSchema, type RoomMeasurementInput } from './schemas';
 
 export function SiteVisitPage() {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const queryClient = useQueryClient();
   const { data: settings } = useSettings();
   const [unitOverride, setUnitOverride] = useState<'sqft' | 'sqm' | null>(null);
@@ -54,7 +54,7 @@ export function SiteVisitPage() {
     void queryClient.invalidateQueries({ queryKey: ['rooms', 'visit', id] });
     void queryClient.invalidateQueries({ queryKey: ['attachments', 'site_visit', id] });
     if (visit?.lead_id) {
-      void queryClient.invalidateQueries({ queryKey: ['lead', visit.lead_id] });
+      void queryClient.invalidateQueries({ queryKey: ['lead'] });
       void queryClient.invalidateQueries({ queryKey: ['leads'] });
     }
   };
@@ -236,10 +236,17 @@ export function SiteVisitPage() {
       'Site visit marked Done'
     );
     if (visit.lead_id && navigator.onLine) {
-      await supabase
-        .from('leads')
-        .update({ stage: 'Site visit done' })
-        .eq('id', visit.lead_id);
+      if (profile?.role === 'owner' || profile?.role === 'manager') {
+        await supabase
+          .from('leads')
+          .update({ stage: 'Site visit done' })
+          .eq('id', visit.lead_id);
+      } else {
+        await supabase.rpc('save_designer_lead', {
+          p_lead_id: visit.lead_id,
+          p_stage: 'Site visit done',
+        });
+      }
       invalidateVisit();
     }
   };

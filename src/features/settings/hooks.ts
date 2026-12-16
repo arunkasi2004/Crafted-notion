@@ -72,6 +72,7 @@ export function useSettings() {
 
 export function useUpdateSettings() {
   const queryClient = useQueryClient();
+  const { profile } = useAuth();
   return useMutation({
     mutationFn: async (patch: Partial<SettingsRow> & { id: string }) => {
       const { id, ...fields } = patch;
@@ -85,7 +86,8 @@ export function useUpdateSettings() {
       return data as SettingsRow;
     },
     onSuccess: (updated) => {
-      queryClient.setQueryData(['settings'], updated);
+      queryClient.setQueryData(['settings', profile?.role ?? 'anon'], updated);
+      void queryClient.invalidateQueries({ queryKey: ['settings'] });
       toast.success('Settings saved');
     },
     onError: (err: Error) => {

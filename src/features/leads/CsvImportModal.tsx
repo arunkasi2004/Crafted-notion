@@ -9,6 +9,7 @@ import { Modal } from '@/components/ui/modal';
 import { Select } from '@/components/ui/select';
 import { useAuth } from '@/features/auth/authContext';
 import { normalizeEmail, normalizePhone, parseCsv } from '@/lib/csv';
+import { humanizeDbError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 import type { LeadRow } from './schemas';
 
@@ -32,7 +33,12 @@ const FIELD_OPTIONS: Array<{ key: TargetField; label: string }> = [
 ];
 
 export function CsvImportModal({ open, onClose, existingLeads }: CsvImportModalProps) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+  const visibleFields = useMemo(
+    () => (canSeeMoney ? FIELD_OPTIONS : FIELD_OPTIONS.filter((f) => f.key !== 'rough_budget')),
+    [canSeeMoney]
+  );
   const queryClient = useQueryClient();
   const [headers, setHeaders] = useState<string[]>([]);
   const [rows, setRows] = useState<string[][]>([]);
@@ -128,7 +134,7 @@ export function CsvImportModal({ open, onClose, existingLeads }: CsvImportModalP
         email: r.email || null,
         source: r.source,
         project_type: r.project_type,
-        rough_budget: Number.isFinite(r.rough_budget) ? r.rough_budget : null,
+        rough_budget: canSeeMoney && Number.isFinite(r.rough_budget) ? r.rough_budget : null,
         city: r.city,
         notes: r.notes,
         owner_id: user?.id ?? null,
@@ -146,7 +152,7 @@ export function CsvImportModal({ open, onClose, existingLeads }: CsvImportModalP
       setRows([]);
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'CSV import failed');
+      toast.error(humanizeDbError(err));
     } finally {
       setImporting(false);
     }
@@ -174,7 +180,7 @@ export function CsvImportModal({ open, onClose, existingLeads }: CsvImportModalP
         {headers.length > 0 && (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
-              {FIELD_OPTIONS.map((f) => (
+              {visibleFields.map((f) => (
                 <div key={f.key}>
                   <Label htmlFor={`map-${f.key}`}>{f.label}</Label>
                   <Select

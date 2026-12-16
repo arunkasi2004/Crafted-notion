@@ -7,6 +7,8 @@ import {
   CalendarCheck,
   LogOut,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Settings,
   Users,
@@ -44,8 +46,27 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem('cn_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const scrollPositionsRef = useRef<Map<string, number>>(new Map());
   const prevPathRef = useRef<string>(location.pathname);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('cn_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const pullToRefresh = usePullToRefresh({
     onRefresh: () => queryClient.invalidateQueries(),
@@ -93,17 +114,50 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-background text-foreground flex flex-col md:flex-row">
-      {/* Desktop Left Sidebar (7 items max per PRD Section 7) */}
+      {/* Desktop Left Sidebar (7 items max per PRD Section 7, collapsible) */}
       <aside
         aria-label="Primary navigation"
-        className="hidden md:flex md:w-64 md:flex-col md:border-r md:border-border md:bg-card md:px-4 md:py-6 md:justify-between shrink-0"
+        className={cn(
+          'hidden md:flex md:flex-col md:border-r md:border-border md:bg-card md:py-5 md:justify-between shrink-0 transition-[width] duration-200 ease-out',
+          sidebarCollapsed ? 'md:w-[76px] md:px-2.5' : 'md:w-64 md:px-4'
+        )}
       >
-        <div className="space-y-8">
-          <div className="px-2">
-            <CraftedNotionLogo variant="light" showSubtitle={false} className="scale-90 origin-left" />
-            <p className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Studio CRM
-            </p>
+        <div className="space-y-6">
+          <div
+            className={cn(
+              'flex items-center gap-2',
+              sidebarCollapsed ? 'flex-col justify-center px-0' : 'justify-between px-2'
+            )}
+          >
+            {sidebarCollapsed ? (
+              <div
+                title="Crafted Notion - Studio CRM"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-background font-headline text-sm font-bold text-foreground"
+              >
+                CN<span className="text-primary">.</span>
+              </div>
+            ) : (
+              <div className="min-w-0">
+                <CraftedNotionLogo variant="light" showSubtitle={false} className="scale-90 origin-left" />
+                <p className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Studio CRM
+                </p>
+              </div>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={toggleSidebar}
+              aria-label={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              )}
+            </Button>
           </div>
 
           <nav className="space-y-1.5">
@@ -111,6 +165,8 @@ export function AppShell() {
               <NavLink
                 key={to}
                 to={to}
+                title={sidebarCollapsed ? label : undefined}
+                aria-label={label}
                 onMouseEnter={() => prefetchRoute(to)}
                 onFocus={() => prefetchRoute(to)}
                 onTouchStart={() => prefetchRoute(to)}
@@ -121,7 +177,8 @@ export function AppShell() {
                 }}
                 className={({ isActive }) =>
                   cn(
-                    'flex min-h-[44px] items-center gap-3 rounded-full px-4 py-2 text-base font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'flex min-h-[44px] items-center rounded-full py-2 text-base font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-4',
                     isActive
                       ? 'bg-accent text-accent-foreground font-semibold'
                       : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
@@ -129,33 +186,46 @@ export function AppShell() {
                 }
               >
                 <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span>{label}</span>
+                {!sidebarCollapsed && <span className="truncate">{label}</span>}
               </NavLink>
             ))}
           </nav>
         </div>
 
         <div className="border-t border-border pt-4 space-y-3">
-          <div className="flex items-center gap-3 px-2">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-sm font-semibold text-foreground">
+          <div
+            className={cn(
+              'flex items-center',
+              sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-2'
+            )}
+          >
+            <div
+              title={profile?.full_name ?? user?.email ?? 'Studio Member'}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-sm font-semibold text-foreground"
+            >
               {(profile?.full_name ?? user?.email ?? 'S').charAt(0).toUpperCase()}
             </div>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-foreground">
-                {profile?.full_name ?? user?.email ?? 'Studio Member'}
-              </p>
-              <Badge className="mt-0.5">{formatRoleLabel(profile?.role)}</Badge>
-            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-foreground">
+                  {profile?.full_name ?? user?.email ?? 'Studio Member'}
+                </p>
+                <Badge className="mt-0.5">{formatRoleLabel(profile?.role)}</Badge>
+              </div>
+            )}
           </div>
 
           <Button
             type="button"
             variant="outline"
-            className="w-full justify-start"
+            size={sidebarCollapsed ? 'icon' : 'default'}
+            title={sidebarCollapsed ? 'Sign out' : undefined}
+            aria-label="Sign out"
+            className={sidebarCollapsed ? 'mx-auto flex' : 'w-full justify-start'}
             onClick={() => void signOut()}
           >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span>Sign out</span>
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {!sidebarCollapsed && <span>Sign out</span>}
           </Button>
         </div>
       </aside>

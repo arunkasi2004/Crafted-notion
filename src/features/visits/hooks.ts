@@ -198,7 +198,7 @@ export function useVisitDetail(visitId: string | undefined) {
 
 export function useBookSiteVisit() {
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
 
   return useMutation({
     mutationFn: async (params: {
@@ -226,10 +226,19 @@ export function useBookSiteVisit() {
       if (error) throw error;
 
       if (params.leadStage === 'New enquiry' || params.leadStage === 'Contacted') {
-        await supabase
-          .from('leads')
-          .update({ stage: 'Site visit booked' })
-          .eq('id', params.leadId);
+        if (profile?.role === 'owner' || profile?.role === 'manager') {
+          const { error: stageError } = await supabase
+            .from('leads')
+            .update({ stage: 'Site visit booked' })
+            .eq('id', params.leadId);
+          if (stageError) throw stageError;
+        } else {
+          const { error: stageError } = await supabase.rpc('save_designer_lead', {
+            p_lead_id: params.leadId,
+            p_stage: 'Site visit booked',
+          });
+          if (stageError) throw stageError;
+        }
       }
 
       if (params.clientEmail) {
@@ -246,7 +255,7 @@ export function useBookSiteVisit() {
     },
     onSuccess: (visit) => {
       void queryClient.invalidateQueries({ queryKey: ['site_visits', 'lead', visit.lead_id] });
-      void queryClient.invalidateQueries({ queryKey: ['lead', visit.lead_id] });
+      void queryClient.invalidateQueries({ queryKey: ['lead'] });
       void queryClient.invalidateQueries({ queryKey: ['leads'] });
       toast.success('Site visit booked');
     },

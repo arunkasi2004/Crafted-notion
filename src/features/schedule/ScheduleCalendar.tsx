@@ -5,6 +5,8 @@ import dayGridPlugin from '@fullcalendar/react/daygrid';
 import timeGridPlugin from '@fullcalendar/react/timegrid';
 import interactionPlugin from '@fullcalendar/react/interaction';
 import { useQuery } from '@tanstack/react-query';
+import { CalendarDays } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
 import { useProjects } from '@/features/projects/hooks';
 import { useTeamProfiles } from '@/features/settings/hooks';
@@ -20,6 +22,8 @@ export function ScheduleCalendar({ projectId }: ScheduleCalendarProps) {
   const navigate = useNavigate();
   const [filterDesigner, setFilterDesigner] = useState('');
   const [filterProject, setFilterProject] = useState(projectId ?? '');
+  const isNarrowScreen =
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false;
 
   const { data: team = [] } = useTeamProfiles();
   const { data: projects = [] } = useProjects('');
@@ -58,10 +62,11 @@ export function ScheduleCalendar({ projectId }: ScheduleCalendarProps) {
       })
       .map((v) => ({
         id: `visit-${v.id}`,
-        title: `Visit: ${v.address || 'Site Visit'} (${v.status})`,
+        title: `Visit · ${v.address || 'Site Visit'} (${v.status})`,
         start: v.scheduled_at,
         backgroundColor: '#111111',
         borderColor: '#111111',
+        textColor: '#FFFFFF',
         extendedProps: { href: `/visits/${v.id}` },
       }));
 
@@ -72,64 +77,102 @@ export function ScheduleCalendar({ projectId }: ScheduleCalendarProps) {
         if (filterDesigner && t.assignee_profile_id !== filterDesigner) return false;
         return true;
       })
-      .map((t) => ({
-        id: `task-${t.id}`,
-        title: `${t.kind === 'install' ? 'Install' : t.kind === 'meeting' ? 'Meeting' : 'Task'}: ${t.title}`,
-        start: t.scheduled_start ?? t.due_at!,
-        end: t.scheduled_end ?? undefined,
-        backgroundColor: t.kind === 'install' ? '#D9232A' : '#525252',
-        borderColor: t.kind === 'install' ? '#D9232A' : '#525252',
-        extendedProps: { href: `/projects/${t.project_id}` },
-      }));
+      .map((t) => {
+        const isInstall = t.kind === 'install';
+        const isMeeting = t.kind === 'meeting';
+        return {
+          id: `task-${t.id}`,
+          title: `${isInstall ? 'Install' : isMeeting ? 'Meeting' : 'Task'} · ${t.title}`,
+          start: t.scheduled_start ?? t.due_at!,
+          end: t.scheduled_end ?? undefined,
+          backgroundColor: isInstall ? '#D9232A' : isMeeting ? '#404040' : '#F4F4F5',
+          borderColor: isInstall ? '#D9232A' : isMeeting ? '#404040' : '#D4D4D8',
+          textColor: isInstall || isMeeting ? '#FFFFFF' : '#111111',
+          extendedProps: { href: `/projects/${t.project_id}` },
+        };
+      });
 
     return [...visitEvents, ...taskEvents];
   }, [visits, tasks, projectId, filterProject, filterDesigner]);
 
   return (
     <div className="space-y-4">
-      {!projectId && (
-        <div className="flex flex-wrap gap-3">
-          <Select
-            aria-label="Filter calendar by designer"
-            className="w-52"
-            value={filterDesigner}
-            onChange={(e) => setFilterDesigner(e.target.value)}
-          >
-            <option value="">All team members</option>
-            {team
-              .filter((m) => m.active)
-              .map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.full_name}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {!projectId ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <Select
+              aria-label="Filter calendar by designer"
+              className="w-52"
+              value={filterDesigner}
+              onChange={(e) => setFilterDesigner(e.target.value)}
+            >
+              <option value="">All team members</option>
+              {team
+                .filter((m) => m.active)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.full_name}
+                  </option>
+                ))}
+            </Select>
+
+            <Select
+              aria-label="Filter calendar by project"
+              className="w-56"
+              value={filterProject}
+              onChange={(e) => setFilterProject(e.target.value)}
+            >
+              <option value="">All projects</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
                 </option>
               ))}
-          </Select>
+            </Select>
+          </div>
+        ) : (
+          <div />
+        )}
 
-          <Select
-            aria-label="Filter calendar by project"
-            className="w-56"
-            value={filterProject}
-            onChange={(e) => setFilterProject(e.target.value)}
-          >
-            <option value="">All projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
+        {/* Studio Desk Legend & Count */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#111111]" aria-hidden="true" />
+            Site visit
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#D9232A]" aria-hidden="true" />
+            Install
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#D4D4D8]" aria-hidden="true" />
+            Task / Meeting
+          </span>
+          <Badge variant="neutral">{events.length} scheduled</Badge>
         </div>
-      )}
+      </div>
 
-      <div className="rounded-lg border border-border bg-card p-3">
+      {events.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-secondary/25 py-10 text-center">
+          <CalendarDays className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
+          <p className="text-base font-medium text-foreground">Nothing scheduled for this filter yet.</p>
+          <p className="text-sm text-muted-foreground">
+            Book a site visit on a lead or add dated tasks on a project to see them here.
+          </p>
+        </div>
+      ) : null}
+
+      <div className="cn-calendar overflow-hidden rounded-xl border border-border bg-card p-3 sm:p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)]">
         <FullCalendar
           plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
-          initialView="dayGridMonth"
+          initialView={isNarrowScreen ? 'timeGridDay' : 'dayGridMonth'}
           headerToolbar={{
             left: 'prev,next today',
             center: 'title',
             right: 'dayGridMonth,timeGridWeek,timeGridDay',
           }}
+          dayMaxEvents={3}
+          nowIndicator
           height="auto"
           events={events}
           eventClick={(info) => {

@@ -3,6 +3,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
+import { humanizeDbError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 import type {
   ActivityRow,
@@ -242,7 +243,7 @@ export function useCreateLead() {
       void queryClient.invalidateQueries({ queryKey: ['today'] });
       toast.success('Lead added');
     },
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error) => toast.error(humanizeDbError(err)),
   });
 }
 
@@ -341,7 +342,7 @@ export function useUpdateLead() {
       context?.previousToday?.forEach(([key, data]) => {
         queryClient.setQueryData(key, data);
       });
-      toast.error(err.message || 'Could not update lead — changes reverted');
+      toast.error(humanizeDbError(err));
     },
     onSettled: (_data, _err, params) => {
       void queryClient.invalidateQueries({ queryKey: ['leads'] });
@@ -357,12 +358,18 @@ export function useMoveLeadStage() {
   const updateLead = useUpdateLead();
   return {
     ...updateLead,
-    moveStage: (id: string, stage: LeadStage, lostReason?: string) =>
+    moveStage: (
+      id: string,
+      stage: LeadStage,
+      lostReason?: string,
+      extraPatch?: Partial<LeadRow>
+    ) =>
       updateLead.mutateAsync({
         id,
         patch: {
           stage,
-          ...(stage === 'Lost' ? { lost_reason: lostReason ?? null } : {}),
+          ...(stage === 'Lost' ? { lost_reason: lostReason ?? null } : { lost_reason: null }),
+          ...extraPatch,
         },
       }),
   };
@@ -411,7 +418,7 @@ export function useLogActivity() {
       if (context?.previous) {
         queryClient.setQueryData(context.key, context.previous);
       }
-      toast.error(err.message || 'Could not log note');
+      toast.error(humanizeDbError(err));
     },
     onSettled: (_data, _err, vars) => {
       void queryClient.invalidateQueries({
@@ -445,26 +452,38 @@ export function useArchiveLead() {
     },
     onSuccess: (id) => {
       void queryClient.invalidateQueries({ queryKey: ['leads'] });
+      void queryClient.invalidateQueries({ queryKey: ['lead'] });
       void queryClient.invalidateQueries({ queryKey: ['today'] });
-      toast('Lead archived', {
+      toast('Lead deleted from active pipeline', {
         duration: 10_000,
         action: {
           label: 'Undo',
           onClick: async () => {
-            if (!canSeeMoney) {
-              await supabase.rpc('save_designer_lead', {
-                p_lead_id: id,
-                p_archived_at: null,
-              });
-            } else {
-              await supabase.from('leads').update({ archived_at: null }).eq('id', id);
+            try {
+              if (!canSeeMoney) {
+                const { error } = await supabase.rpc('save_designer_lead', {
+                  p_lead_id: id,
+                  p_archived_at: null,
+                });
+                if (error) throw error;
+              } else {
+                const { error } = await supabase
+                  .from('leads')
+                  .update({ archived_at: null })
+                  .eq('id', id);
+                if (error) throw error;
+              }
+              void queryClient.invalidateQueries({ queryKey: ['leads'] });
+              void queryClient.invalidateQueries({ queryKey: ['lead'] });
+              void queryClient.invalidateQueries({ queryKey: ['today'] });
+              toast.success('Lead restored');
+            } catch (err) {
+              toast.error(humanizeDbError(err));
             }
-            void queryClient.invalidateQueries({ queryKey: ['leads'] });
-            void queryClient.invalidateQueries({ queryKey: ['today'] });
           },
         },
       });
     },
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error) => toast.error(humanizeDbError(err)),
   });
 }
