@@ -37,9 +37,15 @@ npx supabase db push
 ```
 Then run `supabase/seed.sql` in the Supabase SQL Editor (or via `psql "$SUPABASE_DB_URL" -f supabase/seed.sql`) to create the default `Crafted Notion` settings row and initial lookup values.
 
-To run the SQL RLS verification suite against Postgres:
+To run the SQL RLS verification suites against Postgres:
 ```bash
 psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_foundation.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase1.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase2.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase3.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase4.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase5.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase6.sql
 ```
 
 ### 4. Run Locally

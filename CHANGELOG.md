@@ -2,6 +2,15 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.7.0] - Phase 6: Reports, Notifications & Stitch UI Polish
+
+### Added
+- Added SQL migration (`20261216000018`) for `lead_response_times`, `pipeline_by_stage`, `get_studio_storage_and_db_metrics()` (Owner-only 500 MB DB & 1 GB Storage meter with 80% threshold), `is_notification_enabled()`, and `notification_prefs`-aware daily digest generation.
+- Built `ReportsPage` (`/reports`) with Recharts monthly revenue & pipeline charts, conversion by source/designer, enquiry-to-contact/visit/proposal response times in `Xh Ym` split by project size, projects over budget (`90%+`), date-range filtering, and CSV exports on every report.
+- Added `StudioOpsSection` in `SettingsPage`: per-user Notification Preferences toggles (`in_app` + `email`), Owner-only DB & Storage Free-Tier Meters with 80% warning, One-Click CSV backups across 8 tables, and Audit Trail viewer.
+- Applied Studio Desk Stitch UI polish across `AppShell`, UI primitives (`Fraunces` headlines + `Inter` UI typography, sticky pill search bar, pill nav links, underlined tabs with counts, responsive desktop tables + mobile card stacks, and `150ms` smooth transitions) preserving Crafted Notion's light theme and Crafted Red (`#D9232A`) accent.
+- Added `supabase/tests/rls_phase6.sql`, Vitest `reports.test.ts`, and Playwright `phase6-reports-polish.spec.ts`.
+
 ## [0.6.1] - Phase 5 Change Order Signature Hotfix
 
 ### Fixed

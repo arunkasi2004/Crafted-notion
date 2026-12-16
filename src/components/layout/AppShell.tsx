@@ -74,17 +74,17 @@ export function AppShell() {
             </p>
           </div>
 
-          <nav className="space-y-1">
+          <nav className="space-y-1.5">
             {visibleNavItems.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
                 className={({ isActive }) =>
                   cn(
-                    'flex min-h-[44px] items-center gap-3 rounded-md px-3 py-2 text-base font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'flex min-h-[44px] items-center gap-3 rounded-full px-4 py-2 text-base font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isActive
                       ? 'bg-accent text-accent-foreground font-semibold'
-                      : 'text-foreground/80 hover:bg-secondary hover:text-foreground'
+                      : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
                   )
                 }
               >
@@ -96,12 +96,15 @@ export function AppShell() {
         </div>
 
         <div className="border-t border-border pt-4 space-y-3">
-          <div className="px-2 space-y-1">
-            <p className="truncate text-sm font-semibold text-foreground">
-              {profile?.full_name ?? user?.email ?? 'Studio Member'}
-            </p>
-            <div className="flex items-center gap-2">
-              <Badge>{profile?.role ?? 'member'}</Badge>
+          <div className="flex items-center gap-3 px-2">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-sm font-semibold text-foreground">
+              {(profile?.full_name ?? user?.email ?? 'S').charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-foreground">
+                {profile?.full_name ?? user?.email ?? 'Studio Member'}
+              </p>
+              <Badge className="mt-0.5">{profile?.role ?? 'member'}</Badge>
             </div>
           </div>
 
@@ -118,8 +121,8 @@ export function AppShell() {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Utility Bar (Global Search + Live Notifications) */}
-        <header className="flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 md:px-8">
+        {/* Sticky Top Utility Bar (Global Search + Live Notifications) */}
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-4 py-3 backdrop-blur md:px-8">
           <div className="flex items-center gap-2 md:hidden">
             <CraftedNotionLogo variant="light" showSubtitle={false} className="scale-75 origin-left" />
           </div>
@@ -128,13 +131,13 @@ export function AppShell() {
             type="button"
             variant="outline"
             onClick={() => setSearchOpen(true)}
-            className="flex-1 max-w-md justify-between text-muted-foreground font-normal"
+            className="flex-1 max-w-md justify-between rounded-full bg-card text-muted-foreground font-normal"
           >
             <span className="flex items-center gap-2 truncate">
               <Search className="h-4 w-4 shrink-0" />
-              <span className="truncate">Search leads, clients...</span>
+              <span className="truncate">Search… press /</span>
             </span>
-            <kbd className="hidden sm:inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-xs">
+            <kbd className="hidden sm:inline-block rounded bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
               /
             </kbd>
           </Button>
@@ -157,8 +160,8 @@ export function AppShell() {
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 pb-24 md:pb-10">
-          <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">
+        <main className="flex-1 pb-24 md:pb-12">
+          <div className="mx-auto max-w-[1360px] px-4 py-6 md:px-8 md:py-8">
             <Outlet />
           </div>
         </main>

@@ -56,9 +56,9 @@ const PublicApprovalPage = lazy(() =>
     default: m.PublicApprovalPage,
   }))
 );
-const SectionPlaceholderPage = lazy(() =>
-  import('@/pages/SectionPlaceholderPage').then((m) => ({
-    default: m.SectionPlaceholderPage,
+const ReportsPage = lazy(() =>
+  import('@/features/reports/ReportsPage').then((m) => ({
+    default: m.ReportsPage,
   }))
 );
 
@@ -114,16 +114,7 @@ export function App() {
                   element={<ProposalBuilderPage />}
                 />
                 <Route path="/orders" element={<OrdersPage />} />
-                <Route
-                  path="/reports"
-                  element={
-                    <SectionPlaceholderPage
-                      title="Reports"
-                      phaseLabel="Upcoming · Phase 6"
-                      description="Conversion rates, pipeline value, response times, and revenue reports arrive in Phase 6."
-                    />
-                  }
-                />
+                <Route path="/reports" element={<ReportsPage />} />
               </Route>
 
               <Route path="*" element={<Navigate to="/today" replace />} />

@@ -353,19 +353,31 @@ export function ProjectDetailPage() {
         </Card>
       </div>
 
-      {/* 9 PRD Tabs */}
-      <div className="flex gap-1.5 overflow-x-auto border-b border-border pb-2">
-        {TABS.map((tab) => (
-          <Button
-            key={tab}
-            type="button"
-            variant={activeTab === tab ? 'default' : 'ghost'}
-            onClick={() => setActiveTab(tab)}
-          >
-            {tab}
-          </Button>
-        ))}
-      </div>
+      {/* 9 PRD Underlined Tabs */}
+      <nav aria-label="Project sections" className="border-b border-border">
+        <ul className="flex gap-5 overflow-x-auto" role="tablist">
+          {TABS.map((tab) => {
+            const active = activeTab === tab;
+            return (
+              <li key={tab}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab)}
+                  className={`inline-flex min-h-[44px] whitespace-nowrap items-center border-b-2 px-1 py-2 text-base font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    active
+                      ? 'border-primary text-primary font-semibold'
+                      : 'border-transparent text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {tab}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
 
       {/* Tab Content */}
       {activeTab === 'Overview' && (

@@ -320,26 +320,38 @@ export function OrdersPage() {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-border pb-3">
-        {(
-          [
-            ['orders', 'Purchase Orders'],
-            ['deliveries', 'Deliveries'],
-            ['products', 'Products'],
-            ['vendors', 'Vendors'],
-          ] as const
-        ).map(([key, label]) => (
-          <Button
-            key={key}
-            type="button"
-            variant={tab === key ? 'default' : 'ghost'}
-            onClick={() => setTab(key)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
+      {/* Underlined Tabs matching Studio Desk reference */}
+      <nav aria-label="Orders tabs" className="border-b border-border">
+        <ul className="flex flex-wrap items-center gap-6" role="tablist">
+          {(
+            [
+              ['orders', `Purchase orders (${canManageOrders ? purchaseOrders.length : orderSummaries.length})`],
+              ['products', `Products (${products.length})`],
+              ['vendors', `Vendors (${vendors.length})`],
+              ['deliveries', `Deliveries (${deliveries.length})`],
+            ] as const
+          ).map(([key, label]) => {
+            const active = tab === key;
+            return (
+              <li key={key}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(key)}
+                  className={`inline-flex min-h-[44px] items-center border-b-2 px-1 py-2 text-base font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    active
+                      ? 'border-primary text-primary font-semibold'
+                      : 'border-transparent text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {label}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
 
       {/* Purchase Orders Tab */}
       {tab === 'orders' && (
@@ -390,41 +402,99 @@ export function OrdersPage() {
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-3">
-              {purchaseOrders.map((po) => (
-                <Card key={po.id}>
-                  <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-foreground">{po.po_number}</span>
-                        <Badge>{po.status}</Badge>
-                        <Badge variant="outline">{po.payment_status}</Badge>
+            <>
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(17,17,17,0.03)]">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-border text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      <th className="py-3.5 px-5">PO #</th>
+                      <th className="py-3.5 px-4">Project</th>
+                      <th className="py-3.5 px-4">Vendor</th>
+                      <th className="py-3.5 px-4">Expected</th>
+                      <th className="py-3.5 px-4">Total</th>
+                      <th className="py-3.5 px-4">Status</th>
+                      <th className="py-3.5 px-5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border text-base tabular-nums">
+                    {purchaseOrders.map((po) => (
+                      <tr key={po.id} className="hover:bg-secondary/30 transition-colors">
+                        <td className="py-3.5 px-5 font-semibold">{po.po_number}</td>
+                        <td className="py-3.5 px-4">{po.projects?.name ?? 'Studio stock'}</td>
+                        <td className="py-3.5 px-4 text-muted-foreground">{po.vendors?.name ?? 'Vendor'}</td>
+                        <td className="py-3.5 px-4 text-muted-foreground">{po.expected_delivery_date ?? 'TBD'}</td>
+                        <td className="py-3.5 px-4 font-semibold">{formatCurrency(po.total_cost, currency)}</td>
+                        <td className="py-3.5 px-4">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant={po.status === 'Delivered' || po.status === 'Closed' ? 'success' : 'default'}>
+                              {po.status}
+                            </Badge>
+                            <Badge variant={po.payment_status === 'Paid' ? 'success' : 'outline'}>
+                              {po.payment_status}
+                            </Badge>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-5 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={po.payment_status === 'Paid' ? 'outline' : 'secondary'}
+                              onClick={() => void handleTogglePoPaid(po)}
+                            >
+                              {po.payment_status === 'Paid' ? 'Mark Unpaid' : 'Mark Paid'}
+                            </Button>
+                            <Button type="button" size="sm" variant="outline" onClick={() => setSelectedPo(po)}>
+                              Manage
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Stacked Cards */}
+              <div className="space-y-3 md:hidden">
+                {purchaseOrders.map((po) => (
+                  <Card key={po.id}>
+                    <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-foreground">{po.po_number}</span>
+                          <Badge>{po.status}</Badge>
+                          <Badge variant={po.payment_status === 'Paid' ? 'success' : 'outline'}>
+                            {po.payment_status}
+                          </Badge>
+                        </div>
+                        <p className="text-sm text-muted-foreground">
+                          {po.vendors?.name ?? 'Vendor'}
+                          {po.projects?.name ? ` · ${po.projects.name}` : ''} · Expected:{' '}
+                          {po.expected_delivery_date ?? 'TBD'}
+                        </p>
                       </div>
-                      <p className="text-sm text-muted-foreground">
-                        {po.vendors?.name ?? 'Vendor'}
-                        {po.projects?.name ? ` · ${po.projects.name}` : ''} · Expected:{' '}
-                        {po.expected_delivery_date ?? 'TBD'}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-semibold tabular-nums">
-                        {formatCurrency(po.total_cost, currency)}
-                      </span>
-                      <Button
-                        type="button"
-                        variant={po.payment_status === 'Paid' ? 'outline' : 'secondary'}
-                        onClick={() => void handleTogglePoPaid(po)}
-                      >
-                        {po.payment_status === 'Paid' ? 'Mark Unpaid' : 'Mark Paid'}
-                      </Button>
-                      <Button type="button" variant="outline" onClick={() => setSelectedPo(po)}>
-                        Manage
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-semibold tabular-nums">
+                          {formatCurrency(po.total_cost, currency)}
+                        </span>
+                        <Button
+                          type="button"
+                          variant={po.payment_status === 'Paid' ? 'outline' : 'secondary'}
+                          onClick={() => void handleTogglePoPaid(po)}
+                        >
+                          {po.payment_status === 'Paid' ? 'Mark Unpaid' : 'Mark Paid'}
+                        </Button>
+                        <Button type="button" variant="outline" onClick={() => setSelectedPo(po)}>
+                          Manage
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </>
           )}
         </div>
       )}
@@ -526,50 +596,110 @@ export function OrdersPage() {
 
           {productsLoading ? (
             <Skeleton className="h-40 w-full" />
+          ) : products.length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center gap-3 py-10 text-center">
+                <p className="text-base text-muted-foreground">
+                  No products found matching your search.
+                </p>
+                {canManageOrders && (
+                  <Button type="button" onClick={() => setProductModalOpen(true)}>
+                    <Plus className="h-4 w-4" />
+                    <span>New product</span>
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {products.map((p) => (
-                <Card key={p.id}>
-                  <CardContent className="p-4 space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-semibold text-foreground">{p.name}</p>
-                        <p className="text-sm text-muted-foreground">
-                          SKU: {p.sku} · {p.vendors?.name ?? 'No vendor'}
-                        </p>
+            <>
+              {/* Desktop Products Table */}
+              <div className="hidden md:block overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(17,17,17,0.03)]">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-border text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      <th className="py-3.5 px-5">Product</th>
+                      <th className="py-3.5 px-4">SKU</th>
+                      <th className="py-3.5 px-4">Vendor</th>
+                      <th className="py-3.5 px-4">Unit</th>
+                      <th className="py-3.5 px-4">Lead time</th>
+                      <th className="py-3.5 px-5 text-right">Price</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border text-base tabular-nums">
+                    {products.map((p) => (
+                      <tr key={p.id} className="hover:bg-secondary/30 transition-colors">
+                        <td className="py-3.5 px-5">
+                          <p className="font-semibold text-foreground">{p.name}</p>
+                          <p className="text-sm text-muted-foreground">
+                            Coverage {p.coverage_per_unit} sq ft/{p.price_unit} · Waste {p.waste_percent}%
+                            {p.finish ? ` · ${p.finish}` : ''}
+                          </p>
+                        </td>
+                        <td className="py-3.5 px-4 text-muted-foreground">{p.sku}</td>
+                        <td className="py-3.5 px-4">{p.vendors?.name ?? '—'}</td>
+                        <td className="py-3.5 px-4">{p.price_unit}</td>
+                        <td className="py-3.5 px-4 text-muted-foreground">{p.lead_time_days} days</td>
+                        <td className="py-3.5 px-5 text-right font-semibold">
+                          {canReadTrade && p.trade_cost != null && (
+                            <span className="block">Trade: {formatCurrency(p.trade_cost, currency)}</span>
+                          )}
+                          {canReadRetail && p.retail_price != null && (
+                            <span className="block text-sm text-muted-foreground">
+                              Retail: {formatCurrency(p.retail_price, currency)}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Stacked Product Cards */}
+              <div className="grid gap-4 md:hidden">
+                {products.map((p) => (
+                  <Card key={p.id}>
+                    <CardContent className="p-4 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-semibold text-foreground">{p.name}</p>
+                          <p className="text-sm text-muted-foreground">
+                            SKU: {p.sku} · {p.vendors?.name ?? 'No vendor'}
+                          </p>
+                        </div>
+                        <Badge variant="outline">{p.price_unit}</Badge>
                       </div>
-                      <Badge variant="outline">{p.price_unit}</Badge>
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      Coverage: {p.coverage_per_unit} sq ft/{p.price_unit} · Waste: {p.waste_percent}%
-                      {p.finish ? ` · ${p.finish}` : ''}
-                    </p>
-                    <div className="flex flex-wrap gap-4 pt-2 border-t border-border text-sm">
-                      {canReadTrade && (
-                        <span>
-                          Trade:{' '}
-                          <strong className="tabular-nums">
-                            {p.trade_cost !== null && p.trade_cost !== undefined
-                              ? formatCurrency(p.trade_cost, currency)
-                              : '—'}
-                          </strong>
-                        </span>
-                      )}
-                      {canReadRetail && (
-                        <span>
-                          Retail:{' '}
-                          <strong className="tabular-nums">
-                            {p.retail_price !== null && p.retail_price !== undefined
-                              ? formatCurrency(p.retail_price, currency)
-                              : '—'}
-                          </strong>
-                        </span>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+                      <p className="text-sm text-muted-foreground">
+                        Coverage: {p.coverage_per_unit} sq ft/{p.price_unit} · Waste: {p.waste_percent}%
+                        {p.finish ? ` · ${p.finish}` : ''}
+                      </p>
+                      <div className="flex flex-wrap gap-4 pt-2 border-t border-border text-sm">
+                        {canReadTrade && (
+                          <span>
+                            Trade:{' '}
+                            <strong className="tabular-nums">
+                              {p.trade_cost !== null && p.trade_cost !== undefined
+                                ? formatCurrency(p.trade_cost, currency)
+                                : '—'}
+                            </strong>
+                          </span>
+                        )}
+                        {canReadRetail && (
+                          <span>
+                            Retail:{' '}
+                            <strong className="tabular-nums">
+                              {p.retail_price !== null && p.retail_price !== undefined
+                                ? formatCurrency(p.retail_price, currency)
+                                : '—'}
+                            </strong>
+                          </span>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </>
           )}
         </div>
       )}

@@ -21,6 +21,7 @@ import {
   useUpdateSettings,
   useUpdateTeamProfile,
 } from './hooks';
+import { StudioOpsSection } from './StudioOpsSection';
 import { TradesSection } from './TradesSection';
 import { inviteMemberSchema, type LookupKind } from './schemas';
 
@@ -594,6 +595,8 @@ export function SettingsPage() {
       </Card>
 
       <TradesSection />
+
+      <StudioOpsSection />
 
       {/* Editable Lists */}
       <Card>

@@ -1,0 +1,587 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { AlertTriangle, BarChart3, Download } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useAllProjectFinancials } from '@/features/finance/hooks';
+import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
+import { downloadCsvFile } from '@/lib/csv';
+import { isSupabaseConfigured } from '@/lib/env';
+import { formatCurrency } from '@/lib/format';
+import {
+  computeConversionStats,
+  computeMonthlyRevenue,
+  computeResponseTimesBySize,
+  filterByDateRange,
+  formatDurationHoursMinutes,
+  type LeadReportRow,
+} from '@/lib/reports';
+import { supabase } from '@/lib/supabase';
+
+export function ReportsPage() {
+  const { data: settings } = useSettings();
+  const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
+
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+
+  const { data: leadRows = [], isLoading: leadsLoading } = useQuery({
+    queryKey: ['reports', 'lead_response_times'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('lead_response_times')
+        .select('*')
+        .order('enquiry_at', { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as LeadReportRow[];
+    },
+    enabled: isSupabaseConfigured,
+  });
+
+  const { data: payments = [], isLoading: paymentsLoading } = useQuery({
+    queryKey: ['reports', 'payments'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('payments')
+        .select('id, paid_at, amount, method')
+        .is('archived_at', null)
+        .order('paid_at', { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as Array<{ id: string; paid_at: string; amount: number; method: string }>;
+    },
+    enabled: isSupabaseConfigured,
+  });
+
+  const { data: financials = [], isLoading: financialsLoading } = useAllProjectFinancials();
+
+  const filteredLeads = useMemo(
+    () => filterByDateRange(leadRows, (l) => l.enquiry_at, fromDate, toDate),
+    [leadRows, fromDate, toDate]
+  );
+
+  const filteredPayments = useMemo(
+    () => filterByDateRange(payments, (p) => p.paid_at, fromDate, toDate),
+    [payments, fromDate, toDate]
+  );
+
+  const conversionBySource = useMemo(
+    () => computeConversionStats(filteredLeads, 'source'),
+    [filteredLeads]
+  );
+
+  const conversionByDesigner = useMemo(
+    () => computeConversionStats(filteredLeads, 'owner_name'),
+    [filteredLeads]
+  );
+
+  const pipelineByStage = useMemo(() => {
+    const map = new Map<string, { stage: string; count: number; value: number }>();
+    for (const row of filteredLeads) {
+      const entry = map.get(row.stage) ?? { stage: row.stage, count: 0, value: 0 };
+      entry.count += 1;
+      entry.value += Number(row.rough_budget) || 0;
+      map.set(row.stage, entry);
+    }
+    return Array.from(map.values());
+  }, [filteredLeads]);
+
+  const { bySize: responseBySize, avgDaysLeadToSigned } = useMemo(
+    () => computeResponseTimesBySize(filteredLeads),
+    [filteredLeads]
+  );
+
+  const monthlyRevenue = useMemo(
+    () => computeMonthlyRevenue(filteredPayments),
+    [filteredPayments]
+  );
+
+  const overBudgetProjects = useMemo(
+    () => financials.filter((pf) => pf.over_90_percent || Number(pf.spent_total) > Number(pf.budget_total)),
+    [financials]
+  );
+
+  const kpis = useMemo(() => {
+    const total = filteredLeads.length;
+    const won = filteredLeads.filter((l) => l.stage === 'Won').length;
+    const winRate = total > 0 ? Math.round((won / total) * 1000) / 10 : 0;
+    const budgets = financials.map((f) => Number(f.budget_total)).filter((b) => b > 0);
+    const avgProjectValue =
+      budgets.length > 0 ? budgets.reduce((a, b) => a + b, 0) / budgets.length : 0;
+    const totalRevenue = filteredPayments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+
+    return { total, won, winRate, avgProjectValue, totalRevenue };
+  }, [filteredLeads, financials, filteredPayments]);
+
+  const applyPresetDays = (days: number | null) => {
+    if (days === null) {
+      setFromDate('');
+      setToDate('');
+      return;
+    }
+    const end = new Date();
+    const start = new Date(Date.now() - days * 86400_000);
+    setFromDate(start.toISOString().slice(0, 10));
+    setToDate(end.toISOString().slice(0, 10));
+  };
+
+  const loading = leadsLoading || paymentsLoading || financialsLoading;
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Reports</h1>
+          <p className="text-base text-muted-foreground">
+            Conversion performance, studio response times, monthly revenue, and budget health.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-2">
+          <div>
+            <Label htmlFor="rep-from" className="text-xs">
+              From
+            </Label>
+            <Input
+              id="rep-from"
+              type="date"
+              className="w-40"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+            />
+          </div>
+          <div>
+            <Label htmlFor="rep-to" className="text-xs">
+              To
+            </Label>
+            <Input
+              id="rep-to"
+              type="date"
+              className="w-40"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+            />
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={() => applyPresetDays(30)}>
+            30d
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => applyPresetDays(90)}>
+            90d
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => applyPresetDays(null)}>
+            All time
+          </Button>
+        </div>
+      </div>
+
+      {/* Executive KPI Strip */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader className="pb-3">
+            <CardDescription>Lead win rate</CardDescription>
+            <CardTitle className="text-3xl tabular-nums">
+              {kpis.winRate}%{' '}
+              <span className="text-sm font-normal text-muted-foreground">
+                ({kpis.won}/{kpis.total})
+              </span>
+            </CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardDescription>Average project value</CardDescription>
+            <CardTitle className="text-2xl tabular-nums">
+              {formatCurrency(kpis.avgProjectValue, currency)}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardDescription>Avg days lead to signed</CardDescription>
+            <CardTitle className="text-3xl tabular-nums">
+              {avgDaysLeadToSigned !== null ? `${avgDaysLeadToSigned}d` : '—'}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardDescription>Collected revenue</CardDescription>
+            <CardTitle className="text-2xl tabular-nums">
+              {formatCurrency(kpis.totalRevenue, currency)}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+      </div>
+
+      {loading ? (
+        <div className="space-y-4">
+          <Skeleton className="h-64 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {/* Revenue by Month + Pipeline Value Charts */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <BarChart3 className="h-5 w-5 text-primary" />
+                    <span>Revenue by month</span>
+                  </CardTitle>
+                  <CardDescription>Collected client payments in selected range.</CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    downloadCsvFile(
+                      'revenue-by-month',
+                      ['Month', 'Collected Revenue'],
+                      monthlyRevenue.map((r) => [r.month, r.revenue])
+                    )
+                  }
+                >
+                  <Download className="h-4 w-4" />
+                  <span>CSV</span>
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {monthlyRevenue.length === 0 ? (
+                  <p className="py-10 text-center text-base text-muted-foreground">
+                    No recorded payments in this date range yet.
+                  </p>
+                ) : (
+                  <div className="h-64 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={monthlyRevenue}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E5" />
+                        <XAxis dataKey="month" fontSize={12} />
+                        <YAxis fontSize={12} />
+                        <Tooltip />
+                        <Bar dataKey="revenue" fill="#D9232A" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+                <div>
+                  <CardTitle>Pipeline value by stage</CardTitle>
+                  <CardDescription>Count and rough budget value per pipeline stage.</CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    downloadCsvFile(
+                      'pipeline-by-stage',
+                      ['Stage', 'Leads', 'Pipeline Value'],
+                      pipelineByStage.map((s) => [s.stage, s.count, s.value])
+                    )
+                  }
+                >
+                  <Download className="h-4 w-4" />
+                  <span>CSV</span>
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {pipelineByStage.length === 0 ? (
+                  <p className="py-10 text-center text-base text-muted-foreground">
+                    No leads in the selected date range.
+                  </p>
+                ) : (
+                  <div className="h-64 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={pipelineByStage}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E5" />
+                        <XAxis dataKey="stage" fontSize={11} />
+                        <YAxis fontSize={12} />
+                        <Tooltip />
+                        <Bar dataKey="value" fill="#111111" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Lead Conversion by Source & Designer */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+                <div>
+                  <CardTitle>Conversion by source</CardTitle>
+                  <CardDescription>Which enquiry channels convert to Won projects.</CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    downloadCsvFile(
+                      'conversion-by-source',
+                      ['Source', 'Total Leads', 'Won', 'Lost', 'Conversion %', 'Pipeline Value'],
+                      conversionBySource.map((r) => [
+                        r.group,
+                        r.totalLeads,
+                        r.wonLeads,
+                        r.lostLeads,
+                        r.conversionPercent,
+                        r.pipelineValue,
+                      ])
+                    )
+                  }
+                >
+                  <Download className="h-4 w-4" />
+                  <span>CSV</span>
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {conversionBySource.length === 0 ? (
+                  <p className="text-base text-muted-foreground">No leads to analyze yet.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-sm tabular-nums">
+                      <thead>
+                        <tr className="border-b border-border text-xs uppercase text-muted-foreground">
+                          <th className="py-2 pr-3">Source</th>
+                          <th className="py-2 px-3">Leads</th>
+                          <th className="py-2 px-3">Won</th>
+                          <th className="py-2 pl-3 text-right">Win %</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {conversionBySource.map((row) => (
+                          <tr key={row.group}>
+                            <td className="py-2.5 pr-3 font-medium">{row.group}</td>
+                            <td className="py-2.5 px-3">{row.totalLeads}</td>
+                            <td className="py-2.5 px-3">{row.wonLeads}</td>
+                            <td className="py-2.5 pl-3 text-right font-semibold">
+                              {row.conversionPercent}%
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+                <div>
+                  <CardTitle>Conversion by designer</CardTitle>
+                  <CardDescription>Assigned designer pipeline &amp; win rate.</CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    downloadCsvFile(
+                      'conversion-by-designer',
+                      ['Designer', 'Total Leads', 'Won', 'Lost', 'Conversion %', 'Pipeline Value'],
+                      conversionByDesigner.map((r) => [
+                        r.group,
+                        r.totalLeads,
+                        r.wonLeads,
+                        r.lostLeads,
+                        r.conversionPercent,
+                        r.pipelineValue,
+                      ])
+                    )
+                  }
+                >
+                  <Download className="h-4 w-4" />
+                  <span>CSV</span>
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {conversionByDesigner.length === 0 ? (
+                  <p className="text-base text-muted-foreground">No designer assignments yet.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-sm tabular-nums">
+                      <thead>
+                        <tr className="border-b border-border text-xs uppercase text-muted-foreground">
+                          <th className="py-2 pr-3">Designer</th>
+                          <th className="py-2 px-3">Leads</th>
+                          <th className="py-2 px-3">Won</th>
+                          <th className="py-2 pl-3 text-right">Win %</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {conversionByDesigner.map((row) => (
+                          <tr key={row.group}>
+                            <td className="py-2.5 pr-3 font-medium">{row.group}</td>
+                            <td className="py-2.5 px-3">{row.totalLeads}</td>
+                            <td className="py-2.5 px-3">{row.wonLeads}</td>
+                            <td className="py-2.5 pl-3 text-right font-semibold">
+                              {row.conversionPercent}%
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Response Times Split by Project Size */}
+          <Card>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+              <div>
+                <CardTitle>Enquiry response times by project size</CardTitle>
+                <CardDescription>
+                  Average elapsed time from enquiry to first contact, site visit, and proposal sent.
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsvFile(
+                    'response-times-by-size',
+                    ['Project Size', 'Leads', 'To First Contact', 'To Site Visit', 'To Proposal Sent'],
+                    responseBySize.map((s) => [
+                      s.projectSize,
+                      s.leadCount,
+                      formatDurationHoursMinutes(s.avgContactSeconds),
+                      formatDurationHoursMinutes(s.avgVisitSeconds),
+                      formatDurationHoursMinutes(s.avgProposalSeconds),
+                    ])
+                  )
+                }
+              >
+                <Download className="h-4 w-4" />
+                <span>CSV</span>
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {responseBySize.length === 0 ? (
+                <p className="text-base text-muted-foreground">No response history yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-sm tabular-nums">
+                    <thead>
+                      <tr className="border-b border-border text-xs uppercase text-muted-foreground">
+                        <th className="py-2 pr-3">Project size</th>
+                        <th className="py-2 px-3">Leads</th>
+                        <th className="py-2 px-3">First contact</th>
+                        <th className="py-2 px-3">Site visit</th>
+                        <th className="py-2 pl-3 text-right">Proposal sent</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {responseBySize.map((row) => (
+                        <tr key={row.projectSize}>
+                          <td className="py-2.5 pr-3 font-medium">{row.projectSize}</td>
+                          <td className="py-2.5 px-3">{row.leadCount}</td>
+                          <td className="py-2.5 px-3">
+                            {formatDurationHoursMinutes(row.avgContactSeconds)}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            {formatDurationHoursMinutes(row.avgVisitSeconds)}
+                          </td>
+                          <td className="py-2.5 pl-3 text-right font-semibold">
+                            {formatDurationHoursMinutes(row.avgProposalSeconds)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Projects Over Budget (>= 90%) */}
+          <Card>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <AlertTriangle className="h-5 w-5 text-primary" />
+                  <span>Projects at or over 90% budget</span>
+                </CardTitle>
+                <CardDescription>
+                  Paid POs plus logged labour relative to approved project budget.
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsvFile(
+                    'projects-over-budget',
+                    ['Project', 'Stage', 'Budget', 'Spent', 'Remaining', 'Percent Used'],
+                    overBudgetProjects.map((p) => [
+                      p.project_name,
+                      p.project_stage,
+                      p.budget_total,
+                      p.spent_total,
+                      p.remaining_amount,
+                      p.percent_used,
+                    ])
+                  )
+                }
+              >
+                <Download className="h-4 w-4" />
+                <span>CSV</span>
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {overBudgetProjects.length === 0 ? (
+                <p className="text-base text-muted-foreground">
+                  All active projects are currently under 90% budget utilization.
+                </p>
+              ) : (
+                overBudgetProjects.map((pf) => (
+                  <Link
+                    key={pf.project_id}
+                    to={`/projects/${pf.project_id}`}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3.5 hover:bg-secondary/40 transition-colors"
+                  >
+                    <div>
+                      <p className="font-semibold text-foreground">{pf.project_name}</p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        Budget {formatCurrency(pf.budget_total, currency)} · Spent{' '}
+                        {formatCurrency(pf.spent_total, currency)} · Remaining{' '}
+                        {formatCurrency(pf.remaining_amount, currency)}
+                      </p>
+                    </div>
+                    <Badge>{pf.percent_used}%</Badge>
+                  </Link>
+                ))
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
