@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, CalendarClock, Plus } from 'lucide-react';
+import { ArrowRight, CalendarClock, CalendarDays, Plus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,20 +10,31 @@ import { useAuth } from '@/features/auth/authContext';
 import { NewLeadModal } from '@/features/leads/NewLeadModal';
 import { useUpdateLead } from '@/features/leads/hooks';
 import type { LeadRow } from '@/features/leads/schemas';
+import { useProjectTasks, usePunchItems } from '@/features/schedule/hooks';
 import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
 import { isSupabaseConfigured } from '@/lib/env';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
+import { ContractorTodayView } from './ContractorTodayView';
+
+const ScheduleCalendar = lazy(() =>
+  import('@/features/schedule/ScheduleCalendar').then((m) => ({
+    default: m.ScheduleCalendar,
+  }))
+);
 
 export function TodayPage() {
   const { user, profile } = useAuth();
   const isOwner = profile?.role === 'owner';
   const [studioWide, setStudioWide] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(false);
   const [newLeadOpen, setNewLeadOpen] = useState(false);
 
   const { data: settings } = useSettings();
   const { data: team = [] } = useTeamProfiles();
   const updateLead = useUpdateLead();
+  const { data: allTasks = [] } = useProjectTasks();
+  const { data: allPunchItems = [] } = usePunchItems();
 
   const { data: leads = [], isLoading } = useQuery({
     queryKey: ['today', 'leads', isOwner && studioWide ? 'studio' : user?.id],
@@ -141,6 +152,13 @@ export function TodayPage() {
     });
   };
 
+  if (profile?.role === 'contractor') {
+    return <ContractorTodayView />;
+  }
+
+  const openPunchItems = allPunchItems.filter((p) => p.status === 'Open');
+  const openTasks = allTasks.filter((t) => t.status !== 'Done');
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -174,6 +192,11 @@ export function TodayPage() {
               </Button>
             </div>
           )}
+
+          <Button type="button" variant="outline" onClick={() => setShowCalendar((v) => !v)}>
+            <CalendarDays className="h-4 w-4" />
+            <span>{showCalendar ? 'Hide calendar' : 'Studio calendar'}</span>
+          </Button>
 
           <Button type="button" onClick={() => setNewLeadOpen(true)}>
             <Plus className="h-4 w-4" />
@@ -355,6 +378,66 @@ export function TodayPage() {
             ))}
           </CardContent>
         </Card>
+      )}
+
+      {showCalendar && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Studio Schedule</CardTitle>
+            <CardDescription>
+              Visits, installs, meetings, and tasks across your studio.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Suspense fallback={<Skeleton className="h-72 w-full" />}>
+              <ScheduleCalendar />
+            </Suspense>
+          </CardContent>
+        </Card>
+      )}
+
+      {(openTasks.length > 0 || openPunchItems.length > 0) && (
+        <div className="grid gap-6 md:grid-cols-2">
+          {openTasks.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Open project tasks</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {openTasks.slice(0, 6).map((t) => (
+                  <Link
+                    key={t.id}
+                    to={`/projects/${t.project_id}`}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 hover:bg-secondary/40"
+                  >
+                    <span className="font-medium">{t.title}</span>
+                    <Badge variant="outline">{t.status}</Badge>
+                  </Link>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {openPunchItems.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Open punch items</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {openPunchItems.slice(0, 6).map((p) => (
+                  <Link
+                    key={p.id}
+                    to={`/projects/${p.project_id}`}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 hover:bg-secondary/40"
+                  >
+                    <span className="font-medium">{p.title}</span>
+                    <Badge>{p.status}</Badge>
+                  </Link>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
       )}
     </div>
   );

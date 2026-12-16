@@ -1,0 +1,84 @@
+import { z } from 'zod';
+
+export const TASK_STATUSES = ['To do', 'Doing', 'Done'] as const;
+export const TASK_KINDS = ['task', 'install', 'meeting'] as const;
+export const PUNCH_STATUSES = ['Open', 'Fixed', 'Verified'] as const;
+
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+export type TaskKind = (typeof TASK_KINDS)[number];
+export type PunchStatus = (typeof PUNCH_STATUSES)[number];
+
+export const taskFormSchema = z.object({
+  title: z.string().trim().min(2, 'Task title is required'),
+  kind: z.enum(TASK_KINDS).default('task'),
+  room_id: z.string().optional().or(z.literal('')),
+  assignee_profile_id: z.string().optional().or(z.literal('')),
+  contractor_id: z.string().optional().or(z.literal('')),
+  due_at: z.string().optional().or(z.literal('')),
+  scheduled_start: z.string().optional().or(z.literal('')),
+  scheduled_end: z.string().optional().or(z.literal('')),
+  description: z.string().trim().optional().or(z.literal('')),
+});
+
+export type TaskFormInput = z.infer<typeof taskFormSchema>;
+
+export const punchFormSchema = z.object({
+  title: z.string().trim().min(2, 'Punch item title is required'),
+  room_id: z.string().optional().or(z.literal('')),
+  assignee_profile_id: z.string().optional().or(z.literal('')),
+  contractor_id: z.string().optional().or(z.literal('')),
+  description: z.string().trim().optional().or(z.literal('')),
+});
+
+export type PunchFormInput = z.infer<typeof punchFormSchema>;
+
+export interface TaskRow {
+  id: string;
+  project_id: string;
+  room_id: string | null;
+  site_visit_id: string | null;
+  title: string;
+  description: string | null;
+  kind: TaskKind;
+  assignee_profile_id: string | null;
+  contractor_id: string | null;
+  due_at: string | null;
+  scheduled_start: string | null;
+  scheduled_end: string | null;
+  status: TaskStatus;
+  created_at: string;
+}
+
+export interface TimeEntryRow {
+  id: string;
+  task_id: string;
+  project_id: string;
+  user_id: string;
+  started_at: string;
+  stopped_at: string | null;
+  duration_seconds: number | null;
+  hourly_rate: number;
+  labour_cost: number;
+  notes: string | null;
+}
+
+export interface PunchItemRow {
+  id: string;
+  project_id: string;
+  room_id: string | null;
+  title: string;
+  description: string | null;
+  assignee_profile_id: string | null;
+  contractor_id: string | null;
+  status: PunchStatus;
+  photo_path: string | null;
+  created_at: string;
+}
+
+export function formatSecondsHms(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  return `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+}

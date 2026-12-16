@@ -33,6 +33,13 @@ export function AppShell() {
   const { profile, user, signOut } = useAuth();
   const [searchOpen, setSearchOpen] = useState(false);
 
+  const visibleNavItems = NAV_ITEMS.filter((item) => {
+    const role = profile?.role;
+    if (role === 'contractor') return item.to === '/today';
+    if (role === 'procurement') return item.to === '/today' || item.to === '/orders' || item.to === '/projects';
+    return true;
+  });
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -68,7 +75,7 @@ export function AppShell() {
           </div>
 
           <nav className="space-y-1">
-            {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+            {visibleNavItems.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
@@ -160,9 +167,10 @@ export function AppShell() {
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-7 border-t border-border bg-card md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 grid border-t border-border bg-card md:hidden"
+        style={{ gridTemplateColumns: `repeat(${visibleNavItems.length}, minmax(0, 1fr))` }}
       >
-        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+        {visibleNavItems.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}

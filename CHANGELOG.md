@@ -2,6 +2,13 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.5.0] - Phase 4: Schedule & Site Work
+
+### Added
+- Added SQL migration (`20261216000014`) for `contractors`, `tasks`, `time_entries` (snapshot `hourly_rate` + generated `duration_seconds` and `labour_cost`), `punch_items`, `contractor_assigned_projects` minimal view, and strict Contractor-scoped RLS + update guards.
+- Built `TradesSection` under `SettingsPage`, lazy-loaded `ScheduleCalendar` (`@fullcalendar/react` month/week/day views with designer & project filters), `ProjectScheduleTab` (tasks with live Start/Stop timers + punch list with WebP photo uploads), `ContractorTodayView`, and role-scoped `AppShell` navigation.
+- Added `supabase/tests/rls_phase4.sql`, Vitest `schedule/schemas.test.ts`, and Playwright `phase4-schedule-work.spec.ts`.
+
 ## [0.4.0] - Phase 3: Products, Boards & Orders
 
 ### Added

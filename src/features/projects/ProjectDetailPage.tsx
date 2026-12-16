@@ -15,6 +15,7 @@ import { useAuth } from '@/features/auth/authContext';
 import { ProjectBoardsTab } from '@/features/boards/ProjectBoardsTab';
 import { MaterialEstimatorModal } from '@/features/orders/MaterialEstimatorModal';
 import { useProjectOrderSummaries } from '@/features/orders/hooks';
+import { ProjectScheduleTab } from '@/features/schedule/ProjectScheduleTab';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { compressImageForUpload } from '@/lib/imageCompression';
@@ -700,14 +701,14 @@ export function ProjectDetailPage() {
         </Card>
       )}
 
-      {(activeTab === 'Schedule' || activeTab === 'Changes') && (
+      {activeTab === 'Schedule' && <ProjectScheduleTab projectId={project.id} rooms={rooms} />}
+
+      {activeTab === 'Changes' && (
         <Card>
           <CardHeader>
-            <CardTitle>{activeTab}</CardTitle>
+            <CardTitle>Changes</CardTitle>
             <CardDescription>
-              {activeTab === 'Schedule'
-                ? 'Project calendar, tasks with timers, and punch list arrive in Phase 4.'
-                : 'Change orders with online client approval arrive in Phase 5.'}
+              Change orders with online client approval arrive in Phase 5.
             </CardDescription>
           </CardHeader>
         </Card>

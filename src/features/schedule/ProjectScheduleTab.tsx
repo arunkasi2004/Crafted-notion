@@ -1,0 +1,534 @@
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
+import { Camera, CheckSquare, Clock, Play, Plus, Square, Wrench } from 'lucide-react';
+import { toast } from 'sonner';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Modal } from '@/components/ui/modal';
+import { Select } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
+import { useAuth } from '@/features/auth/authContext';
+import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
+import type { RoomRow } from '@/features/visits/schemas';
+import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
+import { compressImageForUpload } from '@/lib/imageCompression';
+import { supabase } from '@/lib/supabase';
+import { useContractors, useProjectTasks, usePunchItems, useTimeEntries } from './hooks';
+import {
+  formatSecondsHms,
+  PUNCH_STATUSES,
+  punchFormSchema,
+  TASK_KINDS,
+  TASK_STATUSES,
+  taskFormSchema,
+  type PunchFormInput,
+  type PunchStatus,
+  type TaskFormInput,
+  type TaskStatus,
+} from './schemas';
+
+const ScheduleCalendar = lazy(() =>
+  import('./ScheduleCalendar').then((m) => ({ default: m.ScheduleCalendar }))
+);
+
+export function ProjectScheduleTab({
+  projectId,
+  rooms,
+}: {
+  projectId: string;
+  rooms: RoomRow[];
+}) {
+  const { user, profile } = useAuth();
+  const queryClient = useQueryClient();
+  const { data: settings } = useSettings();
+  const { data: team = [] } = useTeamProfiles();
+  const { data: contractors = [] } = useContractors();
+  const { data: tasks = [] } = useProjectTasks(projectId);
+  const { data: entries = [] } = useTimeEntries(projectId);
+  const { data: punchItems = [] } = usePunchItems(projectId);
+
+  const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [punchModalOpen, setPunchModalOpen] = useState(false);
+  const [punchUrls, setPunchUrls] = useState<Record<string, string>>({});
+  const [tick, setTick] = useState(Date.now());
+
+  const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
+  const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
+
+  // Live 1s timer tick when any time entry is running
+  const runningEntry = entries.find((e) => e.user_id === user?.id && !e.stopped_at);
+  useEffect(() => {
+    if (!runningEntry) return;
+    const id = window.setInterval(() => setTick(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [runningEntry]);
+
+  useEffect(() => {
+    const withPhotos = punchItems.filter((p) => p.photo_path);
+    if (withPhotos.length === 0) return;
+    Promise.all(
+      withPhotos.map(async (p) => {
+        const { data } = await supabase.storage
+          .from('studio-files')
+          .createSignedUrl(p.photo_path!, 3600);
+        return [p.id, data?.signedUrl ?? ''] as const;
+      })
+    ).then((pairs) => {
+      setPunchUrls(Object.fromEntries(pairs.filter(([, u]) => Boolean(u))));
+    });
+  }, [punchItems]);
+
+  const taskForm = useForm<TaskFormInput>({
+    resolver: zodResolver(taskFormSchema),
+    defaultValues: { kind: 'task' },
+  });
+
+  const punchForm = useForm<PunchFormInput>({
+    resolver: zodResolver(punchFormSchema),
+  });
+
+  const refreshAll = () => {
+    void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
+    void queryClient.invalidateQueries({ queryKey: ['time_entries', projectId] });
+    void queryClient.invalidateQueries({ queryKey: ['punch_items', projectId] });
+    void queryClient.invalidateQueries({ queryKey: ['calendar_visits'] });
+  };
+
+  const onCreateTask = async (values: TaskFormInput) => {
+    const { error } = await supabase.from('tasks').insert({
+      project_id: projectId,
+      room_id: values.room_id || null,
+      title: values.title.trim(),
+      kind: values.kind,
+      assignee_profile_id: values.assignee_profile_id || null,
+      contractor_id: values.contractor_id || null,
+      due_at: values.due_at ? new Date(values.due_at).toISOString() : null,
+      scheduled_start: values.scheduled_start
+        ? new Date(values.scheduled_start).toISOString()
+        : values.due_at
+          ? new Date(values.due_at).toISOString()
+          : null,
+      scheduled_end: values.scheduled_end ? new Date(values.scheduled_end).toISOString() : null,
+      description: values.description?.trim() || null,
+      created_by: user?.id ?? null,
+    });
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    taskForm.reset({ kind: 'task' });
+    setTaskModalOpen(false);
+    refreshAll();
+    toast.success('Task scheduled');
+  };
+
+  const onCreatePunch = async (values: PunchFormInput) => {
+    const { error } = await supabase.from('punch_items').insert({
+      project_id: projectId,
+      room_id: values.room_id || null,
+      title: values.title.trim(),
+      assignee_profile_id: values.assignee_profile_id || null,
+      contractor_id: values.contractor_id || null,
+      description: values.description?.trim() || null,
+      created_by: user?.id ?? null,
+    });
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    punchForm.reset();
+    setPunchModalOpen(false);
+    refreshAll();
+    toast.success('Punch item added');
+  };
+
+  const handleStartTimer = async (taskId: string) => {
+    if (runningEntry) {
+      await supabase
+        .from('time_entries')
+        .update({ stopped_at: new Date().toISOString() })
+        .eq('id', runningEntry.id);
+    }
+    const { error } = await supabase.from('time_entries').insert({
+      task_id: taskId,
+      project_id: projectId,
+      user_id: user!.id,
+      started_at: new Date().toISOString(),
+      created_by: user?.id ?? null,
+    });
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    refreshAll();
+    toast.success('Timer started');
+  };
+
+  const handleStopTimer = async (entryId: string) => {
+    const { error } = await supabase
+      .from('time_entries')
+      .update({ stopped_at: new Date().toISOString() })
+      .eq('id', entryId);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    refreshAll();
+    toast.success('Timer stopped & labour logged');
+  };
+
+  const handlePunchPhoto = async (punchId: string, file: File | undefined) => {
+    if (!file) return;
+    try {
+      const compressed = await compressImageForUpload(file);
+      const path = `punch_item/${punchId}/${Date.now()}.webp`;
+      const { error: upErr } = await supabase.storage
+        .from('studio-files')
+        .upload(path, compressed.blob, { contentType: 'image/webp' });
+      if (upErr) throw upErr;
+
+      await supabase.from('punch_items').update({ photo_path: path }).eq('id', punchId);
+      refreshAll();
+      toast.success('Punch photo uploaded');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Photo upload failed');
+    }
+  };
+
+  const teamMap = useMemo(() => new Map(team.map((m) => [m.id, m.full_name])), [team]);
+  const contMap = useMemo(() => new Map(contractors.map((c) => [c.id, c.name])), [contractors]);
+
+  const totalLabourCost = useMemo(
+    () => entries.reduce((sum, e) => sum + Number(e.labour_cost ?? 0), 0),
+    [entries]
+  );
+
+  return (
+    <div className="space-y-6">
+      <Suspense fallback={<Skeleton className="h-72 w-full" />}>
+        <ScheduleCalendar projectId={projectId} />
+      </Suspense>
+
+      {/* Tasks & Timers */}
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 space-y-0">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <CheckSquare className="h-5 w-5 text-primary" />
+              <span>Tasks &amp; Time Tracking</span>
+            </CardTitle>
+            <CardDescription>
+              Logged labour total: <strong className="tabular-nums">{formatCurrency(totalLabourCost, currency)}</strong>
+            </CardDescription>
+          </div>
+          <Button type="button" onClick={() => setTaskModalOpen(true)}>
+            <Plus className="h-4 w-4" />
+            <span>New task</span>
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {tasks.length === 0 ? (
+            <p className="text-base text-muted-foreground">No tasks scheduled yet.</p>
+          ) : (
+            tasks.map((t) => {
+              const taskEntries = entries.filter((e) => e.task_id === t.id);
+              const loggedSec = taskEntries.reduce((s, e) => s + Number(e.duration_seconds ?? 0), 0);
+              const activeForTask = taskEntries.find((e) => e.user_id === user?.id && !e.stopped_at);
+              const runningSec = activeForTask
+                ? Math.max(0, Math.floor((tick - new Date(activeForTask.started_at).getTime()) / 1000))
+                : 0;
+
+              return (
+                <div
+                  key={t.id}
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border p-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-foreground">{t.title}</span>
+                      <Badge variant="outline">{t.kind}</Badge>
+                      <Badge variant="neutral">
+                        <Clock className="mr-1 h-3.5 w-3.5" />
+                        {formatSecondsHms(loggedSec + runningSec)}
+                      </Badge>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      Assignee:{' '}
+                      {contMap.get(t.contractor_id ?? '') ??
+                        teamMap.get(t.assignee_profile_id ?? '') ??
+                        'Unassigned'}
+                      {t.due_at ? ` · Due: ${formatDateTimeToSecond(t.due_at, tz)}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Select
+                      aria-label={`Status for ${t.title}`}
+                      className="w-32"
+                      value={t.status}
+                      onChange={async (e) => {
+                        await supabase
+                          .from('tasks')
+                          .update({ status: e.target.value as TaskStatus })
+                          .eq('id', t.id);
+                        refreshAll();
+                      }}
+                    >
+                      {TASK_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </Select>
+
+                    {activeForTask ? (
+                      <Button type="button" onClick={() => void handleStopTimer(activeForTask.id)}>
+                        <Square className="h-4 w-4" />
+                        <span>Stop</span>
+                      </Button>
+                    ) : (
+                      <Button type="button" variant="outline" onClick={() => void handleStartTimer(t.id)}>
+                        <Play className="h-4 w-4" />
+                        <span>Start timer</span>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Punch List */}
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 space-y-0">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Wrench className="h-5 w-5 text-primary" />
+              <span>Site Punch List</span>
+            </CardTitle>
+            <CardDescription>
+              Track snag items with photos from Open to Fixed to Verified.
+            </CardDescription>
+          </div>
+          <Button type="button" onClick={() => setPunchModalOpen(true)}>
+            <Plus className="h-4 w-4" />
+            <span>Add punch item</span>
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {punchItems.length === 0 ? (
+            <p className="text-base text-muted-foreground">No punch items recorded.</p>
+          ) : (
+            punchItems.map((p) => (
+              <div
+                key={p.id}
+                className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border p-4"
+              >
+                <div className="flex items-start gap-3">
+                  {p.photo_path && punchUrls[p.id] && (
+                    <img
+                      src={punchUrls[p.id]}
+                      alt={p.title}
+                      className="h-16 w-16 rounded-md border border-border object-cover shrink-0"
+                    />
+                  )}
+                  <div>
+                    <p className="font-semibold text-foreground">{p.title}</p>
+                    <p className="text-sm text-muted-foreground">
+                      Assigned:{' '}
+                      {contMap.get(p.contractor_id ?? '') ??
+                        teamMap.get(p.assignee_profile_id ?? '') ??
+                        'Unassigned'}
+                    </p>
+                    {p.description && (
+                      <p className="text-sm text-muted-foreground">{p.description}</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md border border-input px-3 text-sm font-medium hover:bg-secondary">
+                    <Camera className="h-4 w-4" />
+                    <span>Photo</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="sr-only"
+                      onChange={(e) => void handlePunchPhoto(p.id, e.target.files?.[0])}
+                    />
+                  </label>
+
+                  <Select
+                    aria-label={`Punch status for ${p.title}`}
+                    className="w-36"
+                    value={p.status}
+                    onChange={async (e) => {
+                      const { error } = await supabase
+                        .from('punch_items')
+                        .update({ status: e.target.value as PunchStatus })
+                        .eq('id', p.id);
+                      if (error) {
+                        toast.error(error.message);
+                        return;
+                      }
+                      refreshAll();
+                    }}
+                  >
+                    {PUNCH_STATUSES.map((s) => (
+                      <option
+                        key={s}
+                        value={s}
+                        disabled={s === 'Verified' && profile?.role === 'contractor'}
+                      >
+                        {s}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      {/* New Task Modal */}
+      <Modal open={taskModalOpen} onClose={() => setTaskModalOpen(false)} title="Schedule task">
+        <form onSubmit={taskForm.handleSubmit(onCreateTask)} className="space-y-4">
+          <div>
+            <Label htmlFor="tk-title">Title *</Label>
+            <Input id="tk-title" placeholder="Install master wardrobe" {...taskForm.register('title')} />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="tk-kind">Kind</Label>
+              <Select id="tk-kind" {...taskForm.register('kind')}>
+                {TASK_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="tk-room">Room (optional)</Label>
+              <Select id="tk-room" {...taskForm.register('room_id')}>
+                <option value="">Whole project</option>
+                {rooms.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="tk-staff">Studio assignee</Label>
+              <Select id="tk-staff" {...taskForm.register('assignee_profile_id')}>
+                <option value="">None</option>
+                {team
+                  .filter((m) => m.active)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.full_name} ({m.role})
+                    </option>
+                  ))}
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="tk-cont">Contractor / Trade</Label>
+              <Select id="tk-cont" {...taskForm.register('contractor_id')}>
+                <option value="">None</option>
+                {contractors.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.trade})
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+          <div>
+            <Label htmlFor="tk-due">Due / scheduled date</Label>
+            <Input id="tk-due" type="datetime-local" {...taskForm.register('due_at')} />
+          </div>
+          <div>
+            <Label htmlFor="tk-desc">Description</Label>
+            <Textarea id="tk-desc" {...taskForm.register('description')} />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setTaskModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Create task</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* New Punch Modal */}
+      <Modal open={punchModalOpen} onClose={() => setPunchModalOpen(false)} title="New punch item">
+        <form onSubmit={punchForm.handleSubmit(onCreatePunch)} className="space-y-4">
+          <div>
+            <Label htmlFor="pn-title">Issue *</Label>
+            <Input id="pn-title" placeholder="Touch-up paint near skirting" {...punchForm.register('title')} />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="pn-room">Room</Label>
+              <Select id="pn-room" {...punchForm.register('room_id')}>
+                <option value="">General</option>
+                {rooms.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="pn-cont">Contractor</Label>
+              <Select id="pn-cont" {...punchForm.register('contractor_id')}>
+                <option value="">None</option>
+                {contractors.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.trade})
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+          <div>
+            <Label htmlFor="pn-staff">Or studio assignee</Label>
+            <Select id="pn-staff" {...punchForm.register('assignee_profile_id')}>
+              <option value="">None</option>
+              {team
+                .filter((m) => m.active)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.full_name}
+                  </option>
+                ))}
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="pn-desc">Notes</Label>
+            <Textarea id="pn-desc" {...punchForm.register('description')} />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setPunchModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Add punch item</Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

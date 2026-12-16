@@ -21,6 +21,7 @@ import {
   useUpdateSettings,
   useUpdateTeamProfile,
 } from './hooks';
+import { TradesSection } from './TradesSection';
 import { inviteMemberSchema, type LookupKind } from './schemas';
 
 const LOOKUP_KINDS: Array<{ kind: LookupKind; label: string }> = [
@@ -591,6 +592,8 @@ export function SettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      <TradesSection />
 
       {/* Editable Lists */}
       <Card>
