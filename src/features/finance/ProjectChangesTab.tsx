@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Archive, Check, Copy, ExternalLink, MessageCircle, Plus, Send } from 'lucide-react';
+import { Archive, Check, Copy, Download, ExternalLink, MessageCircle, Plus, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,13 +11,16 @@ import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { useAuth } from '@/features/auth/authContext';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
+import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 import {
   useArchiveChangeOrder,
   useChangeOrders,
   useCreateChangeOrder,
+  useRaiseChangeRequest,
   useSendChangeOrder,
 } from './hooks';
 import { changeOrderFormSchema, type ChangeOrderFormInput, type ChangeOrderRow } from './schemas';
@@ -35,12 +38,15 @@ export function ProjectChangesTab({
   clientName,
   clientPhone,
 }: ProjectChangesTabProps) {
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
   const { data: settings } = useSettings();
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
 
   const { data: changeOrders = [], isLoading } = useChangeOrders(projectId);
   const createCo = useCreateChangeOrder(projectId);
+  const raiseRequest = useRaiseChangeRequest(projectId);
   const sendCo = useSendChangeOrder(projectId);
   const archiveCo = useArchiveChangeOrder(projectId);
 
@@ -66,7 +72,16 @@ export function ProjectChangesTab({
     .reduce((acc, c) => acc + Number(c.cost_impact), 0);
 
   const onSubmitCo = async (values: ChangeOrderFormInput, sendImmediately: boolean) => {
-    await createCo.mutateAsync({ ...values, sendImmediately });
+    if (!canSeeMoney) {
+      await raiseRequest.mutateAsync({
+        title: values.title,
+        description: values.description,
+        reason: values.reason,
+        time_impact_days: values.time_impact_days,
+      });
+    } else {
+      await createCo.mutateAsync({ ...values, sendImmediately });
+    }
     form.reset({
       title: '',
       description: '',
@@ -96,32 +111,69 @@ export function ProjectChangesTab({
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 space-y-0">
           <div>
-            <CardTitle>Change Orders</CardTitle>
+            <CardTitle>{canSeeMoney ? 'Change Orders' : 'Scope Change Requests'}</CardTitle>
             <CardDescription>
-              Approved change orders add directly to project budget; Draft, Sent, and Declined ones do not.
+              {canSeeMoney
+                ? 'Approved change orders add directly to project budget; Draft, Sent, and Declined ones do not.'
+                : 'Raise scope or site condition requests here; pricing and client sending are managed by Manager / Owner.'}
             </CardDescription>
           </div>
-          <Button type="button" onClick={() => setModalOpen(true)}>
-            <Plus className="h-4 w-4" />
-            <span>New change order</span>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                const headers = [
+                  'CO #',
+                  'Title',
+                  'Status',
+                  ...(canSeeMoney ? ['Cost Impact'] : []),
+                  'Time Impact (days)',
+                  'Created At',
+                  'Approved At',
+                ];
+                downloadCsvFile(
+                  `project-changes-${projectId}`,
+                  headers,
+                  changeOrders.map((c) => [
+                    c.co_number,
+                    c.title,
+                    c.status,
+                    ...(canSeeMoney ? [c.cost_impact] : []),
+                    c.time_impact_days,
+                    formatDateTimeToSecond(c.created_at, tz),
+                    c.approved_at ? formatDateTimeToSecond(c.approved_at, tz) : '',
+                  ])
+                );
+              }}
+            >
+              <Download className="h-4 w-4" />
+              <span>Export CSV</span>
+            </Button>
+            <Button type="button" onClick={() => setModalOpen(true)}>
+              <Plus className="h-4 w-4" />
+              <span>{canSeeMoney ? 'New change order' : 'Raise request'}</span>
+            </Button>
+          </div>
         </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-lg border border-border bg-secondary/40 p-3">
-            <p className="text-sm text-muted-foreground">Approved budget impact</p>
-            <p className="text-xl font-bold tabular-nums text-foreground">
-              {approvedSum >= 0 ? '+' : ''}
-              {formatCurrency(approvedSum, currency)}
-            </p>
-          </div>
-          <div className="rounded-lg border border-border bg-secondary/40 p-3">
-            <p className="text-sm text-muted-foreground">Pending (unapproved) impact</p>
-            <p className="text-xl font-semibold tabular-nums text-muted-foreground">
-              {pendingSum >= 0 ? '+' : ''}
-              {formatCurrency(pendingSum, currency)}
-            </p>
-          </div>
-        </CardContent>
+        {canSeeMoney && (
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-lg border border-border bg-secondary/40 p-3">
+              <p className="text-sm text-muted-foreground">Approved budget impact</p>
+              <p className="text-xl font-bold tabular-nums text-foreground">
+                {approvedSum >= 0 ? '+' : ''}
+                {formatCurrency(approvedSum, currency)}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border bg-secondary/40 p-3">
+              <p className="text-sm text-muted-foreground">Pending (unapproved) impact</p>
+              <p className="text-xl font-semibold tabular-nums text-muted-foreground">
+                {pendingSum >= 0 ? '+' : ''}
+                {formatCurrency(pendingSum, currency)}
+              </p>
+            </div>
+          </CardContent>
+        )}
       </Card>
 
       {isLoading ? (
@@ -168,13 +220,18 @@ export function ProjectChangesTab({
                       <p className="text-sm text-muted-foreground">Reason: {co.reason}</p>
                     )}
                     <p className="text-xs text-muted-foreground tabular-nums">
-                      Cost impact:{' '}
-                      <strong className="text-foreground">
-                        {Number(co.cost_impact) >= 0 ? '+' : ''}
-                        {formatCurrency(co.cost_impact, currency)}
-                      </strong>{' '}
-                      · Time impact: {co.time_impact_days >= 0 ? '+' : ''}
-                      {co.time_impact_days} day(s)
+                      {canSeeMoney && (
+                        <>
+                          Cost impact:{' '}
+                          <strong className="text-foreground">
+                            {Number(co.cost_impact) >= 0 ? '+' : ''}
+                            {formatCurrency(co.cost_impact, currency)}
+                          </strong>{' '}
+                          ·{' '}
+                        </>
+                      )}
+                      Time impact: {co.time_impact_days >= 0 ? '+' : ''}
+                      {co.time_impact_days} day(s) · Created {formatDateTimeToSecond(co.created_at, tz)}
                       {co.approved_at
                         ? ` · Approved ${formatDateTimeToSecond(co.approved_at, tz)}`
                         : co.sent_at
@@ -183,58 +240,60 @@ export function ProjectChangesTab({
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {co.status === 'Draft' && (
-                      <Button
-                        type="button"
-                        disabled={sendCo.isPending}
-                        onClick={() => void sendCo.mutateAsync(co.id)}
-                      >
-                        <Send className="h-4 w-4" />
-                        <span>Send change order</span>
-                      </Button>
-                    )}
-                    {(co.status === 'Sent' || co.status === 'Approved' || co.status === 'Declined') && (
-                      <>
+                  {canSeeMoney && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {co.status === 'Draft' && (
                         <Button
                           type="button"
-                          variant="outline"
-                          onClick={() => void handleCopyLink(co)}
+                          disabled={sendCo.isPending}
+                          onClick={() => void sendCo.mutateAsync(co.id)}
                         >
-                          {copiedId === co.id ? (
-                            <Check className="h-4 w-4" />
-                          ) : (
-                            <Copy className="h-4 w-4" />
-                          )}
-                          <span>{copiedId === co.id ? 'Copied' : 'Copy client link'}</span>
+                          <Send className="h-4 w-4" />
+                          <span>Send change order</span>
                         </Button>
-                        <a href={approvalPath} target="_blank" rel="noreferrer">
-                          <Button type="button" variant="ghost">
-                            <ExternalLink className="h-4 w-4" />
-                            <span>Open</span>
+                      )}
+                      {(co.status === 'Sent' || co.status === 'Approved' || co.status === 'Declined') && (
+                        <>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => void handleCopyLink(co)}
+                          >
+                            {copiedId === co.id ? (
+                              <Check className="h-4 w-4" />
+                            ) : (
+                              <Copy className="h-4 w-4" />
+                            )}
+                            <span>{copiedId === co.id ? 'Copied' : 'Copy client link'}</span>
                           </Button>
-                        </a>
-                        {waUrl && co.status === 'Sent' && (
-                          <a href={waUrl} target="_blank" rel="noreferrer">
-                            <Button type="button" variant="outline">
-                              <MessageCircle className="h-4 w-4" />
-                              <span>WhatsApp</span>
+                          <a href={approvalPath} target="_blank" rel="noreferrer">
+                            <Button type="button" variant="ghost">
+                              <ExternalLink className="h-4 w-4" />
+                              <span>Open</span>
                             </Button>
                           </a>
-                        )}
-                      </>
-                    )}
-                    {co.status === 'Draft' && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        aria-label={`Archive ${co.co_number}`}
-                        onClick={() => void archiveCo.mutateAsync(co.id)}
-                      >
-                        <Archive className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </div>
+                          {waUrl && co.status === 'Sent' && (
+                            <a href={waUrl} target="_blank" rel="noreferrer">
+                              <Button type="button" variant="outline">
+                                <MessageCircle className="h-4 w-4" />
+                                <span>WhatsApp</span>
+                              </Button>
+                            </a>
+                          )}
+                        </>
+                      )}
+                      {co.status === 'Draft' && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          aria-label={`Archive ${co.co_number}`}
+                          onClick={() => void archiveCo.mutateAsync(co.id)}
+                        >
+                          <Archive className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             );
@@ -280,15 +339,17 @@ export function ProjectChangesTab({
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label htmlFor="co-cost">Cost impact ({currency}) *</Label>
-              <Input
-                id="co-cost"
-                type="number"
-                step="0.01"
-                {...form.register('cost_impact')}
-              />
-            </div>
+            {canSeeMoney && (
+              <div>
+                <Label htmlFor="co-cost">Cost impact ({currency}) *</Label>
+                <Input
+                  id="co-cost"
+                  type="number"
+                  step="0.01"
+                  {...form.register('cost_impact')}
+                />
+              </div>
+            )}
             <div>
               <Label htmlFor="co-days">Schedule impact (days)</Label>
               <Input id="co-days" type="number" {...form.register('time_impact_days')} />
@@ -308,17 +369,25 @@ export function ProjectChangesTab({
             <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="outline" disabled={createCo.isPending}>
-              Save draft
-            </Button>
-            <Button
-              type="button"
-              disabled={createCo.isPending}
-              onClick={form.handleSubmit((vals) => onSubmitCo(vals, true))}
-            >
-              <Send className="h-4 w-4" />
-              <span>Send change order</span>
-            </Button>
+            {canSeeMoney ? (
+              <>
+                <Button type="submit" variant="outline" disabled={createCo.isPending}>
+                  Save draft
+                </Button>
+                <Button
+                  type="button"
+                  disabled={createCo.isPending}
+                  onClick={form.handleSubmit((vals) => onSubmitCo(vals, true))}
+                >
+                  <Send className="h-4 w-4" />
+                  <span>Send change order</span>
+                </Button>
+              </>
+            ) : (
+              <Button type="submit" disabled={raiseRequest.isPending}>
+                Submit change request
+              </Button>
+            )}
           </div>
         </form>
       </Modal>

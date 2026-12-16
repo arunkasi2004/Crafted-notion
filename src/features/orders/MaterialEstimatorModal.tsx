@@ -344,12 +344,12 @@ export function MaterialEstimatorModal({
             </div>
 
             <div className="flex flex-wrap gap-2 pt-2">
-              {(role === 'owner' || role === 'designer') && (
+              {(role === 'owner' || role === 'manager') && (
                 <Button type="button" variant="outline" onClick={() => void handleAddToProposal()}>
                   Add to Draft Proposal
                 </Button>
               )}
-              {(role === 'owner' || role === 'procurement') && (
+              {(role === 'owner' || role === 'manager') && (
                 <Button type="button" onClick={() => void handleAddToPo()}>
                   Add to Draft PO
                 </Button>

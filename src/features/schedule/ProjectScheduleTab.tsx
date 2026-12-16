@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
 import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
 import type { RoomRow } from '@/features/visits/schemas';
+import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { compressImageForUpload } from '@/lib/imageCompression';
 import { supabase } from '@/lib/supabase';
@@ -60,6 +61,7 @@ export function ProjectScheduleTab({
 
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
 
   // Live 1s timer tick when any time entry is running
   const runningEntry = entries.find((e) => e.user_id === user?.id && !e.stopped_at);
@@ -223,14 +225,41 @@ export function ProjectScheduleTab({
               <CheckSquare className="h-5 w-5 text-primary" />
               <span>Tasks &amp; Time Tracking</span>
             </CardTitle>
-            <CardDescription>
-              Logged labour total: <strong className="tabular-nums">{formatCurrency(totalLabourCost, currency)}</strong>
-            </CardDescription>
+            {canSeeMoney ? (
+              <CardDescription>
+                Logged labour total:{' '}
+                <strong className="tabular-nums">{formatCurrency(totalLabourCost, currency)}</strong>
+              </CardDescription>
+            ) : (
+              <CardDescription>Track tasks, assignees, and exact logged duration.</CardDescription>
+            )}
           </div>
-          <Button type="button" onClick={() => setTaskModalOpen(true)}>
-            <Plus className="h-4 w-4" />
-            <span>New task</span>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                downloadCsvFile(
+                  `project-tasks-${projectId}`,
+                  ['Title', 'Kind', 'Status', 'Assignee', 'Due At (Studio TZ)', 'Updated At'],
+                  tasks.map((t) => [
+                    t.title,
+                    t.kind,
+                    t.status,
+                    contMap.get(t.contractor_id ?? '') ?? teamMap.get(t.assignee_profile_id ?? '') ?? 'Unassigned',
+                    t.due_at ? formatDateTimeToSecond(t.due_at, tz) : '',
+                    formatDateTimeToSecond(t.created_at, tz),
+                  ])
+                )
+              }
+            >
+              Export CSV
+            </Button>
+            <Button type="button" onClick={() => setTaskModalOpen(true)}>
+              <Plus className="h-4 w-4" />
+              <span>New task</span>
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-3">
           {tasks.length === 0 ? (
@@ -318,10 +347,31 @@ export function ProjectScheduleTab({
               Track snag items with photos from Open to Fixed to Verified.
             </CardDescription>
           </div>
-          <Button type="button" onClick={() => setPunchModalOpen(true)}>
-            <Plus className="h-4 w-4" />
-            <span>Add punch item</span>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                downloadCsvFile(
+                  `project-punch-list-${projectId}`,
+                  ['Title', 'Status', 'Assignee', 'Description', 'Created At'],
+                  punchItems.map((p) => [
+                    p.title,
+                    p.status,
+                    contMap.get(p.contractor_id ?? '') ?? teamMap.get(p.assignee_profile_id ?? '') ?? 'Unassigned',
+                    p.description ?? '',
+                    formatDateTimeToSecond(p.created_at, tz),
+                  ])
+                )
+              }
+            >
+              Export CSV
+            </Button>
+            <Button type="button" onClick={() => setPunchModalOpen(true)}>
+              <Plus className="h-4 w-4" />
+              <span>Add punch item</span>
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-3">
           {punchItems.length === 0 ? (
@@ -387,7 +437,6 @@ export function ProjectScheduleTab({
                       <option
                         key={s}
                         value={s}
-                        disabled={s === 'Verified' && profile?.role === 'contractor'}
                       >
                         {s}
                       </option>

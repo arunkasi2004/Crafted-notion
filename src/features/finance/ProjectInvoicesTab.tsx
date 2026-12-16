@@ -14,8 +14,9 @@ import { Textarea } from '@/components/ui/textarea';
 import type { ClientRow } from '@/features/clients/schemas';
 import type { ProposalSummaryRow } from '@/features/projects/schemas';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
+import { downloadCsvFile } from '@/lib/csv';
 import { computeInvoiceTaxBreakdown } from '@/lib/finance';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import {
   useArchivePayment,
   useCreateInvoice,
@@ -178,6 +179,34 @@ export function ProjectInvoicesTab({
             </CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
+                downloadCsvFile(
+                  `project-invoices-${projectId}`,
+                  ['Invoice #', 'Status', 'Issue Date', 'Due Date', 'Subtotal', 'CGST', 'SGST', 'IGST', 'Total', 'Paid', 'Balance Due', 'Created At'],
+                  invoices.map((i) => [
+                    i.invoice_number,
+                    i.status,
+                    i.issue_date,
+                    i.due_date,
+                    i.subtotal,
+                    i.cgst_amount,
+                    i.sgst_amount,
+                    i.igst_amount,
+                    i.total_amount,
+                    i.paid_amount,
+                    i.balance_due,
+                    formatDateTimeToSecond(i.created_at, tz),
+                  ])
+                );
+              }}
+            >
+              <Download className="h-4 w-4" />
+              <span>Export CSV</span>
+            </Button>
             {acceptedProposal && (
               <Button type="button" variant="outline" onClick={() => setMilestoneModalOpen(true)}>
                 <Plus className="h-4 w-4" />

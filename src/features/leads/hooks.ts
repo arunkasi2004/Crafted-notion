@@ -14,6 +14,8 @@ import type {
 
 export function useLeads(search = '') {
   const queryClient = useQueryClient();
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -36,10 +38,11 @@ export function useLeads(search = '') {
   }, [queryClient]);
 
   return useQuery({
-    queryKey: ['leads', search],
+    queryKey: ['leads', profile?.role, search],
     queryFn: async () => {
+      const table = canSeeMoney ? 'leads' : 'designer_leads';
       let query = supabase
-        .from('leads')
+        .from(table)
         .select('*')
         .is('archived_at', null)
         .order('updated_at', { ascending: false })
@@ -56,12 +59,14 @@ export function useLeads(search = '') {
       if (error) throw error;
       return (data ?? []) as LeadRow[];
     },
-    enabled: isSupabaseConfigured,
+    enabled: Boolean(profile && profile.role !== 'site_engineer' && isSupabaseConfigured),
   });
 }
 
 export function useLeadDetail(leadId: string | undefined) {
   const queryClient = useQueryClient();
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
 
   useEffect(() => {
     if (!isSupabaseConfigured || !leadId) return;
@@ -83,17 +88,18 @@ export function useLeadDetail(leadId: string | undefined) {
   }, [leadId, queryClient]);
 
   const leadQuery = useQuery({
-    queryKey: ['lead', leadId],
+    queryKey: ['lead', profile?.role, leadId],
     queryFn: async () => {
+      const table = canSeeMoney ? 'leads' : 'designer_leads';
       const { data, error } = await supabase
-        .from('leads')
+        .from(table)
         .select('*')
         .eq('id', leadId!)
         .maybeSingle();
       if (error) throw error;
       return data as LeadRow | null;
     },
-    enabled: Boolean(leadId && isSupabaseConfigured),
+    enabled: Boolean(leadId && profile && isSupabaseConfigured),
   });
 
   const historyQuery = useQuery({
@@ -131,10 +137,32 @@ export function useLeadDetail(leadId: string | undefined) {
 
 export function useCreateLead() {
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
 
   return useMutation({
     mutationFn: async (params: { values: QuickLeadInput; roundRobinEnabled: boolean }) => {
+      if (!canSeeMoney) {
+        const { data: newId, error } = await supabase.rpc('save_designer_lead', {
+          p_name: params.values.name.trim(),
+          p_phone: params.values.phone?.trim() || null,
+          p_email: params.values.email?.trim() || null,
+          p_source: params.values.source,
+          p_project_type: params.values.project_type.trim(),
+          p_city: params.values.city?.trim() || null,
+          p_next_follow_up: new Date(params.values.next_follow_up).toISOString(),
+          p_notes: params.values.notes?.trim() || null,
+        });
+        if (error) throw error;
+        const { data: created, error: readErr } = await supabase
+          .from('designer_leads')
+          .select('*')
+          .eq('id', newId as string)
+          .single();
+        if (readErr) throw readErr;
+        return created as LeadRow;
+      }
+
       let ownerId = params.values.owner_id?.trim() || null;
 
       if (!ownerId && params.roundRobinEnabled) {
@@ -181,8 +209,36 @@ export function useCreateLead() {
 
 export function useUpdateLead() {
   const queryClient = useQueryClient();
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+
   return useMutation({
     mutationFn: async (params: { id: string; patch: Partial<LeadRow> }) => {
+      if (!canSeeMoney) {
+        const { error } = await supabase.rpc('save_designer_lead', {
+          p_lead_id: params.id,
+          p_name: params.patch.name ?? null,
+          p_phone: params.patch.phone ?? null,
+          p_email: params.patch.email ?? null,
+          p_source: params.patch.source ?? null,
+          p_project_type: params.patch.project_type ?? null,
+          p_city: params.patch.city ?? null,
+          p_next_follow_up: params.patch.next_follow_up ?? null,
+          p_stage: params.patch.stage ?? null,
+          p_project_size: params.patch.project_size ?? null,
+          p_lost_reason: params.patch.lost_reason ?? null,
+          p_notes: params.patch.notes ?? null,
+          p_archived_at: params.patch.archived_at ?? null,
+        });
+        if (error) throw error;
+        const { data: refreshed } = await supabase
+          .from('designer_leads')
+          .select('*')
+          .eq('id', params.id)
+          .maybeSingle();
+        return (refreshed ?? { id: params.id, ...params.patch }) as LeadRow;
+      }
+
       const { data, error } = await supabase
         .from('leads')
         .update(params.patch)
@@ -193,7 +249,7 @@ export function useUpdateLead() {
       return data as LeadRow;
     },
     onSuccess: (updated) => {
-      queryClient.setQueryData(['lead', updated.id], updated);
+      queryClient.setQueryData(['lead', profile?.role, updated.id], updated);
       void queryClient.invalidateQueries({ queryKey: ['leads'] });
       void queryClient.invalidateQueries({ queryKey: ['lead_stage_history', updated.id] });
       void queryClient.invalidateQueries({ queryKey: ['activities', 'lead', updated.id] });
@@ -252,8 +308,19 @@ export function useLogActivity() {
 
 export function useArchiveLead() {
   const queryClient = useQueryClient();
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+
   return useMutation({
     mutationFn: async (id: string) => {
+      if (!canSeeMoney) {
+        const { error } = await supabase.rpc('save_designer_lead', {
+          p_lead_id: id,
+          p_archived_at: new Date().toISOString(),
+        });
+        if (error) throw error;
+        return id;
+      }
       const { error } = await supabase
         .from('leads')
         .update({ archived_at: new Date().toISOString() })
@@ -269,7 +336,14 @@ export function useArchiveLead() {
         action: {
           label: 'Undo',
           onClick: async () => {
-            await supabase.from('leads').update({ archived_at: null }).eq('id', id);
+            if (!canSeeMoney) {
+              await supabase.rpc('save_designer_lead', {
+                p_lead_id: id,
+                p_archived_at: null,
+              });
+            } else {
+              await supabase.from('leads').update({ archived_at: null }).eq('id', id);
+            }
             void queryClient.invalidateQueries({ queryKey: ['leads'] });
             void queryClient.invalidateQueries({ queryKey: ['today'] });
           },

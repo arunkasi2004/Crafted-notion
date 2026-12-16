@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useAuth } from '@/features/auth/authContext';
 import { useAllProjectFinancials } from '@/features/finance/hooks';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
 import { downloadCsvFile } from '@/lib/csv';
@@ -33,6 +34,8 @@ import {
 import { supabase } from '@/lib/supabase';
 
 export function ReportsPage() {
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
   const { data: settings } = useSettings();
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
 
@@ -40,7 +43,7 @@ export function ReportsPage() {
   const [toDate, setToDate] = useState('');
 
   const { data: leadRows = [], isLoading: leadsLoading } = useQuery({
-    queryKey: ['reports', 'lead_response_times'],
+    queryKey: ['reports', 'lead_response_times', profile?.role],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('lead_response_times')
@@ -49,11 +52,11 @@ export function ReportsPage() {
       if (error) throw error;
       return (data ?? []) as LeadReportRow[];
     },
-    enabled: isSupabaseConfigured,
+    enabled: Boolean(profile && profile.role !== 'site_engineer' && isSupabaseConfigured),
   });
 
   const { data: payments = [], isLoading: paymentsLoading } = useQuery({
-    queryKey: ['reports', 'payments'],
+    queryKey: ['reports', 'payments', profile?.role],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('payments')
@@ -63,7 +66,7 @@ export function ReportsPage() {
       if (error) throw error;
       return (data ?? []) as Array<{ id: string; paid_at: string; amount: number; method: string }>;
     },
-    enabled: isSupabaseConfigured,
+    enabled: Boolean(canSeeMoney && isSupabaseConfigured),
   });
 
   const { data: financials = [], isLoading: financialsLoading } = useAllProjectFinancials();
@@ -140,6 +143,18 @@ export function ReportsPage() {
 
   const loading = leadsLoading || paymentsLoading || financialsLoading;
 
+  if (profile?.role === 'site_engineer') {
+    return (
+      <Card>
+        <CardContent className="py-12 text-center">
+          <p className="text-base text-muted-foreground">
+            Reports are not available for Site Engineer accounts.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -188,7 +203,7 @@ export function ReportsPage() {
       </div>
 
       {/* Executive KPI Strip */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={`grid gap-4 sm:grid-cols-2 ${canSeeMoney ? 'lg:grid-cols-4' : 'lg:grid-cols-2'}`}>
         <Card>
           <CardHeader className="pb-3">
             <CardDescription>Lead win rate</CardDescription>
@@ -200,14 +215,16 @@ export function ReportsPage() {
             </CardTitle>
           </CardHeader>
         </Card>
-        <Card>
-          <CardHeader className="pb-3">
-            <CardDescription>Average project value</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {formatCurrency(kpis.avgProjectValue, currency)}
-            </CardTitle>
-          </CardHeader>
-        </Card>
+        {canSeeMoney && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardDescription>Average project value</CardDescription>
+              <CardTitle className="text-2xl tabular-nums">
+                {formatCurrency(kpis.avgProjectValue, currency)}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        )}
         <Card>
           <CardHeader className="pb-3">
             <CardDescription>Avg days lead to signed</CardDescription>
@@ -216,14 +233,16 @@ export function ReportsPage() {
             </CardTitle>
           </CardHeader>
         </Card>
-        <Card>
-          <CardHeader className="pb-3">
-            <CardDescription>Collected revenue</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {formatCurrency(kpis.totalRevenue, currency)}
-            </CardTitle>
-          </CardHeader>
-        </Card>
+        {canSeeMoney && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardDescription>Collected revenue</CardDescription>
+              <CardTitle className="text-2xl tabular-nums">
+                {formatCurrency(kpis.totalRevenue, currency)}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        )}
       </div>
 
       {loading ? (
@@ -233,8 +252,9 @@ export function ReportsPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Revenue by Month + Pipeline Value Charts */}
-          <div className="grid gap-6 lg:grid-cols-2">
+          {/* Revenue by Month + Pipeline Value Charts (Owner & Manager ONLY) */}
+          {canSeeMoney && (
+            <div className="grid gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
                 <div>
@@ -323,7 +343,8 @@ export function ReportsPage() {
                 )}
               </CardContent>
             </Card>
-          </div>
+            </div>
+          )}
 
           {/* Lead Conversion by Source & Designer */}
           <div className="grid gap-6 lg:grid-cols-2">
@@ -340,15 +361,14 @@ export function ReportsPage() {
                   onClick={() =>
                     downloadCsvFile(
                       'conversion-by-source',
-                      ['Source', 'Total Leads', 'Won', 'Lost', 'Conversion %', 'Pipeline Value'],
-                      conversionBySource.map((r) => [
-                        r.group,
-                        r.totalLeads,
-                        r.wonLeads,
-                        r.lostLeads,
-                        r.conversionPercent,
-                        r.pipelineValue,
-                      ])
+                      canSeeMoney
+                        ? ['Source', 'Total Leads', 'Won', 'Lost', 'Conversion %', 'Pipeline Value']
+                        : ['Source', 'Total Leads', 'Won', 'Lost', 'Conversion %'],
+                      conversionBySource.map((r) =>
+                        canSeeMoney
+                          ? [r.group, r.totalLeads, r.wonLeads, r.lostLeads, r.conversionPercent, r.pipelineValue]
+                          : [r.group, r.totalLeads, r.wonLeads, r.lostLeads, r.conversionPercent]
+                      )
                     )
                   }
                 >
@@ -401,15 +421,14 @@ export function ReportsPage() {
                   onClick={() =>
                     downloadCsvFile(
                       'conversion-by-designer',
-                      ['Designer', 'Total Leads', 'Won', 'Lost', 'Conversion %', 'Pipeline Value'],
-                      conversionByDesigner.map((r) => [
-                        r.group,
-                        r.totalLeads,
-                        r.wonLeads,
-                        r.lostLeads,
-                        r.conversionPercent,
-                        r.pipelineValue,
-                      ])
+                      canSeeMoney
+                        ? ['Designer', 'Total Leads', 'Won', 'Lost', 'Conversion %', 'Pipeline Value']
+                        : ['Designer', 'Total Leads', 'Won', 'Lost', 'Conversion %'],
+                      conversionByDesigner.map((r) =>
+                        canSeeMoney
+                          ? [r.group, r.totalLeads, r.wonLeads, r.lostLeads, r.conversionPercent, r.pipelineValue]
+                          : [r.group, r.totalLeads, r.wonLeads, r.lostLeads, r.conversionPercent]
+                      )
                     )
                   }
                 >
@@ -519,67 +538,69 @@ export function ReportsPage() {
             </CardContent>
           </Card>
 
-          {/* Projects Over Budget (>= 90%) */}
-          <Card>
-            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
-              <div>
-                <CardTitle className="flex items-center gap-2">
-                  <AlertTriangle className="h-5 w-5 text-primary" />
-                  <span>Projects at or over 90% budget</span>
-                </CardTitle>
-                <CardDescription>
-                  Paid POs plus logged labour relative to approved project budget.
-                </CardDescription>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  downloadCsvFile(
-                    'projects-over-budget',
-                    ['Project', 'Stage', 'Budget', 'Spent', 'Remaining', 'Percent Used'],
-                    overBudgetProjects.map((p) => [
-                      p.project_name,
-                      p.project_stage,
-                      p.budget_total,
-                      p.spent_total,
-                      p.remaining_amount,
-                      p.percent_used,
-                    ])
-                  )
-                }
-              >
-                <Download className="h-4 w-4" />
-                <span>CSV</span>
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {overBudgetProjects.length === 0 ? (
-                <p className="text-base text-muted-foreground">
-                  All active projects are currently under 90% budget utilization.
-                </p>
-              ) : (
-                overBudgetProjects.map((pf) => (
-                  <Link
-                    key={pf.project_id}
-                    to={`/projects/${pf.project_id}`}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3.5 hover:bg-secondary/40 transition-colors"
-                  >
-                    <div>
-                      <p className="font-semibold text-foreground">{pf.project_name}</p>
-                      <p className="text-xs text-muted-foreground tabular-nums">
-                        Budget {formatCurrency(pf.budget_total, currency)} · Spent{' '}
-                        {formatCurrency(pf.spent_total, currency)} · Remaining{' '}
-                        {formatCurrency(pf.remaining_amount, currency)}
-                      </p>
-                    </div>
-                    <Badge>{pf.percent_used}%</Badge>
-                  </Link>
-                ))
-              )}
-            </CardContent>
-          </Card>
+          {/* Projects Over Budget (>= 90%) — Owner & Manager ONLY */}
+          {canSeeMoney && (
+            <Card>
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <AlertTriangle className="h-5 w-5 text-primary" />
+                    <span>Projects at or over 90% budget</span>
+                  </CardTitle>
+                  <CardDescription>
+                    Paid POs plus logged labour relative to approved project budget.
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    downloadCsvFile(
+                      'projects-over-budget',
+                      ['Project', 'Stage', 'Budget', 'Spent', 'Remaining', 'Percent Used'],
+                      overBudgetProjects.map((p) => [
+                        p.project_name,
+                        p.project_stage,
+                        p.budget_total,
+                        p.spent_total,
+                        p.remaining_amount,
+                        p.percent_used,
+                      ])
+                    )
+                  }
+                >
+                  <Download className="h-4 w-4" />
+                  <span>CSV</span>
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {overBudgetProjects.length === 0 ? (
+                  <p className="text-base text-muted-foreground">
+                    All active projects are currently under 90% budget utilization.
+                  </p>
+                ) : (
+                  overBudgetProjects.map((pf) => (
+                    <Link
+                      key={pf.project_id}
+                      to={`/projects/${pf.project_id}`}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3.5 hover:bg-secondary/40 transition-colors"
+                    >
+                      <div>
+                        <p className="font-semibold text-foreground">{pf.project_name}</p>
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                          Budget {formatCurrency(pf.budget_total, currency)} · Spent{' '}
+                          {formatCurrency(pf.spent_total, currency)} · Remaining{' '}
+                          {formatCurrency(pf.remaining_amount, currency)}
+                        </p>
+                      </div>
+                      <Badge>{pf.percent_used}%</Badge>
+                    </Link>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          )}
         </div>
       )}
     </div>

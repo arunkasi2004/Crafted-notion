@@ -17,7 +17,7 @@ test.describe('Phase 4 Schedule & Contractor Scoping Acceptance', () => {
     await page.getByRole('button', { name: /sign in/i }).click();
     await expect(page).toHaveURL(/\/today/);
 
-    await expect(page.getByRole('heading', { name: /my assigned work/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /site engineer workspace/i })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Leads' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Orders' })).toHaveCount(0);
   });

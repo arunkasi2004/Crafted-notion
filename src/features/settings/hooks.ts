@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
 import { supabase, type ProfileRow, type UserRole } from '@/lib/supabase';
 import type { LookupKind, LookupValueRow, SettingsRow } from './schemas';
@@ -33,19 +34,37 @@ export const DEFAULT_SETTINGS: Omit<SettingsRow, 'id'> = {
 };
 
 export function useSettings() {
+  const { profile } = useAuth();
+  const isOwner = profile?.role === 'owner';
+
   return useQuery({
-    queryKey: ['settings'],
+    queryKey: ['settings', profile?.role ?? 'anon'],
     queryFn: async () => {
+      if (isOwner) {
+        const { data, error } = await supabase
+          .from('settings')
+          .select('*')
+          .is('archived_at', null)
+          .limit(1)
+          .maybeSingle();
+        if (error) throw error;
+        return data as SettingsRow | null;
+      }
+
       const { data, error } = await supabase
-        .from('settings')
+        .from('studio_display_config')
         .select('*')
-        .is('archived_at', null)
         .limit(1)
         .maybeSingle();
       if (error) throw error;
-      return data as SettingsRow | null;
+      if (!data) return null;
+      return {
+        ...DEFAULT_SETTINGS,
+        ...(data as Partial<SettingsRow>),
+        id: '00000000-0000-0000-0000-000000000000',
+      } as SettingsRow;
     },
-    enabled: isSupabaseConfigured,
+    enabled: Boolean(profile && isSupabaseConfigured),
   });
 }
 

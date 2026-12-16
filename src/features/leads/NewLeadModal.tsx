@@ -26,7 +26,8 @@ function defaultTomorrowInput(): string {
 
 export function NewLeadModal({ open, onClose }: NewLeadModalProps) {
   const { profile } = useAuth();
-  const isOwner = profile?.role === 'owner';
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+  const canReassign = profile?.role === 'owner' || profile?.role === 'manager';
   const [showMore, setShowMore] = useState(false);
 
   const { data: settings } = useSettings();
@@ -147,17 +148,19 @@ export function NewLeadModal({ open, onClose }: NewLeadModalProps) {
         {showMore && (
           <div className="space-y-4 border-t border-border pt-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <Label htmlFor="lead-budget">Rough budget</Label>
-                <Input id="lead-budget" type="number" min="0" placeholder="1500000" {...register('rough_budget')} />
-              </div>
+              {canSeeMoney && (
+                <div>
+                  <Label htmlFor="lead-budget">Rough budget</Label>
+                  <Input id="lead-budget" type="number" min="0" placeholder="1500000" {...register('rough_budget')} />
+                </div>
+              )}
               <div>
                 <Label htmlFor="lead-city">City</Label>
                 <Input id="lead-city" placeholder="Bengaluru" {...register('city')} />
               </div>
             </div>
 
-            {isOwner && (
+            {canReassign && (
               <div>
                 <Label htmlFor="lead-owner">Assigned designer (blank = round-robin)</Label>
                 <Select id="lead-owner" {...register('owner_id')}>

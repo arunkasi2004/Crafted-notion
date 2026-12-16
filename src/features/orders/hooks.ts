@@ -49,14 +49,13 @@ export function useProducts(search = '') {
       if (error) throw error;
       const rows = (prodData ?? []) as ProductRow[];
 
-      const canReadTrade = role === 'owner' || role === 'procurement';
-      const canReadRetail = role === 'owner' || role === 'designer';
+      const canReadPrices = role === 'owner' || role === 'manager';
 
       const [tradeRes, retailRes] = await Promise.all([
-        canReadTrade
+        canReadPrices
           ? supabase.from('current_product_trade_prices').select('product_id, unit_cost')
           : Promise.resolve({ data: [] as Array<{ product_id: string; unit_cost: number }> }),
-        canReadRetail
+        canReadPrices
           ? supabase.from('current_product_retail_prices').select('product_id, unit_price')
           : Promise.resolve({ data: [] as Array<{ product_id: string; unit_price: number }> }),
       ]);
@@ -80,7 +79,7 @@ export function useProducts(search = '') {
 
 export function usePurchaseOrders() {
   const { profile } = useAuth();
-  const canReadFullPo = profile?.role === 'owner' || profile?.role === 'procurement';
+  const canReadFullPo = profile?.role === 'owner' || profile?.role === 'manager';
 
   return useQuery({
     queryKey: ['purchase_orders', profile?.role],

@@ -283,11 +283,22 @@ export function StudioOpsSection() {
                       'leads',
                       'clients',
                       'projects',
+                      'site_visits',
+                      'rooms',
                       'proposals',
+                      'boards',
+                      'selections',
+                      'vendors',
+                      'products',
+                      'purchase_orders',
+                      'deliveries',
+                      'tasks',
+                      'time_entries',
+                      'punch_items',
                       'change_orders',
                       'invoices',
                       'payments',
-                      'purchase_orders',
+                      'audit_log',
                     ] as const
                   ).map((tbl) => (
                     <Button

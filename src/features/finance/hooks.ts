@@ -13,8 +13,11 @@ import type {
 } from './schemas';
 
 export function useProjectFinancials(projectId: string | undefined) {
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+
   return useQuery({
-    queryKey: ['project_financials', projectId],
+    queryKey: ['project_financials', profile?.role, projectId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('project_financials')
@@ -24,13 +27,16 @@ export function useProjectFinancials(projectId: string | undefined) {
       if (error) throw error;
       return data as ProjectFinancialsRow | null;
     },
-    enabled: Boolean(projectId && isSupabaseConfigured),
+    enabled: Boolean(projectId && canSeeMoney && isSupabaseConfigured),
   });
 }
 
 export function useAllProjectFinancials(ownerOnlyUserId?: string) {
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+
   return useQuery({
-    queryKey: ['project_financials', 'all', ownerOnlyUserId ?? 'studio'],
+    queryKey: ['project_financials', 'all', profile?.role, ownerOnlyUserId ?? 'studio'],
     queryFn: async () => {
       let query = supabase.from('project_financials').select('*').neq('project_stage', 'Closed');
       if (ownerOnlyUserId) {
@@ -40,24 +46,62 @@ export function useAllProjectFinancials(ownerOnlyUserId?: string) {
       if (error) throw error;
       return (data ?? []) as ProjectFinancialsRow[];
     },
-    enabled: isSupabaseConfigured,
+    enabled: Boolean(canSeeMoney && isSupabaseConfigured),
   });
 }
 
 export function useChangeOrders(projectId: string | undefined) {
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+
   return useQuery({
-    queryKey: ['change_orders', projectId],
+    queryKey: ['change_orders', profile?.role, projectId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('change_orders')
+      const table = canSeeMoney ? 'change_orders' : 'change_requests_safe';
+      let query = supabase
+        .from(table)
         .select('*')
-        .eq('project_id', projectId!)
-        .is('archived_at', null)
-        .order('created_at', { ascending: false });
+        .eq('project_id', projectId!);
+      if (canSeeMoney) {
+        query = query.is('archived_at', null);
+      }
+      const { data, error } = await query.order('created_at', { ascending: false });
       if (error) throw error;
-      return (data ?? []) as ChangeOrderRow[];
+      return ((data ?? []) as Array<Partial<ChangeOrderRow>>).map((row) => ({
+        ...row,
+        cost_impact: row.cost_impact ?? 0,
+        secret_token: row.secret_token ?? '',
+      })) as ChangeOrderRow[];
     },
-    enabled: Boolean(projectId && isSupabaseConfigured),
+    enabled: Boolean(projectId && profile && isSupabaseConfigured),
+  });
+}
+
+export function useRaiseChangeRequest(projectId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: {
+      title: string;
+      description: string;
+      reason?: string;
+      time_impact_days?: number;
+    }) => {
+      const { data, error } = await supabase.rpc('raise_change_request', {
+        p_project_id: projectId,
+        p_title: input.title,
+        p_description: input.description,
+        p_reason: input.reason?.trim() || null,
+        p_time_impact_days: input.time_impact_days ?? 0,
+      });
+      if (error) throw error;
+      return data as string;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['change_orders'] });
+      toast.success('Scope change request submitted to Manager / Owner');
+    },
+    onError: (err: Error) => toast.error(err.message),
   });
 }
 
@@ -156,8 +200,11 @@ export function useArchiveChangeOrder(projectId: string) {
 }
 
 export function useProjectInvoicesDetailed(projectId: string | undefined) {
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+
   return useQuery({
-    queryKey: ['invoices', 'project', projectId, 'detailed'],
+    queryKey: ['invoices', 'project', profile?.role, projectId, 'detailed'],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('invoices')
@@ -173,13 +220,16 @@ export function useProjectInvoicesDetailed(projectId: string | undefined) {
         payments: (row.payments ?? []).filter((p) => !p.archived_at),
       }));
     },
-    enabled: Boolean(projectId && isSupabaseConfigured),
+    enabled: Boolean(projectId && canSeeMoney && isSupabaseConfigured),
   });
 }
 
 export function useOutstandingInvoices(ownerOnlyUserId?: string) {
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+
   return useQuery({
-    queryKey: ['today', 'invoices', ownerOnlyUserId ?? 'studio'],
+    queryKey: ['today', 'invoices', profile?.role, ownerOnlyUserId ?? 'studio'],
     queryFn: async () => {
       const query = supabase
         .from('invoices')
@@ -207,7 +257,7 @@ export function useOutstandingInvoices(ownerOnlyUserId?: string) {
       }
       return rows;
     },
-    enabled: isSupabaseConfigured,
+    enabled: Boolean(canSeeMoney && isSupabaseConfigured),
   });
 }
 

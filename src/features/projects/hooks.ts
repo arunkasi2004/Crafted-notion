@@ -13,11 +13,51 @@ import type {
 } from './schemas';
 
 export function useProjects(search = '') {
+  const { profile } = useAuth();
+  const role = profile?.role;
+
   return useQuery({
-    queryKey: ['projects', search],
+    queryKey: ['projects', role, search],
     queryFn: async () => {
+      if (role === 'site_engineer') {
+        let query = supabase
+          .from('contractor_assigned_projects')
+          .select('*')
+          .order('updated_at', { ascending: false });
+        if (search.trim()) {
+          const term = `%${search.trim()}%`;
+          query = query.or(`name.ilike.${term},site_address.ilike.${term},client_name.ilike.${term}`);
+        }
+        const { data, error } = await query;
+        if (error) throw error;
+        return ((data ?? []) as Array<{ id: string; name: string; stage: ProjectRow['stage']; site_address: string | null; updated_at: string }>).map(
+          (row) =>
+            ({
+              id: row.id,
+              name: row.name,
+              client_id: null,
+              site_address: row.site_address,
+              project_type: 'Assigned site project',
+              stage: row.stage,
+              stage_entered_at: row.updated_at,
+              size: null,
+              start_date: null,
+              target_date: null,
+              budget: 0,
+              owner_id: null,
+              member_ids: [],
+              lead_id: null,
+              notes: null,
+              created_at: row.updated_at,
+              updated_at: row.updated_at,
+              archived_at: null,
+            }) as ProjectRow
+        );
+      }
+
+      const table = role === 'owner' || role === 'manager' ? 'projects' : 'designer_projects';
       let query = supabase
-        .from('projects')
+        .from(table)
         .select('*')
         .is('archived_at', null)
         .order('updated_at', { ascending: false })
@@ -32,28 +72,87 @@ export function useProjects(search = '') {
       if (error) throw error;
       return (data ?? []) as ProjectRow[];
     },
-    enabled: isSupabaseConfigured,
+    enabled: Boolean(role && isSupabaseConfigured),
   });
 }
 
 export function useProjectDetail(projectId: string | undefined) {
+  const { profile } = useAuth();
+  const role = profile?.role;
+  const canSeeMoney = role === 'owner' || role === 'manager';
+
   const projectQuery = useQuery({
-    queryKey: ['project', projectId],
+    queryKey: ['project', role, projectId],
     queryFn: async () => {
+      if (role === 'site_engineer') {
+        const { data, error } = await supabase
+          .from('contractor_assigned_projects')
+          .select('*')
+          .eq('id', projectId!)
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) return null;
+        return {
+          id: data.id,
+          name: data.name,
+          client_id: null,
+          site_address: data.site_address,
+          project_type: 'Assigned site project',
+          stage: data.stage,
+          stage_entered_at: data.updated_at,
+          size: null,
+          start_date: null,
+          target_date: null,
+          budget: 0,
+          owner_id: null,
+          member_ids: [],
+          lead_id: null,
+          notes: null,
+          created_at: data.updated_at,
+          updated_at: data.updated_at,
+          archived_at: null,
+        } as ProjectRow;
+      }
+
+      const table = canSeeMoney ? 'projects' : 'designer_projects';
       const { data, error } = await supabase
-        .from('projects')
+        .from(table)
         .select('*')
         .eq('id', projectId!)
         .maybeSingle();
       if (error) throw error;
       return data as ProjectRow | null;
     },
-    enabled: Boolean(projectId && isSupabaseConfigured),
+    enabled: Boolean(projectId && role && isSupabaseConfigured),
   });
 
   const clientQuery = useQuery({
-    queryKey: ['client', projectQuery.data?.client_id],
+    queryKey: ['client', role, projectId, projectQuery.data?.client_id],
     queryFn: async () => {
+      if (role === 'site_engineer') {
+        const { data, error } = await supabase
+          .from('site_engineer_project_clients')
+          .select('*')
+          .eq('project_id', projectId!)
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) return null;
+        return {
+          id: projectId!,
+          name: (data as { client_name: string }).client_name ?? 'Client',
+          site_address: (data as { site_address: string | null }).site_address ?? null,
+          phone: null,
+          email: null,
+          billing_address: null,
+          state: null,
+          style_notes: null,
+          palette: null,
+          notes: null,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        } as ClientRow;
+      }
+
       const { data, error } = await supabase
         .from('clients')
         .select('*')
@@ -62,7 +161,11 @@ export function useProjectDetail(projectId: string | undefined) {
       if (error) throw error;
       return data as ClientRow | null;
     },
-    enabled: Boolean(projectQuery.data?.client_id && isSupabaseConfigured),
+    enabled: Boolean(
+      isSupabaseConfigured &&
+        ((role === 'site_engineer' && projectId) ||
+          (role !== 'site_engineer' && projectQuery.data?.client_id))
+    ),
   });
 
   const roomsQuery = useQuery({
@@ -92,7 +195,7 @@ export function useProjectDetail(projectId: string | undefined) {
       if (error) throw error;
       return (data ?? []) as ProposalSummaryRow[];
     },
-    enabled: Boolean(projectId && isSupabaseConfigured),
+    enabled: Boolean(projectId && canSeeMoney && isSupabaseConfigured),
   });
 
   const invoicesQuery = useQuery({
@@ -107,7 +210,7 @@ export function useProjectDetail(projectId: string | undefined) {
       if (error) throw error;
       return (data ?? []) as InvoiceSummaryRow[];
     },
-    enabled: Boolean(projectId && isSupabaseConfigured),
+    enabled: Boolean(projectId && canSeeMoney && isSupabaseConfigured),
   });
 
   const attachmentsQuery = useQuery({
@@ -138,10 +241,32 @@ export function useProjectDetail(projectId: string | undefined) {
 
 export function useCreateProject() {
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
 
   return useMutation({
     mutationFn: async (values: ProjectFormInput) => {
+      if (!canSeeMoney) {
+        const { data: newId, error } = await supabase.rpc('save_designer_project', {
+          p_name: values.name.trim(),
+          p_client_id: values.client_id,
+          p_site_address: values.site_address?.trim() || null,
+          p_project_type: values.project_type.trim(),
+          p_size: values.size,
+          p_start_date: values.start_date || null,
+          p_target_date: values.target_date || null,
+          p_notes: values.notes?.trim() || null,
+        });
+        if (error) throw error;
+        const { data: created, error: readErr } = await supabase
+          .from('designer_projects')
+          .select('*')
+          .eq('id', newId as string)
+          .single();
+        if (readErr) throw readErr;
+        return created as ProjectRow;
+      }
+
       const { data, error } = await supabase
         .from('projects')
         .insert({
@@ -172,8 +297,33 @@ export function useCreateProject() {
 
 export function useUpdateProject() {
   const queryClient = useQueryClient();
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+
   return useMutation({
     mutationFn: async (params: { id: string; patch: Partial<ProjectRow> }) => {
+      if (!canSeeMoney) {
+        const { error } = await supabase.rpc('save_designer_project', {
+          p_project_id: params.id,
+          p_name: params.patch.name ?? null,
+          p_site_address: params.patch.site_address ?? null,
+          p_project_type: params.patch.project_type ?? null,
+          p_stage: params.patch.stage ?? null,
+          p_size: params.patch.size ?? null,
+          p_start_date: params.patch.start_date ?? null,
+          p_target_date: params.patch.target_date ?? null,
+          p_notes: params.patch.notes ?? null,
+          p_archived_at: params.patch.archived_at ?? null,
+        });
+        if (error) throw error;
+        const { data: refreshed } = await supabase
+          .from('designer_projects')
+          .select('*')
+          .eq('id', params.id)
+          .maybeSingle();
+        return (refreshed ?? { id: params.id, ...params.patch }) as ProjectRow;
+      }
+
       const { data, error } = await supabase
         .from('projects')
         .update(params.patch)
@@ -184,7 +334,7 @@ export function useUpdateProject() {
       return data as ProjectRow;
     },
     onSuccess: (updated) => {
-      queryClient.setQueryData(['project', updated.id], updated);
+      queryClient.setQueryData(['project', profile?.role, updated.id], updated);
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
     },
     onError: (err: Error) => toast.error(err.message),
@@ -193,8 +343,19 @@ export function useUpdateProject() {
 
 export function useArchiveProject() {
   const queryClient = useQueryClient();
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+
   return useMutation({
     mutationFn: async (id: string) => {
+      if (!canSeeMoney) {
+        const { error } = await supabase.rpc('save_designer_project', {
+          p_project_id: id,
+          p_archived_at: new Date().toISOString(),
+        });
+        if (error) throw error;
+        return id;
+      }
       const { error } = await supabase
         .from('projects')
         .update({ archived_at: new Date().toISOString() })
@@ -209,7 +370,14 @@ export function useArchiveProject() {
         action: {
           label: 'Undo',
           onClick: async () => {
-            await supabase.from('projects').update({ archived_at: null }).eq('id', id);
+            if (!canSeeMoney) {
+              await supabase.rpc('save_designer_project', {
+                p_project_id: id,
+                p_archived_at: null,
+              });
+            } else {
+              await supabase.from('projects').update({ archived_at: null }).eq('id', id);
+            }
             void queryClient.invalidateQueries({ queryKey: ['projects'] });
           },
         },

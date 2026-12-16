@@ -244,6 +244,19 @@ export function SettingsPage() {
     );
   }
 
+  if (!isOwner) {
+    return (
+      <Card>
+        <CardContent className="py-12 text-center space-y-2">
+          <h1 className="text-2xl font-semibold">Studio Settings</h1>
+          <p className="text-base text-muted-foreground">
+            Company settings, team &amp; roles, audit log, and full studio exports are restricted to the Studio Owner.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -567,9 +580,9 @@ export function SettingsPage() {
                         }
                       >
                         <option value="owner">Owner</option>
+                        <option value="manager">Manager</option>
                         <option value="designer">Designer</option>
-                        <option value="procurement">Procurement</option>
-                        <option value="contractor">Contractor</option>
+                        <option value="site_engineer">Site Engineer</option>
                       </Select>
                       <Button
                         type="button"
@@ -699,9 +712,9 @@ export function SettingsPage() {
                   setInviteData((d) => ({ ...d, role: e.target.value as UserRole }))
                 }
               >
+                <option value="manager">Manager</option>
                 <option value="designer">Designer</option>
-                <option value="procurement">Procurement</option>
-                <option value="contractor">Contractor</option>
+                <option value="site_engineer">Site Engineer</option>
                 <option value="owner">Owner</option>
               </Select>
             </div>

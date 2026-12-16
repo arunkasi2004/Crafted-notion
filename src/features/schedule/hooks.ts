@@ -41,11 +41,15 @@ export function useProjectTasks(projectId?: string) {
 }
 
 export function useTimeEntries(projectId?: string) {
+  const { profile } = useAuth();
+  const canReadRates = profile?.role === 'owner' || profile?.role === 'manager';
+
   return useQuery({
-    queryKey: ['time_entries', projectId ?? 'all'],
+    queryKey: ['time_entries', profile?.role, projectId ?? 'all'],
     queryFn: async () => {
+      const table = canReadRates ? 'time_entries' : 'time_entries_safe';
       let q = supabase
-        .from('time_entries')
+        .from(table)
         .select('*')
         .is('archived_at', null)
         .order('started_at', { ascending: false });
@@ -54,7 +58,7 @@ export function useTimeEntries(projectId?: string) {
       if (error) throw error;
       return (data ?? []) as TimeEntryRow[];
     },
-    enabled: isSupabaseConfigured,
+    enabled: Boolean(profile && isSupabaseConfigured),
   });
 }
 

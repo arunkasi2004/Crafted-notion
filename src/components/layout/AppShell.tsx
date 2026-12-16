@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/authContext';
 import { GlobalSearchModal } from '@/features/today/GlobalSearchModal';
 import { NotificationsBell } from '@/features/today/NotificationsBell';
+import { formatRoleLabel } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 
 const NAV_ITEMS = [
@@ -35,8 +36,8 @@ export function AppShell() {
 
   const visibleNavItems = NAV_ITEMS.filter((item) => {
     const role = profile?.role;
-    if (role === 'contractor') return item.to === '/today';
-    if (role === 'procurement') return item.to === '/today' || item.to === '/orders' || item.to === '/projects';
+    if (role === 'site_engineer') return item.to === '/today' || item.to === '/projects';
+    if (role === 'manager' || role === 'designer') return item.to !== '/settings';
     return true;
   });
 
@@ -104,7 +105,7 @@ export function AppShell() {
               <p className="truncate text-sm font-semibold text-foreground">
                 {profile?.full_name ?? user?.email ?? 'Studio Member'}
               </p>
-              <Badge className="mt-0.5">{profile?.role ?? 'member'}</Badge>
+              <Badge className="mt-0.5">{formatRoleLabel(profile?.role)}</Badge>
             </div>
           </div>
 
@@ -145,7 +146,7 @@ export function AppShell() {
           <div className="flex items-center gap-2">
             <NotificationsBell />
             <div className="md:hidden flex items-center gap-1">
-              <Badge>{profile?.role ?? 'member'}</Badge>
+              <Badge>{formatRoleLabel(profile?.role)}</Badge>
               <Button
                 type="button"
                 variant="ghost"

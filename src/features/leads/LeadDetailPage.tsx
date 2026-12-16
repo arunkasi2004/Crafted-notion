@@ -62,7 +62,8 @@ export function LeadDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { profile } = useAuth();
-  const isOwner = profile?.role === 'owner';
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+  const canReassignOwner = profile?.role === 'owner' || profile?.role === 'manager';
 
   const { data: settings } = useSettings();
   const { data: team = [] } = useTeamProfiles();
@@ -340,28 +341,28 @@ export function LeadDetailPage() {
                   />
                 </div>
 
-                <div>
-                  <Label htmlFor="ld-budget">
-                    Rough budget ({currency})
-                  </Label>
-                  <Input
-                    id="ld-budget"
-                    type="number"
-                    defaultValue={lead.rough_budget ?? ''}
-                    onBlur={(e) => {
-                      const val = e.target.value.trim();
-                      void updateLead.mutate({
-                        id: lead.id,
-                        patch: { rough_budget: val === '' ? null : Number(val) },
-                      });
-                    }}
-                  />
-                  {lead.rough_budget !== null && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {formatCurrency(lead.rough_budget, currency)}
-                    </p>
-                  )}
-                </div>
+                {canSeeMoney && (
+                  <div>
+                    <Label htmlFor="ld-budget">Rough budget ({currency})</Label>
+                    <Input
+                      id="ld-budget"
+                      type="number"
+                      defaultValue={lead.rough_budget ?? ''}
+                      onBlur={(e) => {
+                        const val = e.target.value.trim();
+                        void updateLead.mutate({
+                          id: lead.id,
+                          patch: { rough_budget: val === '' ? null : Number(val) },
+                        });
+                      }}
+                    />
+                    {lead.rough_budget !== null && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {formatCurrency(lead.rough_budget, currency)}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <div>
                   <Label htmlFor="ld-city">City</Label>
@@ -378,7 +379,7 @@ export function LeadDetailPage() {
                 </div>
               </div>
 
-              {isOwner && (
+              {canReassignOwner && (
                 <div className="grid gap-4 sm:grid-cols-2 pt-2 border-t border-border">
                   <div>
                     <Label htmlFor="ld-owner">Assigned designer</Label>

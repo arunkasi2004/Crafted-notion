@@ -26,12 +26,12 @@ export interface ContractorRow {
 
 export function TradesSection() {
   const { profile, user } = useAuth();
-  const canEdit = profile?.role === 'owner' || profile?.role === 'designer';
+  const canEdit = profile?.role === 'owner' || profile?.role === 'manager' || profile?.role === 'designer';
   const queryClient = useQueryClient();
 
   const { data: trades = [] } = useLookupValues('trade');
   const { data: team = [] } = useTeamProfiles();
-  const contractorProfiles = team.filter((m) => m.active && m.role === 'contractor');
+  const contractorProfiles = team.filter((m) => m.active && m.role === 'site_engineer');
 
   const { data: contractors = [] } = useQuery({
     queryKey: ['contractors'],

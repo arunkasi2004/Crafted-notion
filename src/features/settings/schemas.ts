@@ -64,7 +64,7 @@ export interface LookupValueRow {
 export const inviteMemberSchema = z.object({
   fullName: z.string().trim().min(2, 'Enter full name'),
   email: z.string().trim().email('Enter a valid work email'),
-  role: z.enum(['owner', 'designer', 'procurement', 'contractor']),
+  role: z.enum(['owner', 'manager', 'designer', 'site_engineer']),
   labourRatePerHour: z.coerce.number().min(0, 'Rate must be 0 or higher'),
 });
 

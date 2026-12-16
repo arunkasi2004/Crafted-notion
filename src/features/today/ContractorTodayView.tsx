@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, Camera, CheckSquare, Play, Square, Wrench } from 'lucide-react';
+import { CalendarClock, Camera, CheckSquare, Play, Square, Truck, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useAuth } from '@/features/auth/authContext';
 import {
@@ -26,11 +27,31 @@ export function ContractorTodayView() {
   const { data: settings } = useSettings();
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [damageDrafts, setDamageDrafts] = useState<Record<string, string>>({});
 
   const { data: assignedProjects = [] } = useContractorProjects();
   const { data: tasks = [] } = useProjectTasks();
   const { data: punchItems = [] } = usePunchItems();
   const { data: entries = [] } = useTimeEntries();
+
+  const { data: deliveries = [] } = useQuery({
+    queryKey: ['site_engineer_deliveries', user?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('deliveries')
+        .select('id, expected_date, actual_date, damage_notes')
+        .is('archived_at', null)
+        .order('expected_date', { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as Array<{
+        id: string;
+        expected_date: string | null;
+        actual_date: string | null;
+        damage_notes: string | null;
+      }>;
+    },
+    enabled: Boolean(user?.id),
+  });
 
   const { data: visits = [] } = useQuery({
     queryKey: ['contractor_visits', user?.id],
@@ -64,6 +85,32 @@ export function ContractorTodayView() {
     void queryClient.invalidateQueries({ queryKey: ['punch_items'] });
     void queryClient.invalidateQueries({ queryKey: ['time_entries'] });
     void queryClient.invalidateQueries({ queryKey: ['contractor_visits'] });
+    void queryClient.invalidateQueries({ queryKey: ['site_engineer_deliveries'] });
+  };
+
+  const handleDeliveryPhoto = async (deliveryId: string, file: File | undefined) => {
+    if (!file) return;
+    try {
+      const compressed = await compressImageForUpload(file);
+      const path = `delivery/${deliveryId}/${Date.now()}.webp`;
+      const { error: upErr } = await supabase.storage
+        .from('studio-files')
+        .upload(path, compressed.blob, { contentType: 'image/webp' });
+      if (upErr) throw upErr;
+
+      await supabase.from('attachments').insert({
+        entity_type: 'delivery',
+        entity_id: deliveryId,
+        storage_path: path,
+        kind: 'photo',
+        caption: file.name,
+        file_size_bytes: compressed.sizeBytes,
+        created_by: user?.id ?? null,
+      });
+      toast.success('Delivery photo uploaded');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Upload failed');
+    }
   };
 
   const toggleTimer = async (taskId: string, projectId: string) => {
@@ -119,11 +166,82 @@ export function ContractorTodayView() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">My Assigned Work</h1>
+        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Site Engineer Workspace</h1>
         <p className="text-base text-muted-foreground">
-          Signed in as {profile?.full_name ?? 'Contractor'} — showing only tasks, visits, and punch items assigned to you.
+          Signed in as {profile?.full_name ?? 'Site Engineer'} — assigned projects, visits, deliveries, tasks, and punch items (no pricing/budgets).
         </p>
       </div>
+
+      {/* Assigned Deliveries to Receive */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Truck className="h-5 w-5 text-primary" />
+            <span>Deliveries on Assigned Sites</span>
+          </CardTitle>
+          <CardDescription>
+            Mark deliveries received, log damage notes, and attach site photos.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {deliveries.length === 0 ? (
+            <p className="text-base text-muted-foreground">No deliveries scheduled on assigned projects.</p>
+          ) : (
+            deliveries.map((d) => (
+              <div
+                key={d.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4"
+              >
+                <div className="space-y-1 flex-1 min-w-[220px]">
+                  <p className="text-sm text-muted-foreground">
+                    Expected: {d.expected_date ?? 'TBD'} ·{' '}
+                    {d.actual_date ? `Received: ${d.actual_date}` : 'Pending arrival'}
+                  </p>
+                  <Input
+                    aria-label={`Damage notes for delivery ${d.id}`}
+                    placeholder="Damage or shortage notes..."
+                    value={damageDrafts[d.id] ?? d.damage_notes ?? ''}
+                    onChange={(e) =>
+                      setDamageDrafts((prev) => ({ ...prev, [d.id]: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border border-border px-4 text-sm font-medium hover:bg-secondary">
+                    <Camera className="h-4 w-4" />
+                    <span>Photo</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="sr-only"
+                      onChange={(e) => void handleDeliveryPhoto(d.id, e.target.files?.[0])}
+                    />
+                  </label>
+                  <Button
+                    type="button"
+                    variant={d.actual_date ? 'outline' : 'default'}
+                    onClick={async () => {
+                      await supabase
+                        .from('deliveries')
+                        .update({
+                          actual_date: d.actual_date ?? new Date().toISOString().slice(0, 10),
+                          received_by: user?.id ?? null,
+                          damage_notes: damageDrafts[d.id] ?? d.damage_notes ?? null,
+                        })
+                        .eq('id', d.id);
+                      refresh();
+                      toast.success('Delivery updated');
+                    }}
+                  >
+                    {d.actual_date ? 'Save notes' : 'Mark received'}
+                  </Button>
+                </div>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
 
       {/* Assigned Tasks */}
       <Card>

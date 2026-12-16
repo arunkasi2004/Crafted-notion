@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, ExternalLink, Palette, Plus, Upload } from 'lucide-react';
+import { Copy, Download, ExternalLink, Palette, Plus, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,7 @@ import { useAuth } from '@/features/auth/authContext';
 import { useProducts } from '@/features/orders/hooks';
 import { SELECTION_STATUSES, type SelectionStatus } from '@/features/orders/schemas';
 import type { AttachmentRow, RoomRow } from '@/features/visits/schemas';
+import { downloadCsvFile } from '@/lib/csv';
 import { compressImageForUpload } from '@/lib/imageCompression';
 import { supabase } from '@/lib/supabase';
 
@@ -53,7 +54,8 @@ export function ProjectBoardsTab({
   projectId: string;
   rooms: RoomRow[];
 }) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const canEditBoards = profile?.role !== 'site_engineer';
   const queryClient = useQueryClient();
   const { data: products = [] } = useProducts('');
 
@@ -219,22 +221,53 @@ export function ProjectBoardsTab({
             Share a board approval link (<code className="font-mono">/a/:token</code>) for client sign-off.
           </p>
         </div>
-        <Button type="button" onClick={() => setNewBoardOpen(true)}>
-          <Plus className="h-4 w-4" />
-          <span>New board</span>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() =>
+              downloadCsvFile(
+                `project-selections-${projectId}`,
+                ['Board', 'Product', 'SKU', 'Quantity', 'Unit', 'Status', 'Change Rounds', 'Client Comment'],
+                selections.map((s) => [
+                  boards.find((b) => b.id === s.board_id)?.title ?? '',
+                  s.products?.name ?? '',
+                  s.products?.sku ?? '',
+                  s.quantity,
+                  s.products?.price_unit ?? '',
+                  s.status,
+                  s.change_rounds,
+                  s.client_comment ?? '',
+                ])
+              )
+            }
+          >
+            <Download className="h-4 w-4" />
+            <span>Export CSV</span>
+          </Button>
+          {canEditBoards && (
+            <Button type="button" onClick={() => setNewBoardOpen(true)}>
+              <Plus className="h-4 w-4" />
+              <span>New board</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       {boards.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center gap-4 py-10 text-center">
             <p className="text-base text-muted-foreground">
-              No mood boards created yet. Create a room board to curate finishes and products.
+              {canEditBoards
+                ? 'No mood boards created yet. Create a room board to curate finishes and products.'
+                : 'No mood boards have been shared for this project yet.'}
             </p>
-            <Button type="button" onClick={() => setNewBoardOpen(true)}>
-              <Plus className="h-4 w-4" />
-              <span>New board</span>
-            </Button>
+            {canEditBoards && (
+              <Button type="button" onClick={() => setNewBoardOpen(true)}>
+                <Plus className="h-4 w-4" />
+                <span>New board</span>
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -293,7 +326,8 @@ export function ProjectBoardsTab({
                         <span>{sw.label}</span>
                       </span>
                     ))}
-                    <div className="flex items-center gap-1.5">
+                    {canEditBoards && (
+                      <div className="flex items-center gap-1.5">
                       <input
                         type="color"
                         aria-label="Swatch colour"
@@ -321,6 +355,7 @@ export function ProjectBoardsTab({
                         Add swatch
                       </Button>
                     </div>
+                    )}
                   </div>
                 </div>
 
@@ -328,16 +363,18 @@ export function ProjectBoardsTab({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <p className="text-sm font-semibold">Board Images</p>
-                    <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-md border border-input px-3 text-sm font-medium hover:bg-secondary">
-                      <Upload className="h-4 w-4" />
-                      <span>Add image</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="sr-only"
-                        onChange={(e) => void handleBoardImage(board.id, e.target.files?.[0])}
-                      />
-                    </label>
+                    {canEditBoards && (
+                      <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-md border border-input px-3 text-sm font-medium hover:bg-secondary">
+                        <Upload className="h-4 w-4" />
+                        <span>Add image</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="sr-only"
+                          onChange={(e) => void handleBoardImage(board.id, e.target.files?.[0])}
+                        />
+                      </label>
+                    )}
                   </div>
                   {boardImgs.length > 0 && (
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
@@ -377,24 +414,28 @@ export function ProjectBoardsTab({
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Select
-                          aria-label="Selection status"
-                          value={sel.status}
-                          className="w-44"
-                          onChange={async (e) => {
-                            await supabase
-                              .from('selections')
-                              .update({ status: e.target.value as SelectionStatus })
-                              .eq('id', sel.id);
-                            void queryClient.invalidateQueries({ queryKey: ['selections', projectId] });
-                          }}
-                        >
-                          {SELECTION_STATUSES.map((st) => (
-                            <option key={st} value={st}>
-                              {st}
-                            </option>
-                          ))}
-                        </Select>
+                        {canEditBoards ? (
+                          <Select
+                            aria-label="Selection status"
+                            value={sel.status}
+                            className="w-44"
+                            onChange={async (e) => {
+                              await supabase
+                                .from('selections')
+                                .update({ status: e.target.value as SelectionStatus })
+                                .eq('id', sel.id);
+                              void queryClient.invalidateQueries({ queryKey: ['selections', projectId] });
+                            }}
+                          >
+                            {SELECTION_STATUSES.map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </Select>
+                        ) : (
+                          <Badge>{sel.status}</Badge>
+                        )}
                         {sel.change_rounds > 0 && (
                           <Badge variant="outline">{sel.change_rounds} round(s)</Badge>
                         )}
@@ -402,6 +443,7 @@ export function ProjectBoardsTab({
                     </div>
                   ))}
 
+                  {canEditBoards && (
                   <div className="flex flex-wrap gap-2 items-end">
                     <div className="flex-1 min-w-[200px]">
                       <Label htmlFor={`sel-prod-${board.id}`}>Add product</Label>
@@ -442,6 +484,7 @@ export function ProjectBoardsTab({
                       Add selection
                     </Button>
                   </div>
+                  )}
                 </div>
               </CardContent>
             </Card>

@@ -16,8 +16,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
 import { useProjects } from '@/features/projects/hooks';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
-import { parseCsv } from '@/lib/csv';
-import { formatCurrency } from '@/lib/format';
+import { parseCsv, downloadCsvFile } from '@/lib/csv';
+import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { MaterialEstimatorModal } from './MaterialEstimatorModal';
 import {
@@ -44,13 +44,14 @@ type OrdersTab = 'orders' | 'deliveries' | 'products' | 'vendors';
 export function OrdersPage() {
   const { profile, user } = useAuth();
   const role = profile?.role;
-  const canManageOrders = role === 'owner' || role === 'procurement';
-  const canReadTrade = role === 'owner' || role === 'procurement';
-  const canReadRetail = role === 'owner' || role === 'designer';
+  const canManageOrders = role === 'owner' || role === 'manager';
+  const canReadTrade = role === 'owner' || role === 'manager';
+  const canReadRetail = role === 'owner' || role === 'manager';
 
   const queryClient = useQueryClient();
   const { data: settings } = useSettings();
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
+  const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
 
   const [tab, setTab] = useState<OrdersTab>('orders');
   const [search, setSearch] = useState('');
@@ -307,10 +308,103 @@ export function OrdersPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => setEstimatorOpen(true)}>
-            <Calculator className="h-4 w-4" />
-            <span>Material estimator</span>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              if (tab === 'orders') {
+                if (canManageOrders) {
+                  downloadCsvFile(
+                    `crafted-notion-purchase-orders-${new Date().toISOString().slice(0, 10)}`,
+                    ['PO #', 'Project', 'Vendor', 'Expected Delivery', 'Total Cost', 'Status', 'Payment Status', 'Created At'],
+                    purchaseOrders.map((po) => [
+                      po.po_number,
+                      po.projects?.name ?? '',
+                      po.vendors?.name ?? '',
+                      po.expected_delivery_date ?? '',
+                      po.total_cost,
+                      po.status,
+                      po.payment_status,
+                      formatDateTimeToSecond(po.created_at, tz),
+                    ])
+                  );
+                } else {
+                  downloadCsvFile(
+                    `crafted-notion-order-statuses-${new Date().toISOString().slice(0, 10)}`,
+                    ['PO #', 'Vendor', 'Items', 'Expected Delivery', 'Status', 'Created At'],
+                    orderSummaries.map((po) => [
+                      po.po_number,
+                      po.vendor_name ?? '',
+                      po.item_count,
+                      po.expected_delivery_date ?? '',
+                      po.status,
+                      formatDateTimeToSecond(po.created_at, tz),
+                    ])
+                  );
+                }
+              } else if (tab === 'products') {
+                const headers = [
+                  'SKU',
+                  'Name',
+                  'Vendor',
+                  'Unit',
+                  'Coverage',
+                  'Waste %',
+                  'Lead Time (days)',
+                  ...(canReadTrade ? ['Trade Cost'] : []),
+                  ...(canReadRetail ? ['Retail Price'] : []),
+                ];
+                downloadCsvFile(
+                  `crafted-notion-products-${new Date().toISOString().slice(0, 10)}`,
+                  headers,
+                  products.map((p) => [
+                    p.sku,
+                    p.name,
+                    p.vendors?.name ?? '',
+                    p.price_unit,
+                    p.coverage_per_unit,
+                    p.waste_percent,
+                    p.lead_time_days,
+                    ...(canReadTrade ? [p.trade_cost ?? ''] : []),
+                    ...(canReadRetail ? [p.retail_price ?? ''] : []),
+                  ])
+                );
+              } else if (tab === 'vendors') {
+                downloadCsvFile(
+                  `crafted-notion-vendors-${new Date().toISOString().slice(0, 10)}`,
+                  ['Name', 'Contact', 'Email', 'Phone', 'Lead Time (days)', 'Payment Terms'],
+                  vendors.map((v) => [
+                    v.name,
+                    v.contact_name ?? '',
+                    v.email ?? '',
+                    v.phone ?? '',
+                    v.default_lead_time_days,
+                    v.payment_terms ?? '',
+                  ])
+                );
+              } else {
+                downloadCsvFile(
+                  `crafted-notion-deliveries-${new Date().toISOString().slice(0, 10)}`,
+                  ['PO #', 'Expected Date', 'Actual Date', 'Damage Notes'],
+                  deliveries.map((d) => [
+                    d.purchase_orders?.po_number ?? '',
+                    d.expected_date ?? '',
+                    d.actual_date ?? '',
+                    d.damage_notes ?? '',
+                  ])
+                );
+              }
+            }}
+          >
+            <Download className="h-4 w-4" />
+            <span>Export CSV</span>
           </Button>
+          {role !== 'site_engineer' && (
+            <Button type="button" variant="outline" onClick={() => setEstimatorOpen(true)}>
+              <Calculator className="h-4 w-4" />
+              <span>Material estimator</span>
+            </Button>
+          )}
           {canManageOrders && (
             <Button type="button" onClick={() => setPoModalOpen(true)}>
               <Plus className="h-4 w-4" />

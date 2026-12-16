@@ -1,7 +1,22 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { env, isSupabaseConfigured } from './env';
 
-export type UserRole = 'owner' | 'designer' | 'procurement' | 'contractor';
+export type UserRole = 'owner' | 'manager' | 'designer' | 'site_engineer';
+
+export function formatRoleLabel(role: string | null | undefined): string {
+  switch (role) {
+    case 'owner':
+      return 'Owner';
+    case 'manager':
+      return 'Manager';
+    case 'designer':
+      return 'Designer';
+    case 'site_engineer':
+      return 'Site Engineer';
+    default:
+      return role ?? 'Member';
+  }
+}
 
 export interface ProfileRow {
   id: string;

@@ -2,6 +2,15 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.8.0] - 4-Role Permissions Matrix, Strict Zero-Money Isolation & End-to-End CSV Exports
+
+### Added
+- Added SQL migration (`20261216000019`) migrating studio roles to `owner`, `manager`, `designer`, and `site_engineer` (`procurement` -> `manager`, `contractor` -> `site_engineer`).
+- Enforced strict zero-money Postgres isolation for `designer` and `site_engineer` via `designer_leads`, `designer_projects`, `site_engineer_project_clients`, `time_entries_safe`, `change_requests_safe`, `contractor_assigned_projects`, `studio_display_config`, and `is_owner_or_manager()` policies on all pricing/cost/invoice/payment tables & views.
+- Enabled `Manager` full operational & financial permissions (including trade/retail prices, margins, sending proposals, change orders, POs, invoices, and reports) while keeping Settings, Team/Roles, Audit Log, and Backups strictly `Owner`-only.
+- Added role-safe CSV exports across Leads, Clients, Projects (all tabs: Rooms, Selections, Orders, Tasks, Punch List, Changes, Invoices), Orders/Products/Vendors/Deliveries, Reports, and 19-table Owner CSV backups with exact timestamps to the second.
+- Added `supabase/tests/rls_permissions_matrix.sql` and Playwright `tests/e2e/permissions-matrix.spec.ts`.
+
 ## [0.7.0] - Phase 6: Reports, Notifications & Stitch UI Polish
 
 ### Added

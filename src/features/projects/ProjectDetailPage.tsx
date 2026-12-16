@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Archive, ArrowLeft, Copy, ExternalLink, FileText, Plus, Upload } from 'lucide-react';
+import { Archive, ArrowLeft, Copy, Download, ExternalLink, FileText, Plus, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,6 +20,7 @@ import { MaterialEstimatorModal } from '@/features/orders/MaterialEstimatorModal
 import { useProjectOrderSummaries } from '@/features/orders/hooks';
 import { ProjectScheduleTab } from '@/features/schedule/ProjectScheduleTab';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
+import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { compressImageForUpload } from '@/lib/imageCompression';
 import { formatArea, parseFeetInches } from '@/lib/measurements';
@@ -251,6 +252,18 @@ export function ProjectDetailPage() {
     );
   }
 
+  const role = profile?.role;
+  const canSeeMoney = role === 'owner' || role === 'manager';
+  const isSiteEngineer = role === 'site_engineer';
+
+  const visibleTabs = TABS.filter((t) => {
+    if (canSeeMoney) return true;
+    if (isSiteEngineer) {
+      return t !== 'Proposals' && t !== 'Orders' && t !== 'Invoices';
+    }
+    return t !== 'Proposals' && t !== 'Invoices';
+  });
+
   const totalArea = rooms.reduce((sum, r) => sum + Number(r.floor_sq_ft), 0);
   const budgetTotal = financials ? Number(financials.budget_total) : Number(project.budget);
   const spent = financials ? Number(financials.spent_total) : 0;
@@ -276,87 +289,93 @@ export function ProjectDetailPage() {
             {project.size && <Badge variant="outline">{project.size}</Badge>}
           </div>
           <p className="text-sm text-muted-foreground">
-            {client?.name ?? 'Client'} · {project.site_address ?? 'Address pending'} · Updated{' '}
+            {client?.name ?? 'Client'} · {project.site_address ?? client?.site_address ?? 'Address pending'} · Updated{' '}
             {formatDateTimeToSecond(project.updated_at, tz)}
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={creatingProposal} onClick={() => void handleCreateProposal()}>
-            <Plus className="h-4 w-4" />
-            <span>{creatingProposal ? 'Creating...' : 'New proposal'}</span>
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={async () => {
-              await archiveProject.mutateAsync(project.id);
-              navigate('/projects');
-            }}
-          >
-            <Archive className="h-4 w-4" />
-            <span>Archive</span>
-          </Button>
-        </div>
-      </div>
-
-      {/* Summary Strip: Stage, Budget, Spent, Remaining, Next Task */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-3">
-            <CardDescription>Budget</CardDescription>
-            <CardTitle className="tabular-nums">{formatCurrency(budgetTotal, currency)}</CardTitle>
-            {financials && Number(financials.approved_change_orders_total) !== 0 && (
-              <p className="text-xs text-muted-foreground tabular-nums">
-                Includes {Number(financials.approved_change_orders_total) >= 0 ? '+' : ''}
-                {formatCurrency(financials.approved_change_orders_total, currency)} approved COs
-              </p>
+        {!isSiteEngineer && (
+          <div className="flex flex-wrap gap-2">
+            {canSeeMoney && (
+              <Button type="button" disabled={creatingProposal} onClick={() => void handleCreateProposal()}>
+                <Plus className="h-4 w-4" />
+                <span>{creatingProposal ? 'Creating...' : 'New proposal'}</span>
+              </Button>
             )}
-          </CardHeader>
-        </Card>
-        <Card className={over90 ? 'border-primary/60' : undefined}>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between gap-2">
-              <CardDescription>Spent ({percentUsed}%)</CardDescription>
-              {over90 && <Badge>90%+ Budget</Badge>}
-            </div>
-            <CardTitle className="tabular-nums">{formatCurrency(spent, currency)}</CardTitle>
-            {financials && (
-              <p className="text-xs text-muted-foreground tabular-nums">
-                POs {formatCurrency(financials.paid_po_total, currency)} + Labour{' '}
-                {formatCurrency(financials.labour_cost_total, currency)}
-              </p>
-            )}
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3">
-            <CardDescription>Remaining</CardDescription>
-            <CardTitle
-              className={`tabular-nums ${remaining < 0 ? 'text-primary' : ''}`}
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={async () => {
+                await archiveProject.mutateAsync(project.id);
+                navigate('/projects');
+              }}
             >
-              {formatCurrency(remaining, currency)}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3">
-            <CardDescription>Next task</CardDescription>
-            <CardTitle className="text-base font-medium">
-              {proposals.some((p) => p.status === 'Accepted')
-                ? 'Proceed with Procurement'
-                : proposals.some((p) => p.status === 'Sent')
-                  ? 'Awaiting client proposal signature'
-                  : 'Build and send proposal'}
-            </CardTitle>
-          </CardHeader>
-        </Card>
+              <Archive className="h-4 w-4" />
+              <span>Archive</span>
+            </Button>
+          </div>
+        )}
       </div>
 
-      {/* 9 PRD Underlined Tabs */}
+      {/* Summary Strip: Financials shown strictly to Owner & Manager */}
+      {canSeeMoney && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardDescription>Budget</CardDescription>
+              <CardTitle className="tabular-nums">{formatCurrency(budgetTotal, currency)}</CardTitle>
+              {financials && Number(financials.approved_change_orders_total) !== 0 && (
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  Includes {Number(financials.approved_change_orders_total) >= 0 ? '+' : ''}
+                  {formatCurrency(financials.approved_change_orders_total, currency)} approved COs
+                </p>
+              )}
+            </CardHeader>
+          </Card>
+          <Card className={over90 ? 'border-primary/60' : undefined}>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between gap-2">
+                <CardDescription>Spent ({percentUsed}%)</CardDescription>
+                {over90 && <Badge>90%+ Budget</Badge>}
+              </div>
+              <CardTitle className="tabular-nums">{formatCurrency(spent, currency)}</CardTitle>
+              {financials && (
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  POs {formatCurrency(financials.paid_po_total, currency)} + Labour{' '}
+                  {formatCurrency(financials.labour_cost_total, currency)}
+                </p>
+              )}
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-3">
+              <CardDescription>Remaining</CardDescription>
+              <CardTitle
+                className={`tabular-nums ${remaining < 0 ? 'text-primary' : ''}`}
+              >
+                {formatCurrency(remaining, currency)}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-3">
+              <CardDescription>Next task</CardDescription>
+              <CardTitle className="text-base font-medium">
+                {proposals.some((p) => p.status === 'Accepted')
+                  ? 'Proceed with Procurement'
+                  : proposals.some((p) => p.status === 'Sent')
+                    ? 'Awaiting client proposal signature'
+                    : 'Build and send proposal'}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        </div>
+      )}
+
+      {/* Underlined Role-Scoped Tabs */}
       <nav aria-label="Project sections" className="border-b border-border">
         <ul className="flex gap-5 overflow-x-auto" role="tablist">
-          {TABS.map((tab) => {
+          {visibleTabs.map((tab) => {
             const active = activeTab === tab;
             return (
               <li key={tab}>
@@ -473,9 +492,33 @@ export function ProjectDetailPage() {
       {activeTab === 'Rooms' && (
         <div className="space-y-4">
           <Card>
-            <CardHeader>
-              <CardTitle>Rooms ({formatArea(totalArea, unit)} total)</CardTitle>
-              <CardDescription>Add rooms with feet-and-inches dimensions (e.g. 14 ft 6 in).</CardDescription>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 space-y-0">
+              <div>
+                <CardTitle>Rooms ({formatArea(totalArea, unit)} total)</CardTitle>
+                <CardDescription>Add rooms with feet-and-inches dimensions (e.g. 14 ft 6 in).</CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  downloadCsvFile(
+                    `project-rooms-${project.id}`,
+                    ['Room', 'Length (ft)', 'Width (ft)', 'Height (ft)', 'Floor Sq Ft', 'Wall Sq Ft', 'Updated At'],
+                    rooms.map((r) => [
+                      r.name,
+                      r.length_ft,
+                      r.width_ft,
+                      r.height_ft,
+                      r.floor_sq_ft,
+                      r.wall_sq_ft,
+                      formatDateTimeToSecond(r.measured_at, tz),
+                    ])
+                  )
+                }
+              >
+                <Download className="h-4 w-4" />
+                <span>Export CSV</span>
+              </Button>
             </CardHeader>
             <CardContent className="space-y-4">
               <form onSubmit={handleAddRoom} className="grid gap-3 sm:grid-cols-5 items-end">
@@ -672,10 +715,31 @@ export function ProjectDetailPage() {
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  downloadCsvFile(
+                    `project-orders-${project.id}`,
+                    ['PO #', 'Vendor', 'Items', 'Expected Delivery', 'Status', 'Created At'],
+                    projectOrders.map((po) => [
+                      po.po_number,
+                      po.vendor_name ?? '',
+                      po.item_count,
+                      po.expected_delivery_date ?? '',
+                      po.status,
+                      formatDateTimeToSecond(po.created_at, tz),
+                    ])
+                  )
+                }
+              >
+                <Download className="h-4 w-4" />
+                <span>Export CSV</span>
+              </Button>
               <Button type="button" variant="outline" onClick={() => setEstimatorOpen(true)}>
                 Estimate materials
               </Button>
-              {(profile?.role === 'owner' || profile?.role === 'procurement') && (
+              {canSeeMoney && (
                 <Link to="/orders">
                   <Button type="button">Manage in Orders</Button>
                 </Link>

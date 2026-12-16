@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Archive, Pencil, Plus, Search } from 'lucide-react';
+import { Archive, Download, Pencil, Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -9,7 +9,8 @@ import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { useSettings } from '@/features/settings/hooks';
+import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
+import { downloadCsvFile } from '@/lib/csv';
 import { formatDateTimeToSecond } from '@/lib/format';
 import { useArchiveClient, useClients, useSaveClient } from './hooks';
 import { clientFormSchema, type ClientFormInput, type ClientRow } from './schemas';
@@ -82,10 +83,36 @@ export function ClientsPage() {
             Client contacts, site addresses, and design preferences.
           </p>
         </div>
-        <Button type="button" onClick={openCreate}>
-          <Plus className="h-4 w-4" />
-          <span>New client</span>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
+              downloadCsvFile(
+                `crafted-notion-clients-${new Date().toISOString().slice(0, 10)}`,
+                ['Name', 'Phone', 'Email', 'State', 'Site Address', 'Billing Address', 'Created At', 'Updated At'],
+                clients.map((c) => [
+                  c.name,
+                  c.phone ?? '',
+                  c.email ?? '',
+                  c.state ?? '',
+                  c.site_address ?? '',
+                  c.billing_address ?? '',
+                  formatDateTimeToSecond(c.created_at, tz),
+                  formatDateTimeToSecond(c.updated_at, tz),
+                ])
+              );
+            }}
+          >
+            <Download className="h-4 w-4" />
+            <span>Export CSV</span>
+          </Button>
+          <Button type="button" onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            <span>New client</span>
+          </Button>
+        </div>
       </div>
 
       <div className="relative max-w-md">

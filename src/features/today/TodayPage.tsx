@@ -26,7 +26,8 @@ const ScheduleCalendar = lazy(() =>
 
 export function TodayPage() {
   const { user, profile } = useAuth();
-  const isOwner = profile?.role === 'owner';
+  const isStudioAdmin = profile?.role === 'owner' || profile?.role === 'manager';
+  const canSeeMoney = isStudioAdmin;
   const [studioWide, setStudioWide] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
   const [newLeadOpen, setNewLeadOpen] = useState(false);
@@ -36,7 +37,7 @@ export function TodayPage() {
   const updateLead = useUpdateLead();
   const { data: allTasks = [] } = useProjectTasks();
   const { data: allPunchItems = [] } = usePunchItems();
-  const scopedOwnerId = !(isOwner && studioWide) && user?.id ? user.id : undefined;
+  const scopedOwnerId = !(isStudioAdmin && studioWide) && user?.id ? user.id : undefined;
   const { data: projectFinancials = [] } = useAllProjectFinancials(scopedOwnerId);
   const { data: outstandingInvoices = [] } = useOutstandingInvoices(scopedOwnerId);
 
@@ -50,15 +51,16 @@ export function TodayPage() {
   );
 
   const { data: leads = [], isLoading } = useQuery({
-    queryKey: ['today', 'leads', isOwner && studioWide ? 'studio' : user?.id],
+    queryKey: ['today', 'leads', profile?.role, isStudioAdmin && studioWide ? 'studio' : user?.id],
     queryFn: async () => {
+      const table = canSeeMoney ? 'leads' : 'designer_leads';
       let query = supabase
-        .from('leads')
+        .from(table)
         .select('*')
         .is('archived_at', null)
         .order('next_follow_up', { ascending: true });
 
-      if (!(isOwner && studioWide) && user?.id) {
+      if (!(isStudioAdmin && studioWide) && user?.id) {
         query = query.eq('owner_id', user.id);
       }
 
@@ -66,29 +68,30 @@ export function TodayPage() {
       if (error) throw error;
       return (data ?? []) as LeadRow[];
     },
-    enabled: Boolean(user?.id && isSupabaseConfigured),
+    enabled: Boolean(user?.id && profile?.role && profile.role !== 'site_engineer' && isSupabaseConfigured),
   });
 
   const { data: projects = [] } = useQuery({
-    queryKey: ['today', 'projects', isOwner && studioWide ? 'studio' : user?.id],
+    queryKey: ['today', 'projects', profile?.role, isStudioAdmin && studioWide ? 'studio' : user?.id],
     queryFn: async () => {
+      const table = canSeeMoney ? 'projects' : 'designer_projects';
       let query = supabase
-        .from('projects')
+        .from(table)
         .select('id, stage')
         .is('archived_at', null)
         .neq('stage', 'Closed');
-      if (!(isOwner && studioWide) && user?.id) {
+      if (!(isStudioAdmin && studioWide) && user?.id) {
         query = query.eq('owner_id', user.id);
       }
       const { data, error } = await query;
       if (error) throw error;
       return data ?? [];
     },
-    enabled: Boolean(user?.id && isSupabaseConfigured),
+    enabled: Boolean(user?.id && profile?.role && profile.role !== 'site_engineer' && isSupabaseConfigured),
   });
 
   const { data: upcomingVisits = [] } = useQuery({
-    queryKey: ['today', 'visits', isOwner && studioWide ? 'studio' : user?.id],
+    queryKey: ['today', 'visits', isStudioAdmin && studioWide ? 'studio' : user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('site_visits')
@@ -165,7 +168,7 @@ export function TodayPage() {
     });
   };
 
-  if (profile?.role === 'contractor') {
+  if (profile?.role === 'site_engineer') {
     return <ContractorTodayView />;
   }
 
@@ -178,14 +181,14 @@ export function TodayPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Today</h1>
           <p className="text-base text-muted-foreground">
-            {isOwner && studioWide
+            {isStudioAdmin && studioWide
               ? 'Studio-wide follow-ups and pipeline snapshot.'
               : 'Your follow-ups and studio work for today.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isOwner && (
+          {isStudioAdmin && (
             <div className="flex rounded-md border border-border bg-card p-0.5">
               <Button
                 type="button"
@@ -218,46 +221,59 @@ export function TodayPage() {
         </div>
       </div>
 
-      {/* Summary Tiles */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      {/* Summary Tiles (Financial metrics restricted to Owner & Manager) */}
+      <div className={`grid gap-4 sm:grid-cols-2 ${canSeeMoney ? 'lg:grid-cols-5' : 'lg:grid-cols-3'}`}>
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>New leads (7d)</CardDescription>
             <CardTitle className="text-3xl tabular-nums">{metrics.newThisWeek}</CardTitle>
           </CardHeader>
         </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Open pipeline</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {formatCurrency(metrics.openPipelineValue, currency)}
-            </CardTitle>
-          </CardHeader>
-        </Card>
+        {canSeeMoney && (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Open pipeline</CardDescription>
+              <CardTitle className="text-2xl tabular-nums">
+                {formatCurrency(metrics.openPipelineValue, currency)}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        )}
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Active projects</CardDescription>
             <CardTitle className="text-3xl tabular-nums">{projects.length}</CardTitle>
           </CardHeader>
         </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Payments due</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">
-              {outstandingInvoices.length}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card className={overBudgetProjects.length > 0 ? 'border-primary/60' : undefined}>
-          <CardHeader className="pb-2">
-            <CardDescription>Over 90% budget</CardDescription>
-            <CardTitle
-              className={`text-3xl tabular-nums ${overBudgetProjects.length > 0 ? 'text-primary' : ''}`}
-            >
-              {overBudgetProjects.length}
-            </CardTitle>
-          </CardHeader>
-        </Card>
+        {canSeeMoney ? (
+          <>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Payments due</CardDescription>
+                <CardTitle className="text-3xl tabular-nums">
+                  {outstandingInvoices.length}
+                </CardTitle>
+              </CardHeader>
+            </Card>
+            <Card className={overBudgetProjects.length > 0 ? 'border-primary/60' : undefined}>
+              <CardHeader className="pb-2">
+                <CardDescription>Over 90% budget</CardDescription>
+                <CardTitle
+                  className={`text-3xl tabular-nums ${overBudgetProjects.length > 0 ? 'text-primary' : ''}`}
+                >
+                  {overBudgetProjects.length}
+                </CardTitle>
+              </CardHeader>
+            </Card>
+          </>
+        ) : (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Open tasks</CardDescription>
+              <CardTitle className="text-3xl tabular-nums">{openTasks.length}</CardTitle>
+            </CardHeader>
+          </Card>
+        )}
       </div>
 
       {/* Follow-ups Due Today & Overdue */}
@@ -371,7 +387,7 @@ export function TodayPage() {
         </Card>
       )}
 
-      {(overBudgetProjects.length > 0 || overdueInvoices.length > 0 || outstandingInvoices.length > 0) && (
+      {canSeeMoney && (overBudgetProjects.length > 0 || overdueInvoices.length > 0 || outstandingInvoices.length > 0) && (
         <div className="grid gap-6 md:grid-cols-2">
           {overBudgetProjects.length > 0 && (
             <Card className="border-primary/50">

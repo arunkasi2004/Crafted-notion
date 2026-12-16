@@ -64,7 +64,7 @@ export function ProposalBuilderPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { profile, user } = useAuth();
-  const isOwner = profile?.role === 'owner';
+  const isOwner = profile?.role === 'owner' || profile?.role === 'manager';
 
   const { data: settings } = useSettings();
   const { projectQuery, clientQuery, roomsQuery } = useProjectDetail(projectId);
@@ -294,6 +294,16 @@ export function ProposalBuilderPage() {
     if (!isOwner) return 0;
     return items.reduce((sum, it) => sum + (costMap[it.id] ?? 0) * Number(it.quantity), 0);
   }, [isOwner, items, costMap]);
+
+  if (!isOwner) {
+    return (
+      <Card>
+        <CardContent className="py-12 text-center">
+          Proposals &amp; pricing are restricted to Owner and Manager accounts.
+        </CardContent>
+      </Card>
+    );
+  }
 
   if (proposalQuery.isLoading) {
     return <Skeleton className="h-64 w-full" />;

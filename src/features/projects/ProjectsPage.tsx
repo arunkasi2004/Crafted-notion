@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Plus, Search } from 'lucide-react';
+import { Download, Plus, Search } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -12,14 +12,19 @@ import { Modal } from '@/components/ui/modal';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { useAuth } from '@/features/auth/authContext';
 import { useClients } from '@/features/clients/hooks';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
-import { formatCurrency } from '@/lib/format';
+import { downloadCsvFile } from '@/lib/csv';
+import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { useCreateProject, useProjects } from './hooks';
 import { PROJECT_STAGES, projectFormSchema, type ProjectFormInput, type ProjectStage } from './schemas';
 
 export function ProjectsPage() {
   const navigate = useNavigate();
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+  const isSiteEngineer = profile?.role === 'site_engineer';
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<'all' | ProjectStage>('all');
   const [modalOpen, setModalOpen] = useState(false);
@@ -30,6 +35,7 @@ export function ProjectsPage() {
   const createProject = useCreateProject();
 
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
+  const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
 
   const filtered = useMemo(() => {
     if (stageFilter === 'all') return projects;
@@ -68,10 +74,44 @@ export function ProjectsPage() {
             Active studio projects from design through procurement and handover.
           </p>
         </div>
-        <Button type="button" onClick={() => setModalOpen(true)}>
-          <Plus className="h-4 w-4" />
-          <span>New project</span>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              const headers = [
+                'Name',
+                'Client',
+                'Type',
+                'Stage',
+                'Size',
+                'Site Address',
+                ...(canSeeMoney ? ['Budget'] : []),
+                'Updated At',
+              ];
+              const rows = filtered.map((p) => [
+                p.name,
+                clientMap.get(p.client_id ?? '') ?? '',
+                p.project_type,
+                p.stage,
+                p.size ?? '',
+                p.site_address ?? '',
+                ...(canSeeMoney ? [p.budget] : []),
+                formatDateTimeToSecond(p.updated_at, tz),
+              ]);
+              downloadCsvFile(`crafted-notion-projects-${new Date().toISOString().slice(0, 10)}`, headers, rows);
+            }}
+          >
+            <Download className="h-4 w-4" />
+            <span>Export CSV</span>
+          </Button>
+          {!isSiteEngineer && (
+            <Button type="button" onClick={() => setModalOpen(true)}>
+              <Plus className="h-4 w-4" />
+              <span>New project</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -148,9 +188,15 @@ export function ProjectsPage() {
                         </span>
                       )}
                     </div>
-                    <span className="font-semibold tabular-nums">
-                      {formatCurrency(p.budget, currency)}
-                    </span>
+                    {canSeeMoney ? (
+                      <span className="font-semibold tabular-nums">
+                        {formatCurrency(p.budget, currency)}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        Updated {formatDateTimeToSecond(p.updated_at, tz)}
+                      </span>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -197,10 +243,12 @@ export function ProjectsPage() {
               <Label htmlFor="pr-type">Project type *</Label>
               <Input id="pr-type" {...register('project_type')} />
             </div>
-            <div>
-              <Label htmlFor="pr-budget">Initial budget ({currency})</Label>
-              <Input id="pr-budget" type="number" min="0" {...register('budget')} />
-            </div>
+            {canSeeMoney && (
+              <div>
+                <Label htmlFor="pr-budget">Initial budget ({currency})</Label>
+                <Input id="pr-budget" type="number" min="0" {...register('budget')} />
+              </div>
+            )}
           </div>
 
           <div>

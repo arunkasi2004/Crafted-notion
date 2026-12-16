@@ -11,7 +11,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { Columns3, List, Plus, Search, Upload } from 'lucide-react';
+import { Columns3, Download, List, Plus, Search, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,8 +20,9 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/features/auth/authContext';
-import { useSettings, useTeamProfiles } from '@/features/settings/hooks';
-import { formatCurrency } from '@/lib/format';
+import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
+import { downloadCsvFile } from '@/lib/csv';
+import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { CsvImportModal } from './CsvImportModal';
 import { useLeads, useMoveLeadStage } from './hooks';
@@ -38,11 +39,15 @@ function LeadBoardCard({
   lead,
   ownerName,
   currency,
+  tz,
+  canSeeMoney,
   onStageChange,
 }: {
   lead: LeadRow;
   ownerName: string;
   currency: string;
+  tz: string;
+  canSeeMoney: boolean;
   onStageChange: (lead: LeadRow, nextStage: LeadStage) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
@@ -94,12 +99,16 @@ function LeadBoardCard({
 
       <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 border-t border-border/70">
         <span>{ownerName}</span>
-        {lead.rough_budget ? (
-          <span className="font-semibold text-foreground tabular-nums">
-            {formatCurrency(lead.rough_budget, currency)}
-          </span>
+        {canSeeMoney ? (
+          lead.rough_budget ? (
+            <span className="font-semibold text-foreground tabular-nums">
+              {formatCurrency(lead.rough_budget, currency)}
+            </span>
+          ) : (
+            <span>No budget</span>
+          )
         ) : (
-          <span>No budget</span>
+          <span className="tabular-nums">{formatDateTimeToSecond(lead.updated_at, tz)}</span>
         )}
       </div>
 
@@ -124,12 +133,16 @@ function StageColumn({
   leads,
   ownerMap,
   currency,
+  tz,
+  canSeeMoney,
   onStageChange,
 }: {
   stage: LeadStage;
   leads: LeadRow[];
   ownerMap: Map<string, string>;
   currency: string;
+  tz: string;
+  canSeeMoney: boolean;
   onStageChange: (lead: LeadRow, nextStage: LeadStage) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
@@ -157,6 +170,8 @@ function StageColumn({
             lead={lead}
             ownerName={ownerMap.get(lead.owner_id ?? '') ?? 'Unassigned'}
             currency={currency}
+            tz={tz}
+            canSeeMoney={canSeeMoney}
             onStageChange={onStageChange}
           />
         ))}
@@ -166,7 +181,8 @@ function StageColumn({
 }
 
 export function LeadsPage() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
   const [search, setSearch] = useState('');
   const [filterChip, setFilterChip] = useState<'all' | 'open' | 'overdue' | 'mine'>('all');
   const [viewMode, setViewMode] = useState<'board' | 'list'>('board');
@@ -175,6 +191,7 @@ export function LeadsPage() {
   const [pendingLost, setPendingLost] = useState<{ lead: LeadRow } | null>(null);
 
   const { data: settings } = useSettings();
+  const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
   const { data: team = [] } = useTeamProfiles();
   const { data: leads = [], isLoading } = useLeads(search);
   const { moveStage } = useMoveLeadStage();
@@ -229,6 +246,50 @@ export function LeadsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              const headers = [
+                'Name',
+                'Phone',
+                'Email',
+                'Source',
+                'Project Type',
+                'Stage',
+                'Project Size',
+                'Sq Ft',
+                'City',
+                'Owner',
+                ...(canSeeMoney ? ['Rough Budget'] : []),
+                'Next Follow-up',
+                'Stage Entered At',
+                'Created At',
+                'Updated At',
+              ];
+              const rows = filteredLeads.map((l) => [
+                l.name,
+                l.phone ?? '',
+                l.email ?? '',
+                l.source,
+                l.project_type,
+                l.stage,
+                l.project_size ?? '',
+                l.total_sq_ft,
+                l.city ?? '',
+                ownerMap.get(l.owner_id ?? '') ?? 'Unassigned',
+                ...(canSeeMoney ? [l.rough_budget ?? ''] : []),
+                l.next_follow_up ? formatDateTimeToSecond(l.next_follow_up, tz) : '',
+                formatDateTimeToSecond(l.stage_entered_at, tz),
+                formatDateTimeToSecond(l.created_at, tz),
+                formatDateTimeToSecond(l.updated_at, tz),
+              ]);
+              downloadCsvFile(`crafted-notion-leads-${new Date().toISOString().slice(0, 10)}`, headers, rows);
+            }}
+          >
+            <Download className="h-4 w-4" />
+            <span>Export CSV</span>
+          </Button>
           <Button type="button" variant="outline" onClick={() => setImportOpen(true)}>
             <Upload className="h-4 w-4" />
             <span>Import CSV</span>
@@ -322,6 +383,8 @@ export function LeadsPage() {
                 leads={filteredLeads.filter((l) => l.stage === stage)}
                 ownerMap={ownerMap}
                 currency={currency}
+                tz={tz}
+                canSeeMoney={canSeeMoney}
                 onStageChange={handleStageChange}
               />
             ))}
@@ -352,12 +415,13 @@ export function LeadsPage() {
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {lead.project_type} · {lead.source} · Owner:{' '}
-                    {ownerMap.get(lead.owner_id ?? '') ?? 'Unassigned'}
+                    {ownerMap.get(lead.owner_id ?? '') ?? 'Unassigned'} · Updated{' '}
+                    {formatDateTimeToSecond(lead.updated_at, tz)}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  {lead.rough_budget && (
+                  {canSeeMoney && lead.rough_budget && (
                     <span className="font-semibold tabular-nums">
                       {formatCurrency(lead.rough_budget, currency)}
                     </span>

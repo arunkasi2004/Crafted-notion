@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.47.10';
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts';
 
-const ALLOWED_ROLES = new Set(['owner', 'designer', 'procurement', 'contractor']);
+const ALLOWED_ROLES = new Set(['owner', 'manager', 'designer', 'site_engineer']);
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
