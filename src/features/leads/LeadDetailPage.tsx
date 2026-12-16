@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SaveIndicator } from '@/components/ui/save-indicator';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
@@ -33,6 +34,7 @@ import {
   type ProjectSize,
 } from '@/lib/measurements';
 import { supabase } from '@/lib/supabase';
+import { useDebouncedSave } from '@/lib/useDebouncedSave';
 import { cn } from '@/lib/utils';
 import { buildWhatsAppUrl, renderWhatsAppMessage } from '@/lib/whatsapp';
 import {
@@ -78,6 +80,14 @@ export function LeadDetailPage() {
   const [lostModalOpen, setLostModalOpen] = useState(false);
   const [visitModalOpen, setVisitModalOpen] = useState(false);
   const [converting, setConverting] = useState(false);
+
+  const autosaveLead = useDebouncedSave<Partial<import('./schemas').LeadRow>>(
+    async (patch) => {
+      if (!id) return;
+      await updateLead.mutateAsync({ id, patch });
+    },
+    400
+  );
 
   const lead = leadQuery.data;
   const history = historyQuery.data ?? [];
@@ -275,9 +285,12 @@ export function LeadDetailPage() {
         {/* Left 2 cols: Lead Details & Timeline */}
         <div className="space-y-6 lg:col-span-2">
           <Card>
-            <CardHeader>
-              <CardTitle>Enquiry Details</CardTitle>
-              <CardDescription>Changes save automatically when you update a field.</CardDescription>
+            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+              <div>
+                <CardTitle>Enquiry Details</CardTitle>
+                <CardDescription>Changes save automatically without blocking typing.</CardDescription>
+              </div>
+              <SaveIndicator status={autosaveLead.status} />
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
@@ -368,13 +381,12 @@ export function LeadDetailPage() {
                   <Label htmlFor="ld-city">City</Label>
                   <Input
                     id="ld-city"
+                    key={`city-${lead.id}-${lead.city ?? ''}`}
                     defaultValue={lead.city ?? ''}
-                    onBlur={(e) =>
-                      void updateLead.mutate({
-                        id: lead.id,
-                        patch: { city: e.target.value.trim() || null },
-                      })
+                    onChange={(e) =>
+                      autosaveLead.scheduleSave({ city: e.target.value.trim() || null })
                     }
+                    onBlur={() => void autosaveLead.flushNow()}
                   />
                 </div>
               </div>
@@ -437,13 +449,12 @@ export function LeadDetailPage() {
                 <Label htmlFor="ld-notes">Notes</Label>
                 <Textarea
                   id="ld-notes"
+                  key={`notes-${lead.id}`}
                   defaultValue={lead.notes ?? ''}
-                  onBlur={(e) =>
-                    void updateLead.mutate({
-                      id: lead.id,
-                      patch: { notes: e.target.value.trim() || null },
-                    })
+                  onChange={(e) =>
+                    autosaveLead.scheduleSave({ notes: e.target.value.trim() || null })
                   }
+                  onBlur={() => void autosaveLead.flushNow()}
                 />
               </div>
             </CardContent>

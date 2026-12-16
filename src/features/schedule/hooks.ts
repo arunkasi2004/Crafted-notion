@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/authContext';
 import type { ContractorRow } from '@/features/settings/TradesSection';
 import { isSupabaseConfigured } from '@/lib/env';
 import { supabase } from '@/lib/supabase';
-import type { PunchItemRow, TaskRow, TimeEntryRow } from './schemas';
+import type { PunchItemRow, PunchStatus, TaskRow, TaskStatus, TimeEntryRow } from './schemas';
 
 export function useContractors() {
   return useQuery({
@@ -92,5 +93,142 @@ export function useContractorProjects() {
       return (data ?? []) as Array<{ id: string; name: string; site_address: string | null }>;
     },
     enabled: Boolean(user?.id && isSupabaseConfigured),
+  });
+}
+
+export function useUpdateTaskStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: { id: string; status: TaskStatus }) => {
+      const { error } = await supabase
+        .from('tasks')
+        .update({ status: params.status })
+        .eq('id', params.id);
+      if (error) throw error;
+    },
+    onMutate: async ({ id, status }) => {
+      await queryClient.cancelQueries({ queryKey: ['tasks'] });
+      const previous = queryClient.getQueriesData<TaskRow[]>({ queryKey: ['tasks'] });
+      queryClient.setQueriesData<TaskRow[]>({ queryKey: ['tasks'] }, (old) =>
+        old?.map((t) => (t.id === id ? { ...t, status } : t))
+      );
+      return { previous };
+    },
+    onError: (err: Error, _vars, ctx) => {
+      ctx?.previous?.forEach(([key, data]) => queryClient.setQueryData(key, data));
+      toast.error(err.message || 'Could not update task status');
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      void queryClient.invalidateQueries({ queryKey: ['calendar_visits'] });
+    },
+  });
+}
+
+export function useUpdatePunchStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: { id: string; status: PunchStatus }) => {
+      const { error } = await supabase
+        .from('punch_items')
+        .update({ status: params.status })
+        .eq('id', params.id);
+      if (error) throw error;
+    },
+    onMutate: async ({ id, status }) => {
+      await queryClient.cancelQueries({ queryKey: ['punch_items'] });
+      const previous = queryClient.getQueriesData<PunchItemRow[]>({ queryKey: ['punch_items'] });
+      queryClient.setQueriesData<PunchItemRow[]>({ queryKey: ['punch_items'] }, (old) =>
+        old?.map((p) => (p.id === id ? { ...p, status } : p))
+      );
+      return { previous };
+    },
+    onError: (err: Error, _vars, ctx) => {
+      ctx?.previous?.forEach(([key, data]) => queryClient.setQueryData(key, data));
+      toast.error(err.message || 'Could not update punch item');
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['punch_items'] });
+    },
+  });
+}
+
+export function useToggleTaskTimer() {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  return useMutation({
+    mutationFn: async (params: {
+      taskId: string;
+      projectId: string;
+      runningEntryId?: string;
+      action: 'start' | 'stop';
+    }) => {
+      const nowIso = new Date().toISOString();
+      if (params.action === 'stop' && params.runningEntryId) {
+        const { error } = await supabase
+          .from('time_entries')
+          .update({ stopped_at: nowIso })
+          .eq('id', params.runningEntryId);
+        if (error) throw error;
+        return;
+      }
+      if (params.runningEntryId) {
+        await supabase
+          .from('time_entries')
+          .update({ stopped_at: nowIso })
+          .eq('id', params.runningEntryId);
+      }
+      const { error } = await supabase.from('time_entries').insert({
+        task_id: params.taskId,
+        project_id: params.projectId,
+        user_id: user!.id,
+        started_at: nowIso,
+        created_by: user?.id ?? null,
+      });
+      if (error) throw error;
+    },
+    onMutate: async (params) => {
+      await queryClient.cancelQueries({ queryKey: ['time_entries'] });
+      const previous = queryClient.getQueriesData<TimeEntryRow[]>({ queryKey: ['time_entries'] });
+      const nowIso = new Date().toISOString();
+      queryClient.setQueriesData<TimeEntryRow[]>({ queryKey: ['time_entries'] }, (old) => {
+        const base = old ?? [];
+        const closed = base.map((e) =>
+          e.id === params.runningEntryId || (e.user_id === user?.id && !e.stopped_at)
+            ? {
+                ...e,
+                stopped_at: nowIso,
+                duration_seconds: Math.max(
+                  0,
+                  Math.floor((Date.now() - new Date(e.started_at).getTime()) / 1000)
+                ),
+              }
+            : e
+        );
+        if (params.action === 'stop') return closed;
+        const optimistic: TimeEntryRow = {
+          id: `optimistic-timer-${Date.now()}`,
+          task_id: params.taskId,
+          project_id: params.projectId,
+          user_id: user?.id ?? '',
+          started_at: nowIso,
+          stopped_at: null,
+          duration_seconds: null,
+          hourly_rate: 0,
+          labour_cost: 0,
+          notes: null,
+        };
+        return [optimistic, ...closed];
+      });
+      return { previous };
+    },
+    onError: (err: Error, _vars, ctx) => {
+      ctx?.previous?.forEach(([key, data]) => queryClient.setQueryData(key, data));
+      toast.error(err.message || 'Timer update failed');
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['time_entries'] });
+      void queryClient.invalidateQueries({ queryKey: ['project_financials'] });
+    },
   });
 }

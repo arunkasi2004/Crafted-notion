@@ -320,8 +320,9 @@ export function TodayPage() {
         <CardContent>
           {isLoading ? (
             <div className="space-y-3">
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-16 w-full" />
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-[78px] w-full rounded-lg" />
+              ))}
             </div>
           ) : metrics.dueFollowUps.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">

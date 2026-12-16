@@ -249,14 +249,69 @@ export function useUpdateLead() {
       if (error) throw error;
       return data as LeadRow;
     },
+    onMutate: async (params) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ['leads'] }),
+        queryClient.cancelQueries({ queryKey: ['today', 'leads'] }),
+        queryClient.cancelQueries({ queryKey: ['lead', profile?.role, params.id] }),
+      ]);
+
+      const previousDetail = queryClient.getQueryData<LeadRow>([
+        'lead',
+        profile?.role,
+        params.id,
+      ]);
+      const previousLists = queryClient.getQueriesData<LeadRow[]>({ queryKey: ['leads'] });
+      const previousToday = queryClient.getQueriesData<LeadRow[]>({
+        queryKey: ['today', 'leads'],
+      });
+
+      const optimisticPatch: Partial<LeadRow> = {
+        ...params.patch,
+        updated_at: new Date().toISOString(),
+      };
+
+      if (previousDetail) {
+        queryClient.setQueryData<LeadRow>(['lead', profile?.role, params.id], {
+          ...previousDetail,
+          ...optimisticPatch,
+        });
+      }
+
+      queryClient.setQueriesData<LeadRow[]>({ queryKey: ['leads'] }, (old) =>
+        old?.map((item) => (item.id === params.id ? { ...item, ...optimisticPatch } : item))
+      );
+      queryClient.setQueriesData<LeadRow[]>({ queryKey: ['today', 'leads'] }, (old) =>
+        old?.map((item) => (item.id === params.id ? { ...item, ...optimisticPatch } : item))
+      );
+
+      return { previousDetail, previousLists, previousToday };
+    },
     onSuccess: (updated) => {
       queryClient.setQueryData(['lead', profile?.role, updated.id], updated);
+      queryClient.setQueriesData<LeadRow[]>({ queryKey: ['leads'] }, (old) =>
+        old?.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
+      );
+    },
+    onError: (err: Error, params, context) => {
+      if (context?.previousDetail) {
+        queryClient.setQueryData(['lead', profile?.role, params.id], context.previousDetail);
+      }
+      context?.previousLists?.forEach(([key, data]) => {
+        queryClient.setQueryData(key, data);
+      });
+      context?.previousToday?.forEach(([key, data]) => {
+        queryClient.setQueryData(key, data);
+      });
+      toast.error(err.message || 'Could not update lead — changes reverted');
+    },
+    onSettled: (_data, _err, params) => {
       void queryClient.invalidateQueries({ queryKey: ['leads'] });
-      void queryClient.invalidateQueries({ queryKey: ['lead_stage_history', updated.id] });
-      void queryClient.invalidateQueries({ queryKey: ['activities', 'lead', updated.id] });
+      void queryClient.invalidateQueries({ queryKey: ['lead', profile?.role, params.id] });
+      void queryClient.invalidateQueries({ queryKey: ['lead_stage_history', params.id] });
+      void queryClient.invalidateQueries({ queryKey: ['activities', 'lead', params.id] });
       void queryClient.invalidateQueries({ queryKey: ['today'] });
     },
-    onError: (err: Error) => toast.error(err.message),
   });
 }
 
@@ -298,12 +353,33 @@ export function useLogActivity() {
       if (error) throw error;
       return data as ActivityRow;
     },
-    onSuccess: (_row, vars) => {
+    onMutate: async (vars) => {
+      const key = ['activities', vars.entity_type, vars.entity_id] as const;
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<ActivityRow[]>(key);
+      const optimistic: ActivityRow = {
+        id: `optimistic-${Date.now()}`,
+        entity_type: vars.entity_type,
+        entity_id: vars.entity_id,
+        kind: vars.kind,
+        body: vars.body,
+        actor_id: user?.id ?? null,
+        occurred_at: new Date().toISOString(),
+      };
+      queryClient.setQueryData<ActivityRow[]>(key, [optimistic, ...(previous ?? [])]);
+      return { previous, key };
+    },
+    onError: (err: Error, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(context.key, context.previous);
+      }
+      toast.error(err.message || 'Could not log note');
+    },
+    onSettled: (_data, _err, vars) => {
       void queryClient.invalidateQueries({
         queryKey: ['activities', vars.entity_type, vars.entity_id],
       });
     },
-    onError: (err: Error) => toast.error(err.message),
   });
 }
 

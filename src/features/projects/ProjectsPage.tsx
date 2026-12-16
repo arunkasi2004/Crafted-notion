@@ -152,9 +152,10 @@ export function ProjectsPage() {
       </div>
 
       {isLoading ? (
-        <div className="space-y-3">
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-24 w-full" />
+        <div className="grid gap-4 md:grid-cols-2">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-[132px] w-full rounded-lg" />
+          ))}
         </div>
       ) : filtered.length === 0 ? (
         <Card>

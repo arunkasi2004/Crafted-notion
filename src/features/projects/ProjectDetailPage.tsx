@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SaveIndicator } from '@/components/ui/save-indicator';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
@@ -15,6 +16,15 @@ import { useAuth } from '@/features/auth/authContext';
 import { useProjectFinancials } from '@/features/finance/hooks';
 import { useProjectOrderSummaries } from '@/features/orders/hooks';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
+import { downloadCsvFile } from '@/lib/csv';
+import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
+import { compressImageForUpload } from '@/lib/imageCompression';
+import { formatArea, parseFeetInches } from '@/lib/measurements';
+import { prefetchProposal } from '@/lib/prefetch';
+import { supabase } from '@/lib/supabase';
+import { useDebouncedSave } from '@/lib/useDebouncedSave';
+import { useArchiveProject, useProjectDetail, useUpdateProject } from './hooks';
+import { PROJECT_STAGES, type ProjectRow, type ProjectStage } from './schemas';
 
 const loadBoardsTab = () =>
   import('@/features/boards/ProjectBoardsTab').then((m) => ({ default: m.ProjectBoardsTab }));
@@ -34,14 +44,6 @@ const ProjectChangesTab = lazy(loadChangesTab);
 const ProjectInvoicesTab = lazy(loadInvoicesTab);
 const ProjectScheduleTab = lazy(loadScheduleTab);
 const MaterialEstimatorModal = lazy(loadEstimatorModal);
-import { downloadCsvFile } from '@/lib/csv';
-import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
-import { compressImageForUpload } from '@/lib/imageCompression';
-import { formatArea, parseFeetInches } from '@/lib/measurements';
-import { prefetchProposal } from '@/lib/prefetch';
-import { supabase } from '@/lib/supabase';
-import { useArchiveProject, useProjectDetail, useUpdateProject } from './hooks';
-import { PROJECT_STAGES, type ProjectStage } from './schemas';
 
 const TABS = [
   'Overview',
@@ -81,6 +83,13 @@ export function ProjectDetailPage() {
   const { data: projectOrders = [] } = useProjectOrderSummaries(id);
   const updateProject = useUpdateProject();
   const archiveProject = useArchiveProject();
+  const autosaveProject = useDebouncedSave<Partial<ProjectRow>>(
+    async (patch) => {
+      if (!id) return;
+      await updateProject.mutateAsync({ id, patch });
+    },
+    400
+  );
 
   const project = projectQuery.data;
   const client = clientQuery.data;
@@ -428,9 +437,12 @@ export function ProjectDetailPage() {
       {/* Tab Content */}
       {activeTab === 'Overview' && (
         <Card>
-          <CardHeader>
-            <CardTitle>Project Details</CardTitle>
-            <CardDescription>Changes save automatically.</CardDescription>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+            <div>
+              <CardTitle>Project Details</CardTitle>
+              <CardDescription>Changes save automatically without blocking typing.</CardDescription>
+            </div>
+            <SaveIndicator status={autosaveProject.status} />
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -503,13 +515,12 @@ export function ProjectDetailPage() {
               <Label htmlFor="p-notes">Notes</Label>
               <Textarea
                 id="p-notes"
+                key={`pnotes-${project.id}`}
                 defaultValue={project.notes ?? ''}
-                onBlur={(e) =>
-                  void updateProject.mutate({
-                    id: project.id,
-                    patch: { notes: e.target.value.trim() || null },
-                  })
+                onChange={(e) =>
+                  autosaveProject.scheduleSave({ notes: e.target.value.trim() || null })
                 }
+                onBlur={() => void autosaveProject.flushNow()}
               />
             </div>
           </CardContent>

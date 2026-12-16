@@ -129,8 +129,9 @@ export function ClientsPage() {
 
       {isLoading ? (
         <div className="space-y-3">
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-24 w-full" />
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-[88px] w-full rounded-lg" />
+          ))}
         </div>
       ) : clients.length === 0 ? (
         <Card>

@@ -9,11 +9,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useAuth } from '@/features/auth/authContext';
+import { useMarkDeliveryReceived } from '@/features/orders/hooks';
 import {
   useContractorProjects,
   useProjectTasks,
   usePunchItems,
   useTimeEntries,
+  useToggleTaskTimer,
+  useUpdatePunchStatus,
+  useUpdateTaskStatus,
 } from '@/features/schedule/hooks';
 import { TASK_STATUSES, type TaskStatus } from '@/features/schedule/schemas';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
@@ -26,13 +30,16 @@ export function ContractorTodayView() {
   const queryClient = useQueryClient();
   const { data: settings } = useSettings();
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
-  const [busyId, setBusyId] = useState<string | null>(null);
   const [damageDrafts, setDamageDrafts] = useState<Record<string, string>>({});
 
   const { data: assignedProjects = [] } = useContractorProjects();
   const { data: tasks = [] } = useProjectTasks();
   const { data: punchItems = [] } = usePunchItems();
   const { data: entries = [] } = useTimeEntries();
+  const updateTaskStatus = useUpdateTaskStatus();
+  const updatePunchStatus = useUpdatePunchStatus();
+  const toggleTaskTimer = useToggleTaskTimer();
+  const markDeliveryReceived = useMarkDeliveryReceived();
 
   const { data: deliveries = [] } = useQuery({
     queryKey: ['site_engineer_deliveries', user?.id],
@@ -115,34 +122,14 @@ export function ContractorTodayView() {
 
   const toggleTimer = async (taskId: string, projectId: string) => {
     if (!user?.id) return;
-    setBusyId(taskId);
-    try {
-      if (runningEntry && runningEntry.task_id === taskId) {
-        await supabase
-          .from('time_entries')
-          .update({ stopped_at: new Date().toISOString() })
-          .eq('id', runningEntry.id);
-        toast.success('Timer stopped');
-      } else {
-        if (runningEntry) {
-          await supabase
-            .from('time_entries')
-            .update({ stopped_at: new Date().toISOString() })
-            .eq('id', runningEntry.id);
-        }
-        await supabase.from('time_entries').insert({
-          task_id: taskId,
-          project_id: projectId,
-          user_id: user.id,
-          started_at: new Date().toISOString(),
-          created_by: user.id,
-        });
-        toast.success('Timer started');
-      }
-      refresh();
-    } finally {
-      setBusyId(null);
-    }
+    const isStop = Boolean(runningEntry && runningEntry.task_id === taskId);
+    await toggleTaskTimer.mutateAsync({
+      taskId,
+      projectId,
+      runningEntryId: runningEntry?.id,
+      action: isStop ? 'stop' : 'start',
+    });
+    toast.success(isStop ? 'Timer stopped' : 'Timer started');
   };
 
   const handlePunchPhoto = async (punchId: string, file: File | undefined) => {
@@ -221,18 +208,13 @@ export function ContractorTodayView() {
                   <Button
                     type="button"
                     variant={d.actual_date ? 'outline' : 'default'}
-                    onClick={async () => {
-                      await supabase
-                        .from('deliveries')
-                        .update({
-                          actual_date: d.actual_date ?? new Date().toISOString().slice(0, 10),
-                          received_by: user?.id ?? null,
-                          damage_notes: damageDrafts[d.id] ?? d.damage_notes ?? null,
-                        })
-                        .eq('id', d.id);
-                      refresh();
-                      toast.success('Delivery updated');
-                    }}
+                    onClick={() =>
+                      markDeliveryReceived.mutate({
+                        id: d.id,
+                        actual_date: d.actual_date ?? new Date().toISOString().slice(0, 10),
+                        damage_notes: damageDrafts[d.id] ?? d.damage_notes ?? null,
+                      })
+                    }
                   >
                     {d.actual_date ? 'Save notes' : 'Mark received'}
                   </Button>
@@ -277,13 +259,12 @@ export function ContractorTodayView() {
                       aria-label={`Status for ${t.title}`}
                       className="w-32"
                       value={t.status}
-                      onChange={async (e) => {
-                        await supabase
-                          .from('tasks')
-                          .update({ status: e.target.value as TaskStatus })
-                          .eq('id', t.id);
-                        refresh();
-                      }}
+                      onChange={(e) =>
+                        updateTaskStatus.mutate({
+                          id: t.id,
+                          status: e.target.value as TaskStatus,
+                        })
+                      }
                     >
                       {TASK_STATUSES.map((s) => (
                         <option key={s} value={s}>
@@ -294,7 +275,6 @@ export function ContractorTodayView() {
                     <Button
                       type="button"
                       variant={isRunning ? 'default' : 'outline'}
-                      disabled={busyId === t.id}
                       onClick={() => void toggleTimer(t.id, t.project_id)}
                     >
                       {isRunning ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
@@ -384,12 +364,8 @@ export function ContractorTodayView() {
                     {p.status === 'Open' && (
                       <Button
                         type="button"
-                        onClick={async () => {
-                          await supabase
-                            .from('punch_items')
-                            .update({ status: 'Fixed' })
-                            .eq('id', p.id);
-                          refresh();
+                        onClick={() => {
+                          updatePunchStatus.mutate({ id: p.id, status: 'Fixed' });
                           toast.success('Marked Fixed');
                         }}
                       >

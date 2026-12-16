@@ -20,7 +20,15 @@ import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { compressImageForUpload } from '@/lib/imageCompression';
 import { supabase } from '@/lib/supabase';
-import { useContractors, useProjectTasks, usePunchItems, useTimeEntries } from './hooks';
+import {
+  useContractors,
+  useProjectTasks,
+  usePunchItems,
+  useTimeEntries,
+  useToggleTaskTimer,
+  useUpdatePunchStatus,
+  useUpdateTaskStatus,
+} from './hooks';
 import {
   formatSecondsHms,
   PUNCH_STATUSES,
@@ -53,6 +61,9 @@ export function ProjectScheduleTab({
   const { data: tasks = [] } = useProjectTasks(projectId);
   const { data: entries = [] } = useTimeEntries(projectId);
   const { data: punchItems = [] } = usePunchItems(projectId);
+  const updateTaskStatus = useUpdateTaskStatus();
+  const updatePunchStatus = useUpdatePunchStatus();
+  const toggleTaskTimer = useToggleTaskTimer();
 
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [punchModalOpen, setPunchModalOpen] = useState(false);
@@ -151,37 +162,22 @@ export function ProjectScheduleTab({
   };
 
   const handleStartTimer = async (taskId: string) => {
-    if (runningEntry) {
-      await supabase
-        .from('time_entries')
-        .update({ stopped_at: new Date().toISOString() })
-        .eq('id', runningEntry.id);
-    }
-    const { error } = await supabase.from('time_entries').insert({
-      task_id: taskId,
-      project_id: projectId,
-      user_id: user!.id,
-      started_at: new Date().toISOString(),
-      created_by: user?.id ?? null,
+    await toggleTaskTimer.mutateAsync({
+      taskId,
+      projectId,
+      runningEntryId: runningEntry?.id,
+      action: 'start',
     });
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    refreshAll();
     toast.success('Timer started');
   };
 
   const handleStopTimer = async (entryId: string) => {
-    const { error } = await supabase
-      .from('time_entries')
-      .update({ stopped_at: new Date().toISOString() })
-      .eq('id', entryId);
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    refreshAll();
+    await toggleTaskTimer.mutateAsync({
+      taskId: '',
+      projectId,
+      runningEntryId: entryId,
+      action: 'stop',
+    });
     toast.success('Timer stopped & labour logged');
   };
 
@@ -301,13 +297,12 @@ export function ProjectScheduleTab({
                       aria-label={`Status for ${t.title}`}
                       className="w-32"
                       value={t.status}
-                      onChange={async (e) => {
-                        await supabase
-                          .from('tasks')
-                          .update({ status: e.target.value as TaskStatus })
-                          .eq('id', t.id);
-                        refreshAll();
-                      }}
+                      onChange={(e) =>
+                        updateTaskStatus.mutate({
+                          id: t.id,
+                          status: e.target.value as TaskStatus,
+                        })
+                      }
                     >
                       {TASK_STATUSES.map((s) => (
                         <option key={s} value={s}>
@@ -421,17 +416,12 @@ export function ProjectScheduleTab({
                     aria-label={`Punch status for ${p.title}`}
                     className="w-36"
                     value={p.status}
-                    onChange={async (e) => {
-                      const { error } = await supabase
-                        .from('punch_items')
-                        .update({ status: e.target.value as PunchStatus })
-                        .eq('id', p.id);
-                      if (error) {
-                        toast.error(error.message);
-                        return;
-                      }
-                      refreshAll();
-                    }}
+                    onChange={(e) =>
+                      updatePunchStatus.mutate({
+                        id: p.id,
+                        status: e.target.value as PunchStatus,
+                      })
+                    }
                   >
                     {PUNCH_STATUSES.map((s) => (
                       <option

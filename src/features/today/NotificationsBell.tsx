@@ -74,7 +74,20 @@ export function NotificationsBell() {
         .eq('id', id);
       if (error) throw error;
     },
-    onSuccess: () => {
+    onMutate: async (id) => {
+      const key = ['notifications', user?.id] as const;
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<NotificationRow[]>(key);
+      const nowIso = new Date().toISOString();
+      queryClient.setQueryData<NotificationRow[]>(key, (old) =>
+        old?.map((n) => (n.id === id ? { ...n, read_at: nowIso } : n))
+      );
+      return { previous, key };
+    },
+    onError: (_err, _id, ctx) => {
+      if (ctx?.previous) queryClient.setQueryData(ctx.key, ctx.previous);
+    },
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['notifications', user?.id] });
     },
   });
@@ -88,7 +101,20 @@ export function NotificationsBell() {
         .is('read_at', null);
       if (error) throw error;
     },
-    onSuccess: () => {
+    onMutate: async () => {
+      const key = ['notifications', user?.id] as const;
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<NotificationRow[]>(key);
+      const nowIso = new Date().toISOString();
+      queryClient.setQueryData<NotificationRow[]>(key, (old) =>
+        old?.map((n) => (n.read_at ? n : { ...n, read_at: nowIso }))
+      );
+      return { previous, key };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.previous) queryClient.setQueryData(ctx.key, ctx.previous);
+    },
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['notifications', user?.id] });
     },
   });

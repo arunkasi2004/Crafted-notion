@@ -1,4 +1,5 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
 import { QUERY_STALE } from '@/lib/queryClient';
@@ -133,5 +134,79 @@ export function useDeliveries() {
       return (data ?? []) as DeliveryRow[];
     },
     enabled: isSupabaseConfigured,
+  });
+}
+
+export function useMarkDeliveryReceived() {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+
+  return useMutation({
+    mutationFn: async (params: {
+      id: string;
+      actual_date?: string | null;
+      damage_notes?: string | null;
+    }) => {
+      const actualDate = params.actual_date ?? new Date().toISOString().slice(0, 10);
+      const { error } = await supabase
+        .from('deliveries')
+        .update({
+          actual_date: actualDate,
+          received_by: user?.id ?? null,
+          ...(params.damage_notes !== undefined ? { damage_notes: params.damage_notes } : {}),
+        })
+        .eq('id', params.id);
+      if (error) throw error;
+    },
+    onMutate: async (params) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ['deliveries'] }),
+        queryClient.cancelQueries({ queryKey: ['site_engineer_deliveries'] }),
+      ]);
+      const prevDeliveries = queryClient.getQueryData<DeliveryRow[]>(['deliveries']);
+      const prevSe = queryClient.getQueriesData<
+        Array<{ id: string; expected_date: string | null; actual_date: string | null; damage_notes: string | null }>
+      >({ queryKey: ['site_engineer_deliveries'] });
+      const actualDate = params.actual_date ?? new Date().toISOString().slice(0, 10);
+
+      queryClient.setQueryData<DeliveryRow[]>(['deliveries'], (old) =>
+        old?.map((d) =>
+          d.id === params.id
+            ? {
+                ...d,
+                actual_date: actualDate,
+                ...(params.damage_notes !== undefined ? { damage_notes: params.damage_notes } : {}),
+              }
+            : d
+        )
+      );
+      queryClient.setQueriesData<
+        Array<{ id: string; expected_date: string | null; actual_date: string | null; damage_notes: string | null }>
+      >({ queryKey: ['site_engineer_deliveries'] }, (old) =>
+        old?.map((d) =>
+          d.id === params.id
+            ? {
+                ...d,
+                actual_date: actualDate,
+                ...(params.damage_notes !== undefined ? { damage_notes: params.damage_notes } : {}),
+              }
+            : d
+        )
+      );
+      return { prevDeliveries, prevSe };
+    },
+    onSuccess: () => {
+      toast.success('Delivery updated');
+    },
+    onError: (err: Error, _vars, ctx) => {
+      if (ctx?.prevDeliveries) queryClient.setQueryData(['deliveries'], ctx.prevDeliveries);
+      ctx?.prevSe?.forEach(([key, data]) => queryClient.setQueryData(key, data));
+      toast.error(err.message || 'Could not update delivery');
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['deliveries'] });
+      void queryClient.invalidateQueries({ queryKey: ['site_engineer_deliveries'] });
+      void queryClient.invalidateQueries({ queryKey: ['today'] });
+    },
   });
 }

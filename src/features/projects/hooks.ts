@@ -334,11 +334,51 @@ export function useUpdateProject() {
       if (error) throw error;
       return data as ProjectRow;
     },
+    onMutate: async (params) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ['project', profile?.role, params.id] }),
+        queryClient.cancelQueries({ queryKey: ['projects'] }),
+      ]);
+      const previousDetail = queryClient.getQueryData<ProjectRow>([
+        'project',
+        profile?.role,
+        params.id,
+      ]);
+      const previousLists = queryClient.getQueriesData<ProjectRow[]>({ queryKey: ['projects'] });
+      const optimisticPatch: Partial<ProjectRow> = {
+        ...params.patch,
+        updated_at: new Date().toISOString(),
+      };
+      if (previousDetail) {
+        queryClient.setQueryData<ProjectRow>(['project', profile?.role, params.id], {
+          ...previousDetail,
+          ...optimisticPatch,
+        });
+      }
+      queryClient.setQueriesData<ProjectRow[]>({ queryKey: ['projects'] }, (old) =>
+        old?.map((item) => (item.id === params.id ? { ...item, ...optimisticPatch } : item))
+      );
+      return { previousDetail, previousLists };
+    },
     onSuccess: (updated) => {
       queryClient.setQueryData(['project', profile?.role, updated.id], updated);
+      queryClient.setQueriesData<ProjectRow[]>({ queryKey: ['projects'] }, (old) =>
+        old?.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
+      );
+    },
+    onError: (err: Error, params, context) => {
+      if (context?.previousDetail) {
+        queryClient.setQueryData(['project', profile?.role, params.id], context.previousDetail);
+      }
+      context?.previousLists?.forEach(([key, data]) => {
+        queryClient.setQueryData(key, data);
+      });
+      toast.error(err.message || 'Could not update project — reverted');
+    },
+    onSettled: (_data, _err, params) => {
+      void queryClient.invalidateQueries({ queryKey: ['project', profile?.role, params.id] });
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
     },
-    onError: (err: Error) => toast.error(err.message),
   });
 }
 

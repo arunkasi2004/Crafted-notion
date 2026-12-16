@@ -26,6 +26,7 @@ const MaterialEstimatorModal = lazy(() =>
 );
 import {
   useDeliveries,
+  useMarkDeliveryReceived,
   useProducts,
   useProjectOrderSummaries,
   usePurchaseOrders,
@@ -72,6 +73,7 @@ export function OrdersPage() {
   const { data: orderSummaries = [] } = useProjectOrderSummaries();
   const { data: deliveries = [] } = useDeliveries();
   const { data: projects = [] } = useProjects('');
+  const markDeliveryReceived = useMarkDeliveryReceived();
 
   const { data: selectedPoLines = [] } = useQuery({
     queryKey: ['po_lines', selectedPo?.id],
@@ -637,17 +639,7 @@ export function OrdersPage() {
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={async () => {
-                        await supabase
-                          .from('deliveries')
-                          .update({
-                            actual_date: new Date().toISOString().slice(0, 10),
-                            received_by: user?.id ?? null,
-                          })
-                          .eq('id', d.id);
-                        void queryClient.invalidateQueries({ queryKey: ['deliveries'] });
-                        toast.success('Delivery marked received');
-                      }}
+                      onClick={() => markDeliveryReceived.mutate({ id: d.id })}
                     >
                       Mark received
                     </Button>

@@ -377,11 +377,29 @@ export function LeadsPage() {
       </div>
 
       {isLoading ? (
-        <div className="grid gap-4 md:grid-cols-3">
-          <Skeleton className="h-64 w-full" />
-          <Skeleton className="h-64 w-full" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        viewMode === 'board' ? (
+          <div className="flex gap-4 overflow-x-auto pb-4">
+            {LEAD_STAGES.slice(0, 4).map((stage) => (
+              <div
+                key={stage}
+                className="flex w-[290px] shrink-0 flex-col rounded-xl border border-border bg-secondary/45 p-3 space-y-3"
+              >
+                <div className="flex items-center justify-between px-1">
+                  <Skeleton className="h-5 w-24 rounded-full" />
+                  <Skeleton className="h-4 w-6" />
+                </div>
+                <Skeleton className="h-36 w-full rounded-lg" />
+                <Skeleton className="h-36 w-full rounded-lg" />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-[88px] w-full rounded-lg" />
+            ))}
+          </div>
+        )
       ) : filteredLeads.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center gap-4 py-12 text-center">
