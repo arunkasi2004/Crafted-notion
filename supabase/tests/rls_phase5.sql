@@ -111,8 +111,8 @@ begin
   values (v_project_id, 'Site supervision', 'task', v_designer_id, 'Doing')
   returning id into v_task_id;
 
-  insert into public.time_entries (task_id, user_id, started_at, ended_at, hourly_rate)
-  values (v_task_id, v_designer_id, timezone('utc', now()) - interval '2 hours', timezone('utc', now()), 1000.00);
+  insert into public.time_entries (task_id, project_id, user_id, started_at, stopped_at)
+  values (v_task_id, v_project_id, v_designer_id, timezone('utc', now()) - interval '2 hours', timezone('utc', now()));
 
   -- Switch to Procurement to create 1 Paid PO (106,000) + 1 Unpaid PO (10,000)
   set local role authenticated;
