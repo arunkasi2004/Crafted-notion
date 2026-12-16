@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
+import { SlidingTabs } from '@/components/ui/motion';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
@@ -421,38 +422,21 @@ export function OrdersPage() {
         </div>
       </div>
 
-      {/* Underlined Tabs matching Studio Desk reference */}
-      <nav aria-label="Orders tabs" className="border-b border-border">
-        <ul className="flex flex-wrap items-center gap-6" role="tablist">
-          {(
-            [
-              ['orders', `Purchase orders (${canManageOrders ? purchaseOrders.length : orderSummaries.length})`],
-              ['products', `Products (${products.length})`],
-              ['vendors', `Vendors (${vendors.length})`],
-              ['deliveries', `Deliveries (${deliveries.length})`],
-            ] as const
-          ).map(([key, label]) => {
-            const active = tab === key;
-            return (
-              <li key={key}>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setTab(key)}
-                  className={`inline-flex min-h-[44px] items-center border-b-2 px-1 py-2 text-base font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    active
-                      ? 'border-primary text-primary font-semibold'
-                      : 'border-transparent text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {label}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      {/* Underlined Tabs with GPU Sliding Indicator */}
+      <SlidingTabs
+        tabs={['orders', 'products', 'vendors', 'deliveries'] as const}
+        activeTab={tab}
+        onChange={setTab}
+        ariaLabel="Orders tabs"
+        getLabel={(key) => {
+          if (key === 'orders') {
+            return `Purchase orders (${canManageOrders ? purchaseOrders.length : orderSummaries.length})`;
+          }
+          if (key === 'products') return `Products (${products.length})`;
+          if (key === 'vendors') return `Vendors (${vendors.length})`;
+          return `Deliveries (${deliveries.length})`;
+        }}
+      />
 
       {/* Purchase Orders Tab */}
       {tab === 'orders' && (

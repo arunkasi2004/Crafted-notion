@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Briefcase,
@@ -14,15 +14,17 @@ import {
 import { CraftedNotionLogo } from '@/components/brand/CraftedNotionLogo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PageTransition } from '@/components/ui/motion';
 import { useAuth } from '@/features/auth/authContext';
-
-const loadGlobalSearchModal = () =>
-  import('@/features/today/GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal }));
-const GlobalSearchModal = lazy(loadGlobalSearchModal);
 import { NotificationsBell } from '@/features/today/NotificationsBell';
 import { formatRoleLabel } from '@/lib/supabase';
 import { prefetchRoute } from '@/lib/prefetch';
 import { cn } from '@/lib/utils';
+import { navigateWithTransition } from '@/lib/viewTransition';
+
+const loadGlobalSearchModal = () =>
+  import('@/features/today/GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal }));
+const GlobalSearchModal = lazy(loadGlobalSearchModal);
 
 const NAV_ITEMS = [
   { to: '/today', label: 'Today', icon: CalendarCheck },
@@ -36,6 +38,8 @@ const NAV_ITEMS = [
 
 export function AppShell() {
   const { profile, user, signOut } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = useState(false);
 
   const visibleNavItems = NAV_ITEMS.filter((item) => {
@@ -87,6 +91,11 @@ export function AppShell() {
                 onMouseEnter={() => prefetchRoute(to)}
                 onFocus={() => prefetchRoute(to)}
                 onTouchStart={() => prefetchRoute(to)}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                  e.preventDefault();
+                  navigateWithTransition(navigate, to);
+                }}
                 className={({ isActive }) =>
                   cn(
                     'flex min-h-[44px] items-center gap-3 rounded-full px-4 py-2 text-base font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -172,7 +181,9 @@ export function AppShell() {
         {/* Main Content */}
         <main className="flex-1 pb-24 md:pb-12">
           <div className="mx-auto max-w-[1360px] px-4 py-6 md:px-8 md:py-8">
-            <Outlet />
+            <PageTransition routeKey={location.pathname}>
+              <Outlet />
+            </PageTransition>
           </div>
         </main>
       </div>
@@ -189,6 +200,11 @@ export function AppShell() {
             to={to}
             onTouchStart={() => prefetchRoute(to)}
             onFocus={() => prefetchRoute(to)}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              navigateWithTransition(navigate, to);
+            }}
             className={({ isActive }) =>
               cn(
                 'flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors',

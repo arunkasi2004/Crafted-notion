@@ -33,7 +33,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
+      className="cn-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-title"
@@ -41,7 +41,7 @@ export function Modal({
     >
       <div
         className={cn(
-          'w-full max-h-[92vh] overflow-y-auto rounded-t-xl border border-border bg-card p-6 shadow-xl sm:rounded-xl',
+          'cn-modal-enter w-full max-h-[92vh] overflow-y-auto rounded-t-xl border border-border bg-card p-6 shadow-xl sm:rounded-xl',
           maxWidthClassName
         )}
         onClick={(e) => e.stopPropagation()}

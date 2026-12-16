@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SlidingTabs } from '@/components/ui/motion';
 import { SaveIndicator } from '@/components/ui/save-indicator';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -396,43 +397,19 @@ export function ProjectDetailPage() {
         </div>
       )}
 
-      {/* Underlined Role-Scoped Tabs */}
-      <nav aria-label="Project sections" className="border-b border-border">
-        <ul className="flex gap-5 overflow-x-auto" role="tablist">
-          {visibleTabs.map((tab) => {
-            const active = activeTab === tab;
-            return (
-              <li key={tab}>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onMouseEnter={() => {
-                    if (tab === 'Boards') void loadBoardsTab();
-                    else if (tab === 'Changes') void loadChangesTab();
-                    else if (tab === 'Invoices') void loadInvoicesTab();
-                    else if (tab === 'Schedule') void loadScheduleTab();
-                  }}
-                  onFocus={() => {
-                    if (tab === 'Boards') void loadBoardsTab();
-                    else if (tab === 'Changes') void loadChangesTab();
-                    else if (tab === 'Invoices') void loadInvoicesTab();
-                    else if (tab === 'Schedule') void loadScheduleTab();
-                  }}
-                  onClick={() => setActiveTab(tab)}
-                  className={`inline-flex min-h-[44px] whitespace-nowrap items-center border-b-2 px-1 py-2 text-base font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    active
-                      ? 'border-primary text-primary font-semibold'
-                      : 'border-transparent text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {tab}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      {/* Underlined Role-Scoped Tabs with GPU Sliding Indicator */}
+      <SlidingTabs
+        tabs={visibleTabs}
+        activeTab={activeTab}
+        onChange={setActiveTab}
+        ariaLabel="Project sections"
+        onPrefetch={(tab) => {
+          if (tab === 'Boards') void loadBoardsTab();
+          else if (tab === 'Changes') void loadChangesTab();
+          else if (tab === 'Invoices') void loadInvoicesTab();
+          else if (tab === 'Schedule') void loadScheduleTab();
+        }}
+      />
 
       {/* Tab Content */}
       {activeTab === 'Overview' && (

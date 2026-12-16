@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowRight, CalendarClock, CalendarDays, Plus, Receipt }
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { CountUpNumber } from '@/components/ui/motion';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/features/auth/authContext';
 import { useAllProjectFinancials, useOutstandingInvoices } from '@/features/finance/hooks';
@@ -245,54 +246,63 @@ export function TodayPage() {
 
       {/* Summary Tiles (Financial metrics restricted to Owner & Manager) */}
       <div className={`grid gap-4 sm:grid-cols-2 ${canSeeMoney ? 'lg:grid-cols-5' : 'lg:grid-cols-3'}`}>
-        <Card>
+        <Card className="cn-card-lift">
           <CardHeader className="pb-2">
             <CardDescription>New leads (7d)</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">{metrics.newThisWeek}</CardTitle>
+            <CardTitle className="text-3xl tabular-nums">
+              <CountUpNumber value={metrics.newThisWeek} />
+            </CardTitle>
           </CardHeader>
         </Card>
         {canSeeMoney && (
-          <Card>
+          <Card className="cn-card-lift">
             <CardHeader className="pb-2">
               <CardDescription>Open pipeline</CardDescription>
               <CardTitle className="text-2xl tabular-nums">
-                {formatCurrency(metrics.openPipelineValue, currency)}
+                <CountUpNumber
+                  value={metrics.openPipelineValue}
+                  formatter={(n) => formatCurrency(n, currency)}
+                />
               </CardTitle>
             </CardHeader>
           </Card>
         )}
-        <Card>
+        <Card className="cn-card-lift">
           <CardHeader className="pb-2">
             <CardDescription>Active projects</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">{projects.length}</CardTitle>
+            <CardTitle className="text-3xl tabular-nums">
+              <CountUpNumber value={projects.length} />
+            </CardTitle>
           </CardHeader>
         </Card>
         {canSeeMoney ? (
           <>
-            <Card>
+            <Card className="cn-card-lift">
               <CardHeader className="pb-2">
                 <CardDescription>Payments due</CardDescription>
                 <CardTitle className="text-3xl tabular-nums">
-                  {outstandingInvoices.length}
+                  <CountUpNumber value={outstandingInvoices.length} />
                 </CardTitle>
               </CardHeader>
             </Card>
-            <Card className={overBudgetProjects.length > 0 ? 'border-primary/60' : undefined}>
+            <Card className={`cn-card-lift ${overBudgetProjects.length > 0 ? 'border-primary/60' : ''}`}>
               <CardHeader className="pb-2">
                 <CardDescription>Over 90% budget</CardDescription>
                 <CardTitle
                   className={`text-3xl tabular-nums ${overBudgetProjects.length > 0 ? 'text-primary' : ''}`}
                 >
-                  {overBudgetProjects.length}
+                  <CountUpNumber value={overBudgetProjects.length} />
                 </CardTitle>
               </CardHeader>
             </Card>
           </>
         ) : (
-          <Card>
+          <Card className="cn-card-lift">
             <CardHeader className="pb-2">
               <CardDescription>Open tasks</CardDescription>
-              <CardTitle className="text-3xl tabular-nums">{openTasks.length}</CardTitle>
+              <CardTitle className="text-3xl tabular-nums">
+                <CountUpNumber value={openTasks.length} />
+              </CardTitle>
             </CardHeader>
           </Card>
         )}

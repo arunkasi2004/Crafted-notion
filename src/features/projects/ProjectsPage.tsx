@@ -19,6 +19,7 @@ import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { prefetchProjectDetail } from '@/lib/prefetch';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { navigateWithTransition } from '@/lib/viewTransition';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCreateProject, useProjects } from './hooks';
 import { PROJECT_STAGES, projectFormSchema, type ProjectFormInput, type ProjectStage } from './schemas';
@@ -171,16 +172,22 @@ export function ProjectsPage() {
         </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {filtered.map((p) => (
+          {filtered.map((p, idx) => (
             <Link
               key={p.id}
               to={`/projects/${p.id}`}
-              className="block"
+              className="cn-stagger-item block"
+              style={{ ['--stagger-index' as string]: idx }}
               onMouseEnter={() => prefetchProjectDetail(queryClient, p.id, profile?.role)}
               onFocus={() => prefetchProjectDetail(queryClient, p.id, profile?.role)}
               onTouchStart={() => prefetchProjectDetail(queryClient, p.id, profile?.role)}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                navigateWithTransition(navigate, `/projects/${p.id}`);
+              }}
             >
-              <Card className="h-full transition-shadow hover:shadow-md">
+              <Card className="cn-card-lift h-full hover:shadow-md">
                 <CardContent className="p-5 space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div>

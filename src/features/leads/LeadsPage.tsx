@@ -1,14 +1,17 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
+  defaultDropAnimationSideEffects,
   useDraggable,
   useDroppable,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import { useQueryClient } from '@tanstack/react-query';
@@ -45,7 +48,7 @@ function isOverdue(lead: LeadRow): boolean {
   return new Date(lead.next_follow_up).getTime() < Date.now();
 }
 
-function LeadBoardCard({
+function LeadCardBody({
   lead,
   ownerName,
   currency,
@@ -53,6 +56,8 @@ function LeadBoardCard({
   canSeeMoney,
   role,
   onStageChange,
+  dragHandleProps,
+  isOverlay = false,
 }: {
   lead: LeadRow;
   ownerName: string;
@@ -61,25 +66,17 @@ function LeadBoardCard({
   canSeeMoney: boolean;
   role?: import('@/lib/supabase').UserRole;
   onStageChange: (lead: LeadRow, nextStage: LeadStage) => void;
+  dragHandleProps?: Record<string, unknown>;
+  isOverlay?: boolean;
 }) {
   const queryClient = useQueryClient();
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: lead.id,
-    data: { lead },
-  });
-
-  const style = transform ? { transform: CSS.Translate.toString(transform) } : undefined;
   const overdue = isOverdue(lead);
 
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      onMouseEnter={() => prefetchLeadDetail(queryClient, lead.id, role)}
-      onTouchStart={() => prefetchLeadDetail(queryClient, lead.id, role)}
       className={cn(
-        'rounded-lg border border-border bg-card p-3.5 shadow-sm transition-shadow space-y-2.5',
-        isDragging && 'opacity-70 shadow-lg ring-2 ring-primary'
+        'cn-card-lift rounded-lg border border-border bg-card p-3.5 shadow-sm space-y-2.5',
+        isOverlay && 'shadow-xl ring-2 ring-primary rotate-[0.5deg] cursor-grabbing'
       )}
     >
       <div className="flex items-start justify-between gap-2">
@@ -93,9 +90,8 @@ function LeadBoardCard({
         <button
           type="button"
           aria-label={`Drag ${lead.name}`}
-          {...listeners}
-          {...attributes}
-          className="cursor-grab rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-secondary active:cursor-grabbing"
+          {...dragHandleProps}
+          className="min-h-[36px] cursor-grab touch-none rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-secondary active:cursor-grabbing"
         >
           Drag
         </button>
@@ -144,7 +140,55 @@ function LeadBoardCard({
   );
 }
 
-function StageColumn({
+const LeadBoardCard = memo(function LeadBoardCard({
+  lead,
+  ownerName,
+  currency,
+  tz,
+  canSeeMoney,
+  role,
+  onStageChange,
+}: {
+  lead: LeadRow;
+  ownerName: string;
+  currency: string;
+  tz: string;
+  canSeeMoney: boolean;
+  role?: import('@/lib/supabase').UserRole;
+  onStageChange: (lead: LeadRow, nextStage: LeadStage) => void;
+}) {
+  const queryClient = useQueryClient();
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: lead.id,
+    data: { lead },
+  });
+
+  const style =
+    !isDragging && transform ? { transform: CSS.Translate.toString(transform) } : undefined;
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      onMouseEnter={() => prefetchLeadDetail(queryClient, lead.id, role)}
+      onTouchStart={() => prefetchLeadDetail(queryClient, lead.id, role)}
+      className={cn('transition-opacity duration-150', isDragging && 'opacity-25')}
+    >
+      <LeadCardBody
+        lead={lead}
+        ownerName={ownerName}
+        currency={currency}
+        tz={tz}
+        canSeeMoney={canSeeMoney}
+        role={role}
+        onStageChange={onStageChange}
+        dragHandleProps={{ ...listeners, ...attributes }}
+      />
+    </div>
+  );
+});
+
+const StageColumn = memo(function StageColumn({
   stage,
   leads,
   ownerMap,
@@ -152,6 +196,7 @@ function StageColumn({
   tz,
   canSeeMoney,
   role,
+  activeDragLeadId,
   onStageChange,
 }: {
   stage: LeadStage;
@@ -161,6 +206,7 @@ function StageColumn({
   tz: string;
   canSeeMoney: boolean;
   role?: import('@/lib/supabase').UserRole;
+  activeDragLeadId: string | null;
   onStageChange: (lead: LeadRow, nextStage: LeadStage) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
@@ -170,7 +216,7 @@ function StageColumn({
       ref={setNodeRef}
       data-stage-column={stage}
       className={cn(
-        'flex w-[290px] shrink-0 flex-col rounded-xl border border-border bg-secondary/45 p-3 space-y-3',
+        'flex w-[290px] shrink-0 flex-col rounded-xl border border-border bg-secondary/45 p-3 space-y-3 transition-colors duration-150',
         isOver && 'border-primary bg-accent/40'
       )}
     >
@@ -178,10 +224,13 @@ function StageColumn({
         <span className={cn('rounded-full border px-2.5 py-0.5 text-xs font-semibold', STAGE_BADGE_STYLES[stage])}>
           {stage}
         </span>
-        <span className="text-sm font-semibold text-muted-foreground">{leads.length}</span>
+        <span className="text-sm font-semibold text-muted-foreground tabular-nums">{leads.length}</span>
       </div>
 
       <div className="space-y-2.5 min-h-[120px]">
+        {isOver && activeDragLeadId && !leads.some((l) => l.id === activeDragLeadId) && (
+          <div className="cn-drop-placeholder h-24 rounded-lg border-2 border-dashed border-primary/50 bg-primary/5" />
+        )}
         {leads.map((lead) => (
           <LeadBoardCard
             key={lead.id}
@@ -197,7 +246,7 @@ function StageColumn({
       </div>
     </div>
   );
-}
+});
 
 export function LeadsPage() {
   const queryClient = useQueryClient();
@@ -210,6 +259,7 @@ export function LeadsPage() {
   const [newOpen, setNewOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [pendingLost, setPendingLost] = useState<{ lead: LeadRow } | null>(null);
+  const [activeDragLead, setActiveDragLead] = useState<LeadRow | null>(null);
 
   const { data: settings } = useSettings();
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
@@ -218,7 +268,7 @@ export function LeadsPage() {
   const { moveStage } = useMoveLeadStage();
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor)
   );
 
@@ -234,27 +284,54 @@ export function LeadsPage() {
     });
   }, [leads, filterChip, user?.id]);
 
-  const handleStageChange = async (lead: LeadRow, nextStage: LeadStage) => {
-    if (lead.stage === nextStage) return;
-    if (nextStage === 'Proposal sent' && !lead.project_size) {
-      toast.error('Set project size (Small, Medium, or Large) on the lead before moving to Proposal sent.');
-      return;
+  const leadsByStage = useMemo(() => {
+    const map = new Map<LeadStage, LeadRow[]>();
+    for (const s of LEAD_STAGES) map.set(s, []);
+    for (const l of filteredLeads) {
+      map.get(l.stage)?.push(l);
     }
-    if (nextStage === 'Lost') {
-      setPendingLost({ lead });
-      return;
-    }
-    await moveStage(lead.id, nextStage);
-  };
+    return map;
+  }, [filteredLeads]);
 
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over) return;
-    const lead = active.data.current?.lead as LeadRow | undefined;
-    const targetStage = over.id as LeadStage;
-    if (!lead || !LEAD_STAGES.includes(targetStage)) return;
-    void handleStageChange(lead, targetStage);
-  };
+  const handleStageChange = useCallback(
+    async (lead: LeadRow, nextStage: LeadStage) => {
+      if (lead.stage === nextStage) return;
+      if (nextStage === 'Proposal sent' && !lead.project_size) {
+        toast.error(
+          'Set project size (Small, Medium, or Large) on the lead before moving to Proposal sent.'
+        );
+        return;
+      }
+      if (nextStage === 'Lost') {
+        setPendingLost({ lead });
+        return;
+      }
+      await moveStage(lead.id, nextStage);
+    },
+    [moveStage]
+  );
+
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    const lead = event.active.data.current?.lead as LeadRow | undefined;
+    if (lead) setActiveDragLead(lead);
+  }, []);
+
+  const handleDragEnd = useCallback(
+    (event: DragEndEvent) => {
+      setActiveDragLead(null);
+      const { active, over } = event;
+      if (!over) return;
+      const lead = active.data.current?.lead as LeadRow | undefined;
+      const targetStage = over.id as LeadStage;
+      if (!lead || !LEAD_STAGES.includes(targetStage)) return;
+      void handleStageChange(lead, targetStage);
+    },
+    [handleStageChange]
+  );
+
+  const handleDragCancel = useCallback(() => {
+    setActiveDragLead(null);
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -413,22 +490,53 @@ export function LeadsPage() {
           </CardContent>
         </Card>
       ) : viewMode === 'board' ? (
-        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+        <DndContext
+          sensors={sensors}
+          autoScroll
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+          onDragCancel={handleDragCancel}
+        >
           <div className="flex gap-4 overflow-x-auto pb-4">
             {LEAD_STAGES.map((stage) => (
               <StageColumn
                 key={stage}
                 stage={stage}
-                leads={filteredLeads.filter((l) => l.stage === stage)}
+                leads={leadsByStage.get(stage) ?? []}
                 ownerMap={ownerMap}
                 currency={currency}
                 tz={tz}
                 canSeeMoney={canSeeMoney}
                 role={profile?.role}
+                activeDragLeadId={activeDragLead?.id ?? null}
                 onStageChange={handleStageChange}
               />
             ))}
           </div>
+          <DragOverlay
+            dropAnimation={{
+              duration: 180,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              sideEffects: defaultDropAnimationSideEffects({
+                styles: { active: { opacity: '0.4' } },
+              }),
+            }}
+          >
+            {activeDragLead ? (
+              <div className="w-[266px]">
+                <LeadCardBody
+                  lead={activeDragLead}
+                  ownerName={ownerMap.get(activeDragLead.owner_id ?? '') ?? 'Unassigned'}
+                  currency={currency}
+                  tz={tz}
+                  canSeeMoney={canSeeMoney}
+                  role={profile?.role}
+                  onStageChange={handleStageChange}
+                  isOverlay
+                />
+              </div>
+            ) : null}
+          </DragOverlay>
         </DndContext>
       ) : (
         <div className="space-y-3">
