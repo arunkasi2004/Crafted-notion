@@ -115,3 +115,35 @@ select * from (
     )
 ) as t(name, project_size, default_terms, default_payment_schedule, default_items, is_default)
 where not exists (select 1 from public.proposal_templates);
+
+-- Sample vendor & material product for Phase 3 estimator
+with v_ins as (
+  insert into public.vendors (name, contact_name, email, phone, default_lead_time_days, payment_terms)
+  select 'Kajaria Architectural Surfaces', 'Vikram Sethi', 'orders@kajaria-demo.local', '+91 98111 22334', 10, '50% advance, 50% on dispatch'
+  where not exists (select 1 from public.vendors where name = 'Kajaria Architectural Surfaces')
+  returning id
+),
+v_ref as (
+  select id from v_ins
+  union all
+  select id from public.vendors where name = 'Kajaria Architectural Surfaces' limit 1
+),
+p_ins as (
+  insert into public.products (vendor_id, sku, name, category, price_unit, coverage_per_unit, waste_percent, lead_time_days, dimensions, finish)
+  select v_ref.id, 'CN-FLR-001', 'Warm Travertine Porcelain Tile (600x1200)', 'Flooring & Tile', 'box', 15.50, 10.00, 10, '600 x 1200 mm', 'Matte Honed'
+  from v_ref
+  on conflict (sku) do nothing
+  returning id
+),
+p_ref as (
+  select id from p_ins
+  union all
+  select id from public.products where sku = 'CN-FLR-001' limit 1
+)
+insert into public.product_trade_prices (product_id, unit_cost)
+select p_ref.id, 1450.00 from p_ref
+where not exists (select 1 from public.product_trade_prices where product_id = p_ref.id);
+
+insert into public.product_retail_prices (product_id, unit_price)
+select id, 2100.00 from public.products where sku = 'CN-FLR-001'
+  and not exists (select 1 from public.product_retail_prices where product_id = public.products.id);

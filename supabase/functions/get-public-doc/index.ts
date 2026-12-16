@@ -27,7 +27,8 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false },
   });
 
-  const { data: proposal, error: propErr } = await admin
+  // 1. Check Proposals (/p/:token)
+  const { data: proposal } = await admin
     .from('proposals')
     .select(
       'id, project_id, version, status, title, sent_at, token_expires_at, token_revoked_at, deposit_type, deposit_value, payment_schedule, terms, subtotal, tax_amount, total_amount'
@@ -36,73 +37,145 @@ Deno.serve(async (req: Request) => {
     .is('archived_at', null)
     .maybeSingle();
 
-  if (propErr || !proposal) {
-    return jsonResponse({ error: 'Document not found' }, 404);
+  if (proposal) {
+    if (proposal.token_revoked_at) return jsonResponse({ error: 'This link has been revoked' }, 410);
+    if (proposal.token_expires_at && new Date(proposal.token_expires_at).getTime() < Date.now()) {
+      return jsonResponse({ error: 'This link has expired' }, 410);
+    }
+
+    const [projectRes, itemsRes, signaturesRes, settingsRes] = await Promise.all([
+      admin
+        .from('projects')
+        .select('id, name, site_address, project_type, size, client_id')
+        .eq('id', proposal.project_id)
+        .maybeSingle(),
+      admin
+        .from('proposal_items')
+        .select('id, kind, room_id, description, quantity, unit, unit_price, markup_percent, taxable, line_total, sort_order')
+        .eq('proposal_id', proposal.id)
+        .is('archived_at', null)
+        .order('sort_order', { ascending: true }),
+      admin
+        .from('signatures')
+        .select('id, signer_name, decision, signed_at')
+        .eq('entity_type', 'proposal')
+        .eq('entity_id', proposal.id)
+        .order('signed_at', { ascending: false })
+        .limit(1),
+      admin
+        .from('settings')
+        .select('company_name, address, phone, email, currency, timezone')
+        .is('archived_at', null)
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    let clientName: string | null = null;
+    if (projectRes.data?.client_id) {
+      const { data: client } = await admin
+        .from('clients')
+        .select('name')
+        .eq('id', projectRes.data.client_id)
+        .maybeSingle();
+      clientName = client?.name ?? null;
+    }
+
+    return jsonResponse({
+      kind: 'proposal',
+      proposal,
+      project: projectRes.data
+        ? {
+            name: projectRes.data.name,
+            site_address: projectRes.data.site_address,
+            project_type: projectRes.data.project_type,
+            size: projectRes.data.size,
+            client_name: clientName,
+          }
+        : null,
+      items: itemsRes.data ?? [],
+      signature: signaturesRes.data?.[0] ?? null,
+      company: settingsRes.data ?? {
+        company_name: 'Crafted Notion',
+        currency: 'INR',
+        timezone: 'Asia/Kolkata',
+      },
+    });
   }
 
-  if (proposal.token_revoked_at) {
-    return jsonResponse({ error: 'This link has been revoked' }, 410);
+  // 2. Check Mood Boards (/a/:token)
+  const { data: board } = await admin
+    .from('boards')
+    .select('id, project_id, room_id, title, notes, swatches, token_expires_at, token_revoked_at')
+    .eq('secret_token', token)
+    .is('archived_at', null)
+    .maybeSingle();
+
+  if (board) {
+    if (board.token_revoked_at) return jsonResponse({ error: 'This link has been revoked' }, 410);
+    if (board.token_expires_at && new Date(board.token_expires_at).getTime() < Date.now()) {
+      return jsonResponse({ error: 'This link has expired' }, 410);
+    }
+
+    const [projectRes, selectionsRes, attachmentsRes, signaturesRes, settingsRes] = await Promise.all([
+      admin
+        .from('projects')
+        .select('id, name, site_address, client_id')
+        .eq('id', board.project_id)
+        .maybeSingle(),
+      admin
+        .from('selections')
+        .select('id, quantity, status, change_rounds, client_comment, notes, products(name, sku, finish, dimensions, price_unit)')
+        .eq('board_id', board.id)
+        .is('archived_at', null)
+        .order('created_at', { ascending: true }),
+      admin
+        .from('attachments')
+        .select('id, storage_path, caption')
+        .eq('entity_type', 'board')
+        .eq('entity_id', board.id)
+        .is('archived_at', null),
+      admin
+        .from('signatures')
+        .select('id, signer_name, decision, signed_at')
+        .eq('entity_type', 'selection')
+        .eq('entity_id', board.id)
+        .order('signed_at', { ascending: false })
+        .limit(1),
+      admin
+        .from('settings')
+        .select('company_name, currency, timezone')
+        .is('archived_at', null)
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    const images = await Promise.all(
+      (attachmentsRes.data ?? []).map(async (att) => {
+        const { data: signed } = await admin.storage
+          .from('studio-files')
+          .createSignedUrl(att.storage_path, 3600);
+        return {
+          id: att.id,
+          caption: att.caption,
+          url: signed?.signedUrl ?? null,
+        };
+      })
+    );
+
+    return jsonResponse({
+      kind: 'board',
+      board,
+      project: projectRes.data,
+      selections: selectionsRes.data ?? [],
+      images: images.filter((img) => Boolean(img.url)),
+      signature: signaturesRes.data?.[0] ?? null,
+      company: settingsRes.data ?? {
+        company_name: 'Crafted Notion',
+        currency: 'INR',
+        timezone: 'Asia/Kolkata',
+      },
+    });
   }
 
-  if (proposal.token_expires_at && new Date(proposal.token_expires_at).getTime() < Date.now()) {
-    return jsonResponse({ error: 'This link has expired' }, 410);
-  }
-
-  const [projectRes, itemsRes, signaturesRes, settingsRes] = await Promise.all([
-    admin
-      .from('projects')
-      .select('id, name, site_address, project_type, size, client_id')
-      .eq('id', proposal.project_id)
-      .maybeSingle(),
-    admin
-      .from('proposal_items')
-      .select('id, kind, room_id, description, quantity, unit, unit_price, markup_percent, taxable, line_total, sort_order')
-      .eq('proposal_id', proposal.id)
-      .is('archived_at', null)
-      .order('sort_order', { ascending: true }),
-    admin
-      .from('signatures')
-      .select('id, signer_name, decision, signed_at')
-      .eq('entity_type', 'proposal')
-      .eq('entity_id', proposal.id)
-      .order('signed_at', { ascending: false })
-      .limit(1),
-    admin
-      .from('settings')
-      .select('company_name, address, phone, email, currency, timezone')
-      .is('archived_at', null)
-      .limit(1)
-      .maybeSingle(),
-  ]);
-
-  let clientName: string | null = null;
-  if (projectRes.data?.client_id) {
-    const { data: client } = await admin
-      .from('clients')
-      .select('name')
-      .eq('id', projectRes.data.client_id)
-      .maybeSingle();
-    clientName = client?.name ?? null;
-  }
-
-  return jsonResponse({
-    kind: 'proposal',
-    proposal,
-    project: projectRes.data
-      ? {
-          name: projectRes.data.name,
-          site_address: projectRes.data.site_address,
-          project_type: projectRes.data.project_type,
-          size: projectRes.data.size,
-          client_name: clientName,
-        }
-      : null,
-    items: itemsRes.data ?? [],
-    signature: signaturesRes.data?.[0] ?? null,
-    company: settingsRes.data ?? {
-      company_name: 'Crafted Notion',
-      currency: 'INR',
-      timezone: 'Asia/Kolkata',
-    },
-  });
+  return jsonResponse({ error: 'Document not found' }, 404);
 });

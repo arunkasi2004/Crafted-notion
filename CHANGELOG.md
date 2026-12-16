@@ -2,6 +2,16 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.4.0] - Phase 3: Products, Boards & Orders
+
+### Added
+- Added SQL migrations (`20261216000011`–`20261216000013`) for `vendors`, `products`, strictly separated `product_trade_prices` (Owner + Procurement only) and `product_retail_prices` (Owner + Designer only), `current_product_*` views, `boards`, `selections`, `purchase_orders`, `po_lines`, `deliveries`, and cost-free `project_order_summaries` view.
+- Added SQL `estimate_material()` (rounded-up units with waste and role-scoped cost/price visibility) and `approve_board()` (mood board approval and change-round tracking).
+- Extended `get-public-doc` and `sign-public-doc` Edge Functions for `/a/:token` board approvals.
+- Built `OrdersPage` (`/orders`) with Purchase Orders, Deliveries, Products (CSV import + split dated prices), Vendors, `MaterialEstimatorModal` (1-click Add to Proposal / Add to PO), and lazy-loaded `PoPdfDocument`.
+- Built `ProjectBoardsTab` (swatches, compressed images, selections, `/a/:token` link), `PublicApprovalPage` (`/a/:token`), Project `Orders` tab, Today 2-day delivery alerts, and Global Search for products.
+- Added `supabase/tests/rls_phase3.sql`, Vitest `orders/schemas.test.ts`, and Playwright `phase3-products-orders.spec.ts`.
+
 ## [0.3.0] - Phase 2: Site Visits, Size, Projects & Proposals
 
 ### Added

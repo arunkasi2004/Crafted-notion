@@ -12,6 +12,9 @@ import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
+import { ProjectBoardsTab } from '@/features/boards/ProjectBoardsTab';
+import { MaterialEstimatorModal } from '@/features/orders/MaterialEstimatorModal';
+import { useProjectOrderSummaries } from '@/features/orders/hooks';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { compressImageForUpload } from '@/lib/imageCompression';
@@ -38,10 +41,11 @@ export function ProjectDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [activeTab, setActiveTab] = useState<ProjectTab>('Overview');
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [creatingProposal, setCreatingProposal] = useState(false);
+  const [estimatorOpen, setEstimatorOpen] = useState(false);
 
   const [newRoom, setNewRoom] = useState({ name: '', length: '', width: '', height: '10 ft' });
 
@@ -54,6 +58,7 @@ export function ProjectDetailPage() {
     invoicesQuery,
     attachmentsQuery,
   } = useProjectDetail(id);
+  const { data: projectOrders = [] } = useProjectOrderSummaries(id);
   const updateProject = useUpdateProject();
   const archiveProject = useArchiveProject();
 
@@ -645,23 +650,74 @@ export function ProjectDetailPage() {
         </Card>
       )}
 
-      {(activeTab === 'Boards' ||
-        activeTab === 'Orders' ||
-        activeTab === 'Schedule' ||
-        activeTab === 'Changes') && (
+      {activeTab === 'Boards' && <ProjectBoardsTab projectId={project.id} rooms={rooms} />}
+
+      {activeTab === 'Orders' && (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 space-y-0">
+            <div>
+              <CardTitle>Project Purchase Orders</CardTitle>
+              <CardDescription>
+                Orders linked to this project. Use Material Estimator to add calculated quantities to a Proposal or PO.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => setEstimatorOpen(true)}>
+                Estimate materials
+              </Button>
+              {(profile?.role === 'owner' || profile?.role === 'procurement') && (
+                <Link to="/orders">
+                  <Button type="button">Manage in Orders</Button>
+                </Link>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {projectOrders.length === 0 ? (
+              <p className="text-base text-muted-foreground">
+                No purchase orders for this project yet.
+              </p>
+            ) : (
+              projectOrders.map((po) => (
+                <div
+                  key={po.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4"
+                >
+                  <div>
+                    <p className="font-semibold">
+                      {po.po_number} · {po.vendor_name ?? 'Vendor'}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {po.item_count} line(s) · Expected delivery:{' '}
+                      {po.expected_delivery_date ?? 'TBD'}
+                    </p>
+                  </div>
+                  <Badge>{po.status}</Badge>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {(activeTab === 'Schedule' || activeTab === 'Changes') && (
         <Card>
           <CardHeader>
             <CardTitle>{activeTab}</CardTitle>
             <CardDescription>
-              {activeTab === 'Boards' || activeTab === 'Orders'
-                ? 'Mood boards, selections, and purchase orders arrive in Phase 3.'
-                : activeTab === 'Schedule'
-                  ? 'Project calendar, tasks with timers, and punch list arrive in Phase 4.'
-                  : 'Change orders with online client approval arrive in Phase 5.'}
+              {activeTab === 'Schedule'
+                ? 'Project calendar, tasks with timers, and punch list arrive in Phase 4.'
+                : 'Change orders with online client approval arrive in Phase 5.'}
             </CardDescription>
           </CardHeader>
         </Card>
       )}
+
+      <MaterialEstimatorModal
+        open={estimatorOpen}
+        onClose={() => setEstimatorOpen(false)}
+        defaultProjectId={project.id}
+      />
     </div>
   );
 }

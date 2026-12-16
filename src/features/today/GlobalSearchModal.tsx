@@ -27,7 +27,7 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
     queryKey: ['global-search', trimmed],
     queryFn: async () => {
       const pattern = `%${trimmed}%`;
-      const [leadsRes, clientsRes, projectsRes, proposalsRes] = await Promise.all([
+      const [leadsRes, clientsRes, projectsRes, proposalsRes, productsRes] = await Promise.all([
         supabase
           .from('leads')
           .select('id, name, stage, project_type')
@@ -51,6 +51,12 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
           .select('id, project_id, title, status')
           .is('archived_at', null)
           .ilike('title', pattern)
+          .limit(5),
+        supabase
+          .from('products')
+          .select('id, name, sku')
+          .is('archived_at', null)
+          .or(`name.ilike.${pattern},sku.ilike.${pattern}`)
           .limit(5),
       ]);
 
@@ -77,6 +83,11 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
           project_id: string;
           title: string;
           status: string;
+        }>,
+        products: (productsRes.data ?? []) as Array<{
+          id: string;
+          name: string;
+          sku: string;
         }>,
       };
     },
@@ -220,6 +231,27 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                     >
                       <span className="font-medium">{prop.title}</span>
                       <Badge variant="outline">{prop.status}</Badge>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {data?.products && data.products.length > 0 && (
+              <div>
+                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Products
+                </p>
+                <div className="space-y-1">
+                  {data.products.map((prod) => (
+                    <button
+                      key={prod.id}
+                      type="button"
+                      onClick={() => go('/orders')}
+                      className="flex w-full min-h-[44px] items-center justify-between rounded-md px-3 py-2 text-left hover:bg-secondary"
+                    >
+                      <span className="font-medium">{prod.name}</span>
+                      <Badge variant="outline">{prod.sku}</Badge>
                     </button>
                   ))}
                 </div>

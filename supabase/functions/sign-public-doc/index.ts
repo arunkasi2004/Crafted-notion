@@ -23,18 +23,17 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'Invalid JSON payload' }, 400);
   }
 
+  const kind = String(body.kind ?? 'proposal').trim();
   const token = String(body.token ?? '').trim();
   const signerName = String(body.signerName ?? '').trim();
   const decision = String(body.decision ?? '').trim();
+  const comment = String(body.comment ?? '').trim();
 
   if (token.length < 32) {
-    return jsonResponse({ error: 'Invalid proposal token' }, 400);
+    return jsonResponse({ error: 'Invalid document token' }, 400);
   }
   if (signerName.length < 2) {
     return jsonResponse({ error: 'Please type your full name to sign' }, 400);
-  }
-  if (decision !== 'accepted' && decision !== 'declined') {
-    return jsonResponse({ error: 'Decision must be accepted or declined' }, 400);
   }
 
   const ipAddress =
@@ -46,6 +45,31 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false },
   });
+
+  if (kind === 'board') {
+    if (decision !== 'accepted' && decision !== 'changes_requested') {
+      return jsonResponse({ error: 'Decision must be accepted or changes_requested' }, 400);
+    }
+
+    const { data, error } = await admin.rpc('approve_board', {
+      p_token: token,
+      p_signer_name: signerName,
+      p_decision: decision,
+      p_comment: comment,
+      p_ip: ipAddress,
+      p_user_agent: userAgent,
+    });
+
+    if (error) {
+      return jsonResponse({ error: error.message }, 400);
+    }
+
+    return jsonResponse({ ok: true, result: data }, 200);
+  }
+
+  if (decision !== 'accepted' && decision !== 'declined') {
+    return jsonResponse({ error: 'Decision must be accepted or declined' }, 400);
+  }
 
   const { data, error } = await admin.rpc('accept_proposal', {
     p_token: token,

@@ -22,7 +22,7 @@ jobs:
           mkdir -p backups
           STAMP=$(date -u +"%Y-%m-%d")
           pg_dump "$SUPABASE_DB_URL" --no-owner --no-acl -f "backups/crafted-notion-$STAMP.sql"
-          for tbl in profiles settings lookup_values audit_log clients leads lead_stage_history activities notifications notification_prefs email_queue enquiry_forms site_visits rooms attachments projects project_stage_history proposal_templates proposals proposal_items proposal_item_costs signatures invoices invoice_items payments; do
+          for tbl in profiles settings lookup_values audit_log clients leads lead_stage_history activities notifications notification_prefs email_queue enquiry_forms site_visits rooms attachments projects project_stage_history proposal_templates proposals proposal_items proposal_item_costs signatures invoices invoice_items payments vendors products product_trade_prices product_retail_prices boards selections purchase_orders po_lines deliveries; do
             psql "$SUPABASE_DB_URL" -c "\copy (select * from public.$tbl) to 'backups/${tbl}-${STAMP}.csv' with csv header"
           done
 

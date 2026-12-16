@@ -48,6 +48,14 @@ const PublicProposalPage = lazy(() =>
     default: m.PublicProposalPage,
   }))
 );
+const OrdersPage = lazy(() =>
+  import('@/features/orders/OrdersPage').then((m) => ({ default: m.OrdersPage }))
+);
+const PublicApprovalPage = lazy(() =>
+  import('@/features/boards/PublicApprovalPage').then((m) => ({
+    default: m.PublicApprovalPage,
+  }))
+);
 const SectionPlaceholderPage = lazy(() =>
   import('@/pages/SectionPlaceholderPage').then((m) => ({
     default: m.SectionPlaceholderPage,
@@ -83,6 +91,7 @@ export function App() {
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/enquiry/:formId" element={<PublicEnquiryPage />} />
               <Route path="/p/:token" element={<PublicProposalPage />} />
+              <Route path="/a/:token" element={<PublicApprovalPage />} />
 
               <Route
                 element={
@@ -104,16 +113,7 @@ export function App() {
                   path="/projects/:projectId/proposals/:proposalId"
                   element={<ProposalBuilderPage />}
                 />
-                <Route
-                  path="/orders"
-                  element={
-                    <SectionPlaceholderPage
-                      title="Orders"
-                      phaseLabel="Upcoming · Phase 3"
-                      description="Vendors, trade/retail product catalogues, material estimators, and purchase orders arrive in Phase 3."
-                    />
-                  }
-                />
+                <Route path="/orders" element={<OrdersPage />} />
                 <Route
                   path="/reports"
                   element={

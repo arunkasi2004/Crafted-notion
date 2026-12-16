@@ -84,6 +84,29 @@ export function TodayPage() {
     enabled: Boolean(user?.id && isSupabaseConfigured),
   });
 
+  const { data: dueDeliveries = [] } = useQuery({
+    queryKey: ['today', 'deliveries'],
+    queryFn: async () => {
+      const twoDaysAhead = new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10);
+      const { data, error } = await supabase
+        .from('project_order_summaries')
+        .select('id, project_id, po_number, vendor_name, status, expected_delivery_date')
+        .not('status', 'in', '("Delivered","Closed")')
+        .lte('expected_delivery_date', twoDaysAhead)
+        .order('expected_delivery_date', { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as Array<{
+        id: string;
+        project_id: string | null;
+        po_number: string;
+        vendor_name: string | null;
+        status: string;
+        expected_delivery_date: string | null;
+      }>;
+    },
+    enabled: Boolean(user?.id && isSupabaseConfigured),
+  });
+
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
   const teamMap = useMemo(() => new Map(team.map((m) => [m.id, m.full_name])), [team]);
@@ -201,7 +224,7 @@ export function TodayPage() {
           <div>
             <CardTitle className="flex items-center gap-2">
               <CalendarClock className="h-5 w-5 text-primary" />
-              <span>Follow-ups due & overdue</span>
+              <span>Follow-ups due &amp; overdue</span>
             </CardTitle>
             <CardDescription>
               Every open lead keeps a follow-up date so no enquiry goes cold.
@@ -300,6 +323,34 @@ export function TodayPage() {
                   </p>
                 </div>
                 <Badge>{v.status}</Badge>
+              </Link>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {dueDeliveries.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Deliveries due within 2 days</CardTitle>
+            <CardDescription>Coordinate site receiving and inspection.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {dueDeliveries.map((d) => (
+              <Link
+                key={d.id}
+                to={d.project_id ? `/projects/${d.project_id}` : '/orders'}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3.5 hover:bg-secondary/40"
+              >
+                <div>
+                  <p className="font-semibold">
+                    {d.po_number} · {d.vendor_name ?? 'Vendor'}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Expected: {d.expected_delivery_date ?? 'Soon'}
+                  </p>
+                </div>
+                <Badge>{d.status}</Badge>
               </Link>
             ))}
           </CardContent>
