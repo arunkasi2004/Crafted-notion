@@ -21,6 +21,7 @@ const loadGlobalSearchModal = () =>
 const GlobalSearchModal = lazy(loadGlobalSearchModal);
 import { NotificationsBell } from '@/features/today/NotificationsBell';
 import { formatRoleLabel } from '@/lib/supabase';
+import { prefetchRoute } from '@/lib/prefetch';
 import { cn } from '@/lib/utils';
 
 const NAV_ITEMS = [
@@ -83,6 +84,9 @@ export function AppShell() {
               <NavLink
                 key={to}
                 to={to}
+                onMouseEnter={() => prefetchRoute(to)}
+                onFocus={() => prefetchRoute(to)}
+                onTouchStart={() => prefetchRoute(to)}
                 className={({ isActive }) =>
                   cn(
                     'flex min-h-[44px] items-center gap-3 rounded-full px-4 py-2 text-base font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -183,6 +187,8 @@ export function AppShell() {
           <NavLink
             key={to}
             to={to}
+            onTouchStart={() => prefetchRoute(to)}
+            onFocus={() => prefetchRoute(to)}
             className={({ isActive }) =>
               cn(
                 'flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors',

@@ -1,6 +1,6 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowRight, CalendarClock, CalendarDays, Plus, Receipt } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,29 +8,45 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/features/auth/authContext';
 import { useAllProjectFinancials, useOutstandingInvoices } from '@/features/finance/hooks';
-import { NewLeadModal } from '@/features/leads/NewLeadModal';
 import { useUpdateLead } from '@/features/leads/hooks';
 import type { LeadRow } from '@/features/leads/schemas';
 import { useProjectTasks, usePunchItems } from '@/features/schedule/hooks';
 import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
 import { isSupabaseConfigured } from '@/lib/env';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
+import {
+  prefetchLeadDetail,
+  prefetchProjectDetail,
+  warmLikelyNextRoutes,
+} from '@/lib/prefetch';
 import { supabase } from '@/lib/supabase';
 import { ContractorTodayView } from './ContractorTodayView';
 
-const ScheduleCalendar = lazy(() =>
+const loadScheduleCalendar = () =>
   import('@/features/schedule/ScheduleCalendar').then((m) => ({
     default: m.ScheduleCalendar,
+  }));
+const ScheduleCalendar = lazy(loadScheduleCalendar);
+const NewLeadModal = lazy(() =>
+  import('@/features/leads/NewLeadModal').then((m) => ({
+    default: m.NewLeadModal,
   }))
 );
 
 export function TodayPage() {
+  const queryClient = useQueryClient();
   const { user, profile } = useAuth();
   const isStudioAdmin = profile?.role === 'owner' || profile?.role === 'manager';
   const canSeeMoney = isStudioAdmin;
   const [studioWide, setStudioWide] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
   const [newLeadOpen, setNewLeadOpen] = useState(false);
+
+  useEffect(() => {
+    if (profile?.role) {
+      warmLikelyNextRoutes(profile.role);
+    }
+  }, [profile?.role]);
 
   const { data: settings } = useSettings();
   const { data: team = [] } = useTeamProfiles();
@@ -209,7 +225,13 @@ export function TodayPage() {
             </div>
           )}
 
-          <Button type="button" variant="outline" onClick={() => setShowCalendar((v) => !v)}>
+          <Button
+            type="button"
+            variant="outline"
+            onMouseEnter={() => void loadScheduleCalendar()}
+            onFocus={() => void loadScheduleCalendar()}
+            onClick={() => setShowCalendar((v) => !v)}
+          >
             <CalendarDays className="h-4 w-4" />
             <span>{showCalendar ? 'Hide calendar' : 'Studio calendar'}</span>
           </Button>
@@ -325,6 +347,9 @@ export function TodayPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           to={`/leads/${lead.id}`}
+                          onMouseEnter={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
+                          onFocus={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
+                          onTouchStart={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
                           className="text-lg font-semibold text-foreground hover:text-primary hover:underline"
                         >
                           {lead.name}
@@ -359,7 +384,11 @@ export function TodayPage() {
         </CardContent>
       </Card>
 
-      <NewLeadModal open={newLeadOpen} onClose={() => setNewLeadOpen(false)} />
+      {newLeadOpen && (
+        <Suspense fallback={null}>
+          <NewLeadModal open={newLeadOpen} onClose={() => setNewLeadOpen(false)} />
+        </Suspense>
+      )}
 
       {upcomingVisits.length > 0 && (
         <Card>
@@ -517,6 +546,9 @@ export function TodayPage() {
                   <Link
                     key={t.id}
                     to={`/projects/${t.project_id}`}
+                    onMouseEnter={() => prefetchProjectDetail(queryClient, t.project_id, profile?.role)}
+                    onFocus={() => prefetchProjectDetail(queryClient, t.project_id, profile?.role)}
+                    onTouchStart={() => prefetchProjectDetail(queryClient, t.project_id, profile?.role)}
                     className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 hover:bg-secondary/40"
                   >
                     <span className="font-medium">{t.title}</span>

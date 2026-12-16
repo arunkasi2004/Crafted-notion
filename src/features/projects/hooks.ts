@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/authContext';
 import type { ClientRow } from '@/features/clients/schemas';
@@ -72,6 +72,7 @@ export function useProjects(search = '') {
       if (error) throw error;
       return (data ?? []) as ProjectRow[];
     },
+    placeholderData: keepPreviousData,
     enabled: Boolean(role && isSupabaseConfigured),
   });
 }

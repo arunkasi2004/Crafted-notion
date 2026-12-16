@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
@@ -59,6 +59,7 @@ export function useLeads(search = '') {
       if (error) throw error;
       return (data ?? []) as LeadRow[];
     },
+    placeholderData: keepPreviousData,
     enabled: Boolean(profile && profile.role !== 'site_engineer' && isSupabaseConfigured),
   });
 }

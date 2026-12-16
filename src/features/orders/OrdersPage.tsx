@@ -19,6 +19,7 @@ import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
 import { parseCsv, downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
 
 const MaterialEstimatorModal = lazy(() =>
   import('./MaterialEstimatorModal').then((m) => ({ default: m.MaterialEstimatorModal }))
@@ -58,6 +59,7 @@ export function OrdersPage() {
 
   const [tab, setTab] = useState<OrdersTab>('orders');
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 150);
   const [estimatorOpen, setEstimatorOpen] = useState(false);
   const [vendorModalOpen, setVendorModalOpen] = useState(false);
   const [productModalOpen, setProductModalOpen] = useState(false);
@@ -65,7 +67,7 @@ export function OrdersPage() {
   const [selectedPo, setSelectedPo] = useState<PurchaseOrderRow | null>(null);
 
   const { data: vendors = [] } = useVendors();
-  const { data: products = [], isLoading: productsLoading } = useProducts(search);
+  const { data: products = [], isLoading: productsLoading } = useProducts(debouncedSearch);
   const { data: purchaseOrders = [], isLoading: posLoading } = usePurchaseOrders();
   const { data: orderSummaries = [] } = useProjectOrderSummaries();
   const { data: deliveries = [] } = useDeliveries();

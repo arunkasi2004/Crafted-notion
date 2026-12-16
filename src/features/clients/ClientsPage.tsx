@@ -12,17 +12,19 @@ import { Textarea } from '@/components/ui/textarea';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
 import { downloadCsvFile } from '@/lib/csv';
 import { formatDateTimeToSecond } from '@/lib/format';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { useArchiveClient, useClients, useSaveClient } from './hooks';
 import { clientFormSchema, type ClientFormInput, type ClientRow } from './schemas';
 
 export function ClientsPage() {
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 150);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<ClientRow | null>(null);
   const [showMore, setShowMore] = useState(false);
 
   const { data: settings } = useSettings();
-  const { data: clients = [], isLoading } = useClients(search);
+  const { data: clients = [], isLoading } = useClients(debouncedSearch);
   const saveClient = useSaveClient();
   const archiveClient = useArchiveClient();
 

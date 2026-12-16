@@ -1,10 +1,11 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AuthProvider } from '@/features/auth/AuthProvider';
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute';
+import { queryClient } from '@/lib/queryClient';
 
 const AppShell = lazy(() =>
   import('@/components/layout/AppShell').then((m) => ({ default: m.AppShell }))
@@ -68,15 +69,6 @@ const ReportsPage = lazy(() =>
     default: m.ReportsPage,
   }))
 );
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 60_000,
-      retry: 1,
-    },
-  },
-});
 
 function RouteFallback() {
   return (

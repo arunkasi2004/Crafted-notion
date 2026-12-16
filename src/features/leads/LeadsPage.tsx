@@ -11,6 +11,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
+import { useQueryClient } from '@tanstack/react-query';
 import { Columns3, Download, List, Plus, Search, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -23,6 +24,8 @@ import { useAuth } from '@/features/auth/authContext';
 import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
 import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
+import { prefetchLeadDetail } from '@/lib/prefetch';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { cn } from '@/lib/utils';
 import { useLeads, useMoveLeadStage } from './hooks';
 import { LEAD_STAGES, STAGE_BADGE_STYLES, type LeadRow, type LeadStage } from './schemas';
@@ -48,6 +51,7 @@ function LeadBoardCard({
   currency,
   tz,
   canSeeMoney,
+  role,
   onStageChange,
 }: {
   lead: LeadRow;
@@ -55,8 +59,10 @@ function LeadBoardCard({
   currency: string;
   tz: string;
   canSeeMoney: boolean;
+  role?: import('@/lib/supabase').UserRole;
   onStageChange: (lead: LeadRow, nextStage: LeadStage) => void;
 }) {
+  const queryClient = useQueryClient();
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: lead.id,
     data: { lead },
@@ -69,6 +75,8 @@ function LeadBoardCard({
     <div
       ref={setNodeRef}
       style={style}
+      onMouseEnter={() => prefetchLeadDetail(queryClient, lead.id, role)}
+      onTouchStart={() => prefetchLeadDetail(queryClient, lead.id, role)}
       className={cn(
         'rounded-lg border border-border bg-card p-3.5 shadow-sm transition-shadow space-y-2.5',
         isDragging && 'opacity-70 shadow-lg ring-2 ring-primary'
@@ -77,6 +85,7 @@ function LeadBoardCard({
       <div className="flex items-start justify-between gap-2">
         <Link
           to={`/leads/${lead.id}`}
+          onFocus={() => prefetchLeadDetail(queryClient, lead.id, role)}
           className="text-base font-semibold text-foreground hover:text-primary hover:underline"
         >
           {lead.name}
@@ -142,6 +151,7 @@ function StageColumn({
   currency,
   tz,
   canSeeMoney,
+  role,
   onStageChange,
 }: {
   stage: LeadStage;
@@ -150,6 +160,7 @@ function StageColumn({
   currency: string;
   tz: string;
   canSeeMoney: boolean;
+  role?: import('@/lib/supabase').UserRole;
   onStageChange: (lead: LeadRow, nextStage: LeadStage) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
@@ -179,6 +190,7 @@ function StageColumn({
             currency={currency}
             tz={tz}
             canSeeMoney={canSeeMoney}
+            role={role}
             onStageChange={onStageChange}
           />
         ))}
@@ -188,9 +200,11 @@ function StageColumn({
 }
 
 export function LeadsPage() {
+  const queryClient = useQueryClient();
   const { user, profile } = useAuth();
   const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 150);
   const [filterChip, setFilterChip] = useState<'all' | 'open' | 'overdue' | 'mine'>('all');
   const [viewMode, setViewMode] = useState<'board' | 'list'>('board');
   const [newOpen, setNewOpen] = useState(false);
@@ -200,7 +214,7 @@ export function LeadsPage() {
   const { data: settings } = useSettings();
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
   const { data: team = [] } = useTeamProfiles();
-  const { data: leads = [], isLoading } = useLeads(search);
+  const { data: leads = [], isLoading } = useLeads(debouncedSearch);
   const { moveStage } = useMoveLeadStage();
 
   const sensors = useSensors(
@@ -392,6 +406,7 @@ export function LeadsPage() {
                 currency={currency}
                 tz={tz}
                 canSeeMoney={canSeeMoney}
+                role={profile?.role}
                 onStageChange={handleStageChange}
               />
             ))}
@@ -400,12 +415,17 @@ export function LeadsPage() {
       ) : (
         <div className="space-y-3">
           {filteredLeads.map((lead) => (
-            <Card key={lead.id}>
+            <Card
+              key={lead.id}
+              onMouseEnter={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
+              onTouchStart={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
+            >
               <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       to={`/leads/${lead.id}`}
+                      onFocus={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
                       className="text-lg font-semibold text-foreground hover:text-primary hover:underline"
                     >
                       {lead.name}

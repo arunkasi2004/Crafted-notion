@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Search, Users, UserSquare2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
 import { supabase } from '@/lib/supabase';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
 
 interface GlobalSearchModalProps {
   open: boolean;
@@ -15,49 +17,85 @@ interface GlobalSearchModalProps {
 
 export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
   const navigate = useNavigate();
+  const { profile } = useAuth();
+  const role = profile?.role;
+  const canSeeMoney = role === 'owner' || role === 'manager';
   const [term, setTerm] = useState('');
+  const debouncedTerm = useDebouncedValue(term, 150);
 
   useEffect(() => {
     if (!open) setTerm('');
   }, [open]);
 
-  const trimmed = term.trim();
+  const trimmed = debouncedTerm.trim();
 
   const { data } = useQuery({
-    queryKey: ['global-search', trimmed],
+    queryKey: ['global-search', role, trimmed],
     queryFn: async () => {
       const pattern = `%${trimmed}%`;
+      const leadsPromise =
+        role === 'site_engineer'
+          ? Promise.resolve({ data: [] })
+          : supabase
+              .from(canSeeMoney ? 'leads' : 'designer_leads')
+              .select('id, name, stage, project_type')
+              .is('archived_at', null)
+              .or(`name.ilike.${pattern},phone.ilike.${pattern},email.ilike.${pattern},city.ilike.${pattern}`)
+              .limit(5);
+
+      const clientsPromise =
+        role === 'site_engineer'
+          ? Promise.resolve({ data: [] })
+          : supabase
+              .from('clients')
+              .select('id, name, phone, email')
+              .is('archived_at', null)
+              .or(`name.ilike.${pattern},phone.ilike.${pattern},email.ilike.${pattern}`)
+              .limit(5);
+
+      const projectTable =
+        role === 'owner' || role === 'manager'
+          ? 'projects'
+          : role === 'designer'
+            ? 'designer_projects'
+            : 'contractor_assigned_projects';
+      const projectOr =
+        role === 'site_engineer'
+          ? `name.ilike.${pattern},site_address.ilike.${pattern}`
+          : `name.ilike.${pattern},site_address.ilike.${pattern}`;
+      const projectsQuery = supabase
+        .from(projectTable)
+        .select('id, name, stage')
+        .or(projectOr)
+        .limit(5);
+      const projectsPromise =
+        role === 'site_engineer' ? projectsQuery : projectsQuery.is('archived_at', null);
+
+      const proposalsPromise = canSeeMoney
+        ? supabase
+            .from('proposals')
+            .select('id, project_id, title, status')
+            .is('archived_at', null)
+            .ilike('title', pattern)
+            .limit(5)
+        : Promise.resolve({ data: [] });
+
+      const productsPromise =
+        role === 'site_engineer'
+          ? Promise.resolve({ data: [] })
+          : supabase
+              .from('products')
+              .select('id, name, sku')
+              .is('archived_at', null)
+              .or(`name.ilike.${pattern},sku.ilike.${pattern}`)
+              .limit(5);
+
       const [leadsRes, clientsRes, projectsRes, proposalsRes, productsRes] = await Promise.all([
-        supabase
-          .from('leads')
-          .select('id, name, stage, project_type')
-          .is('archived_at', null)
-          .or(`name.ilike.${pattern},phone.ilike.${pattern},email.ilike.${pattern},city.ilike.${pattern}`)
-          .limit(5),
-        supabase
-          .from('clients')
-          .select('id, name, phone, email')
-          .is('archived_at', null)
-          .or(`name.ilike.${pattern},phone.ilike.${pattern},email.ilike.${pattern}`)
-          .limit(5),
-        supabase
-          .from('projects')
-          .select('id, name, stage')
-          .is('archived_at', null)
-          .or(`name.ilike.${pattern},site_address.ilike.${pattern}`)
-          .limit(5),
-        supabase
-          .from('proposals')
-          .select('id, project_id, title, status')
-          .is('archived_at', null)
-          .ilike('title', pattern)
-          .limit(5),
-        supabase
-          .from('products')
-          .select('id, name, sku')
-          .is('archived_at', null)
-          .or(`name.ilike.${pattern},sku.ilike.${pattern}`)
-          .limit(5),
+        leadsPromise,
+        clientsPromise,
+        projectsPromise,
+        proposalsPromise,
+        productsPromise,
       ]);
 
       return {
@@ -91,6 +129,7 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
         }>,
       };
     },
+    placeholderData: keepPreviousData,
     enabled: Boolean(open && trimmed.length >= 1 && isSupabaseConfigured),
   });
 

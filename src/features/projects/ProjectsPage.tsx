@@ -17,20 +17,25 @@ import { useClients } from '@/features/clients/hooks';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
 import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
+import { prefetchProjectDetail } from '@/lib/prefetch';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCreateProject, useProjects } from './hooks';
 import { PROJECT_STAGES, projectFormSchema, type ProjectFormInput, type ProjectStage } from './schemas';
 
 export function ProjectsPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { profile } = useAuth();
   const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
   const isSiteEngineer = profile?.role === 'site_engineer';
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 150);
   const [stageFilter, setStageFilter] = useState<'all' | ProjectStage>('all');
   const [modalOpen, setModalOpen] = useState(false);
 
   const { data: settings } = useSettings();
-  const { data: projects = [], isLoading } = useProjects(search);
+  const { data: projects = [], isLoading } = useProjects(debouncedSearch);
   const { data: clients = [] } = useClients('');
   const createProject = useCreateProject();
 
@@ -166,7 +171,14 @@ export function ProjectsPage() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {filtered.map((p) => (
-            <Link key={p.id} to={`/projects/${p.id}`} className="block">
+            <Link
+              key={p.id}
+              to={`/projects/${p.id}`}
+              className="block"
+              onMouseEnter={() => prefetchProjectDetail(queryClient, p.id, profile?.role)}
+              onFocus={() => prefetchProjectDetail(queryClient, p.id, profile?.role)}
+              onTouchStart={() => prefetchProjectDetail(queryClient, p.id, profile?.role)}
+            >
               <Card className="h-full transition-shadow hover:shadow-md">
                 <CardContent className="p-5 space-y-3">
                   <div className="flex items-start justify-between gap-3">

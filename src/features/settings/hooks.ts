@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
+import { QUERY_STALE } from '@/lib/queryClient';
 import { supabase, type ProfileRow, type UserRole } from '@/lib/supabase';
 import type { LookupKind, LookupValueRow, SettingsRow } from './schemas';
 
@@ -64,6 +65,7 @@ export function useSettings() {
         id: '00000000-0000-0000-0000-000000000000',
       } as SettingsRow;
     },
+    staleTime: QUERY_STALE.REFERENCE,
     enabled: Boolean(profile && isSupabaseConfigured),
   });
 }
@@ -109,6 +111,7 @@ export function useLookupValues(kind?: LookupKind) {
       if (error) throw error;
       return (data ?? []) as LookupValueRow[];
     },
+    staleTime: QUERY_STALE.REFERENCE,
     enabled: isSupabaseConfigured,
   });
 }
@@ -125,6 +128,7 @@ export function useTeamProfiles() {
       if (error) throw error;
       return (data ?? []) as ProfileRow[];
     },
+    staleTime: QUERY_STALE.REFERENCE,
     enabled: isSupabaseConfigured,
   });
 }

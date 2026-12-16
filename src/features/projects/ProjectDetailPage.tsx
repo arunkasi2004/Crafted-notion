@@ -38,6 +38,7 @@ import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { compressImageForUpload } from '@/lib/imageCompression';
 import { formatArea, parseFeetInches } from '@/lib/measurements';
+import { prefetchProposal } from '@/lib/prefetch';
 import { supabase } from '@/lib/supabase';
 import { useArchiveProject, useProjectDetail, useUpdateProject } from './hooks';
 import { PROJECT_STAGES, type ProjectStage } from './schemas';
@@ -647,7 +648,12 @@ export function ProjectDetailPage() {
                   </div>
 
                   <div className="flex flex-wrap gap-2">
-                    <Link to={`/projects/${project.id}/proposals/${prop.id}`}>
+                    <Link
+                      to={`/projects/${project.id}/proposals/${prop.id}`}
+                      onMouseEnter={() => prefetchProposal(queryClient, prop.id)}
+                      onFocus={() => prefetchProposal(queryClient, prop.id)}
+                      onTouchStart={() => prefetchProposal(queryClient, prop.id)}
+                    >
                       <Button type="button" variant="outline">
                         <FileText className="h-4 w-4" />
                         <span>Open</span>

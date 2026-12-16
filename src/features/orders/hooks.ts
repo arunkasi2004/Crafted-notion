@@ -1,6 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
+import { QUERY_STALE } from '@/lib/queryClient';
 import { supabase } from '@/lib/supabase';
 import type {
   DeliveryRow,
@@ -22,6 +23,7 @@ export function useVendors() {
       if (error) throw error;
       return (data ?? []) as VendorRow[];
     },
+    staleTime: QUERY_STALE.REFERENCE,
     enabled: isSupabaseConfigured,
   });
 }
@@ -73,6 +75,8 @@ export function useProducts(search = '') {
         retail_price: retailMap.get(p.id) ?? null,
       }));
     },
+    staleTime: QUERY_STALE.REFERENCE,
+    placeholderData: keepPreviousData,
     enabled: Boolean(role && isSupabaseConfigured),
   });
 }

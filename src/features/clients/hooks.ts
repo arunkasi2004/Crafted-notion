@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { isSupabaseConfigured } from '@/lib/env';
 import { supabase } from '@/lib/supabase';
@@ -24,6 +24,7 @@ export function useClients(search = '') {
       if (error) throw error;
       return (data ?? []) as ClientRow[];
     },
+    placeholderData: keepPreviousData,
     enabled: isSupabaseConfigured,
   });
 }
