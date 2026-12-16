@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
@@ -11,6 +11,44 @@ import type {
   LeadStageHistoryRow,
   QuickLeadInput,
 } from './schemas';
+
+export const LEADS_PAGE_SIZE = 50;
+
+export function useInfiniteLeads(search = '') {
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+
+  return useInfiniteQuery({
+    queryKey: ['leads', 'paged', profile?.role, search],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const from = pageParam * LEADS_PAGE_SIZE;
+      const to = from + LEADS_PAGE_SIZE - 1;
+      const table = canSeeMoney ? 'leads' : 'designer_leads';
+      let query = supabase
+        .from(table)
+        .select('*')
+        .is('archived_at', null)
+        .order('updated_at', { ascending: false })
+        .range(from, to);
+
+      if (search.trim()) {
+        const term = `%${search.trim()}%`;
+        query = query.or(
+          `name.ilike.${term},phone.ilike.${term},email.ilike.${term},city.ilike.${term},project_type.ilike.${term}`
+        );
+      }
+
+      const { data, error } = await query;
+      if (error) throw error;
+      return (data ?? []) as LeadRow[];
+    },
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length === LEADS_PAGE_SIZE ? allPages.length : undefined,
+    placeholderData: keepPreviousData,
+    enabled: Boolean(profile && profile.role !== 'site_engineer' && isSupabaseConfigured),
+  });
+}
 
 export function useLeads(search = '') {
   const queryClient = useQueryClient();

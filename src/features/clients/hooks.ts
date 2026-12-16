@@ -1,8 +1,40 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { isSupabaseConfigured } from '@/lib/env';
 import { supabase } from '@/lib/supabase';
 import type { ClientFormInput, ClientRow } from './schemas';
+
+export const CLIENTS_PAGE_SIZE = 50;
+
+export function useInfiniteClients(search = '') {
+  return useInfiniteQuery({
+    queryKey: ['clients', 'paged', search],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const from = pageParam * CLIENTS_PAGE_SIZE;
+      const to = from + CLIENTS_PAGE_SIZE - 1;
+      let query = supabase
+        .from('clients')
+        .select('*')
+        .is('archived_at', null)
+        .order('updated_at', { ascending: false })
+        .range(from, to);
+
+      if (search.trim()) {
+        const term = `%${search.trim()}%`;
+        query = query.or(`name.ilike.${term},phone.ilike.${term},email.ilike.${term},state.ilike.${term}`);
+      }
+
+      const { data, error } = await query;
+      if (error) throw error;
+      return (data ?? []) as ClientRow[];
+    },
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length === CLIENTS_PAGE_SIZE ? allPages.length : undefined,
+    placeholderData: keepPreviousData,
+    enabled: isSupabaseConfigured,
+  });
+}
 
 export function useClients(search = '') {
   return useQuery({

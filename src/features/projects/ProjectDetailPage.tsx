@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Archive, ArrowLeft, Copy, Download, ExternalLink, FileText, Plus, Upload } from 'lucide-react';
@@ -12,6 +12,7 @@ import { SlidingTabs } from '@/components/ui/motion';
 import { SaveIndicator } from '@/components/ui/save-indicator';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StorageImage } from '@/components/ui/storage-image';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
 import { useProjectFinancials } from '@/features/finance/hooks';
@@ -66,7 +67,6 @@ export function ProjectDetailPage() {
   const queryClient = useQueryClient();
   const { user, profile } = useAuth();
   const [activeTab, setActiveTab] = useState<ProjectTab>('Overview');
-  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [creatingProposal, setCreatingProposal] = useState(false);
   const [estimatorOpen, setEstimatorOpen] = useState(false);
 
@@ -101,20 +101,6 @@ export function ProjectDetailPage() {
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
   const unit = settings?.measurement_unit ?? 'sqft';
-
-  useEffect(() => {
-    if (attachments.length === 0) return;
-    Promise.all(
-      attachments.map(async (att) => {
-        const { data } = await supabase.storage
-          .from('studio-files')
-          .createSignedUrl(att.storage_path, 3600);
-        return [att.id, data?.signedUrl ?? ''] as const;
-      })
-    ).then((entries) => {
-      setSignedUrls(Object.fromEntries(entries.filter(([, u]) => Boolean(u))));
-    });
-  }, [attachments]);
 
   const handleCreateProposal = async () => {
     if (!project) return;
@@ -705,15 +691,13 @@ export function ProjectDetailPage() {
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {attachments.map((att) => (
                   <div key={att.id} className="overflow-hidden rounded-lg border border-border">
-                    {signedUrls[att.id] ? (
-                      <img
-                        src={signedUrls[att.id]}
-                        alt={att.caption ?? 'Project file'}
-                        className="h-32 w-full object-cover"
-                      />
-                    ) : (
-                      <Skeleton className="h-32 w-full" />
-                    )}
+                    <StorageImage
+                      path={att.storage_path}
+                      alt={att.caption ?? 'Project file'}
+                      width={400}
+                      height={260}
+                      className="h-32 w-full"
+                    />
                     <p className="truncate px-2 py-1.5 text-xs text-muted-foreground">
                       {att.caption ?? att.kind}
                     </p>

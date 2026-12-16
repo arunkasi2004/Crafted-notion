@@ -23,6 +23,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { VirtualList } from '@/components/ui/virtual-list';
 import { useAuth } from '@/features/auth/authContext';
 import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
 import { downloadCsvFile } from '@/lib/csv';
@@ -30,7 +31,7 @@ import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { prefetchLeadDetail } from '@/lib/prefetch';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { cn } from '@/lib/utils';
-import { useLeads, useMoveLeadStage } from './hooks';
+import { useInfiniteLeads, useMoveLeadStage } from './hooks';
 import { LEAD_STAGES, STAGE_BADGE_STYLES, type LeadRow, type LeadStage } from './schemas';
 
 const CsvImportModal = lazy(() =>
@@ -264,7 +265,14 @@ export function LeadsPage() {
   const { data: settings } = useSettings();
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
   const { data: team = [] } = useTeamProfiles();
-  const { data: leads = [], isLoading } = useLeads(debouncedSearch);
+  const {
+    data: leadPages,
+    isLoading,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteLeads(debouncedSearch);
+  const leads = useMemo(() => leadPages?.pages.flat() ?? [], [leadPages]);
   const { moveStage } = useMoveLeadStage();
 
   const sensors = useSensors(
@@ -539,10 +547,15 @@ export function LeadsPage() {
           </DragOverlay>
         </DndContext>
       ) : (
-        <div className="space-y-3">
-          {filteredLeads.map((lead) => (
+        <VirtualList
+          items={filteredLeads}
+          estimateSize={96}
+          getItemKey={(lead) => lead.id}
+          hasNextPage={hasNextPage}
+          isFetchingNextPage={isFetchingNextPage}
+          onLoadMore={() => void fetchNextPage()}
+          renderItem={(lead) => (
             <Card
-              key={lead.id}
               onMouseEnter={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
               onTouchStart={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
             >
@@ -587,8 +600,8 @@ export function LeadsPage() {
                 </div>
               </CardContent>
             </Card>
-          ))}
-        </div>
+          )}
+        />
       )}
 
       {newOpen && (

@@ -14,6 +14,7 @@ import { SlidingTabs } from '@/components/ui/motion';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { VirtualList } from '@/components/ui/virtual-list';
 import { useAuth } from '@/features/auth/authContext';
 import { useProjects } from '@/features/projects/hooks';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
@@ -27,10 +28,10 @@ const MaterialEstimatorModal = lazy(() =>
 );
 import {
   useDeliveries,
+  useInfiniteProducts,
+  useInfinitePurchaseOrders,
   useMarkDeliveryReceived,
-  useProducts,
   useProjectOrderSummaries,
-  usePurchaseOrders,
   useVendors,
 } from './hooks';
 import {
@@ -69,8 +70,22 @@ export function OrdersPage() {
   const [selectedPo, setSelectedPo] = useState<PurchaseOrderRow | null>(null);
 
   const { data: vendors = [] } = useVendors();
-  const { data: products = [], isLoading: productsLoading } = useProducts(debouncedSearch);
-  const { data: purchaseOrders = [], isLoading: posLoading } = usePurchaseOrders();
+  const {
+    data: productPages,
+    isLoading: productsLoading,
+    hasNextPage: productsHasNext,
+    isFetchingNextPage: productsFetchingNext,
+    fetchNextPage: fetchNextProducts,
+  } = useInfiniteProducts(debouncedSearch);
+  const products = useMemo(() => productPages?.pages.flat() ?? [], [productPages]);
+  const {
+    data: poPages,
+    isLoading: posLoading,
+    hasNextPage: posHasNext,
+    isFetchingNextPage: posFetchingNext,
+    fetchNextPage: fetchNextPos,
+  } = useInfinitePurchaseOrders();
+  const purchaseOrders = useMemo(() => poPages?.pages.flat() ?? [], [poPages]);
   const { data: orderSummaries = [] } = useProjectOrderSummaries();
   const { data: deliveries = [] } = useDeliveries();
   const { data: projects = [] } = useProjects('');
@@ -541,44 +556,64 @@ export function OrdersPage() {
                 </table>
               </div>
 
-              {/* Mobile Stacked Cards */}
-              <div className="space-y-3 md:hidden">
-                {purchaseOrders.map((po) => (
-                  <Card key={po.id}>
-                    <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-foreground">{po.po_number}</span>
-                          <Badge>{po.status}</Badge>
-                          <Badge variant={po.payment_status === 'Paid' ? 'success' : 'outline'}>
-                            {po.payment_status}
-                          </Badge>
+              {/* Mobile Stacked Cards (virtualized >30 rows, 50/page) */}
+              <div className="md:hidden">
+                <VirtualList
+                  items={purchaseOrders}
+                  estimateSize={124}
+                  getItemKey={(po) => po.id}
+                  hasNextPage={posHasNext}
+                  isFetchingNextPage={posFetchingNext}
+                  onLoadMore={() => void fetchNextPos()}
+                  renderItem={(po) => (
+                    <Card>
+                      <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-foreground">{po.po_number}</span>
+                            <Badge>{po.status}</Badge>
+                            <Badge variant={po.payment_status === 'Paid' ? 'success' : 'outline'}>
+                              {po.payment_status}
+                            </Badge>
+                          </div>
+                          <p className="text-sm text-muted-foreground">
+                            {po.vendors?.name ?? 'Vendor'}
+                            {po.projects?.name ? ` · ${po.projects.name}` : ''} · Expected:{' '}
+                            {po.expected_delivery_date ?? 'TBD'}
+                          </p>
                         </div>
-                        <p className="text-sm text-muted-foreground">
-                          {po.vendors?.name ?? 'Vendor'}
-                          {po.projects?.name ? ` · ${po.projects.name}` : ''} · Expected:{' '}
-                          {po.expected_delivery_date ?? 'TBD'}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="font-semibold tabular-nums">
-                          {formatCurrency(po.total_cost, currency)}
-                        </span>
-                        <Button
-                          type="button"
-                          variant={po.payment_status === 'Paid' ? 'outline' : 'secondary'}
-                          onClick={() => void handleTogglePoPaid(po)}
-                        >
-                          {po.payment_status === 'Paid' ? 'Mark Unpaid' : 'Mark Paid'}
-                        </Button>
-                        <Button type="button" variant="outline" onClick={() => setSelectedPo(po)}>
-                          Manage
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
+                        <div className="flex items-center gap-3">
+                          <span className="font-semibold tabular-nums">
+                            {formatCurrency(po.total_cost, currency)}
+                          </span>
+                          <Button
+                            type="button"
+                            variant={po.payment_status === 'Paid' ? 'outline' : 'secondary'}
+                            onClick={() => void handleTogglePoPaid(po)}
+                          >
+                            {po.payment_status === 'Paid' ? 'Mark Unpaid' : 'Mark Paid'}
+                          </Button>
+                          <Button type="button" variant="outline" onClick={() => setSelectedPo(po)}>
+                            Manage
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )}
+                />
               </div>
+              {posHasNext && (
+                <div className="hidden md:flex justify-center pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={posFetchingNext}
+                    onClick={() => void fetchNextPos()}
+                  >
+                    {posFetchingNext ? 'Loading more…' : 'Load 50 more'}
+                  </Button>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -730,50 +765,70 @@ export function OrdersPage() {
                 </table>
               </div>
 
-              {/* Mobile Stacked Product Cards */}
-              <div className="grid gap-4 md:hidden">
-                {products.map((p) => (
-                  <Card key={p.id}>
-                    <CardContent className="p-4 space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="font-semibold text-foreground">{p.name}</p>
-                          <p className="text-sm text-muted-foreground">
-                            SKU: {p.sku} · {p.vendors?.name ?? 'No vendor'}
-                          </p>
+              {/* Mobile Stacked Product Cards (virtualized >30 rows, 50/page) */}
+              <div className="md:hidden">
+                <VirtualList
+                  items={products}
+                  estimateSize={132}
+                  getItemKey={(p) => p.id}
+                  hasNextPage={productsHasNext}
+                  isFetchingNextPage={productsFetchingNext}
+                  onLoadMore={() => void fetchNextProducts()}
+                  renderItem={(p) => (
+                    <Card>
+                      <CardContent className="p-4 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="font-semibold text-foreground">{p.name}</p>
+                            <p className="text-sm text-muted-foreground">
+                              SKU: {p.sku} · {p.vendors?.name ?? 'No vendor'}
+                            </p>
+                          </div>
+                          <Badge variant="outline">{p.price_unit}</Badge>
                         </div>
-                        <Badge variant="outline">{p.price_unit}</Badge>
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        Coverage: {p.coverage_per_unit} sq ft/{p.price_unit} · Waste: {p.waste_percent}%
-                        {p.finish ? ` · ${p.finish}` : ''}
-                      </p>
-                      <div className="flex flex-wrap gap-4 pt-2 border-t border-border text-sm">
-                        {canReadTrade && (
-                          <span>
-                            Trade:{' '}
-                            <strong className="tabular-nums">
-                              {p.trade_cost !== null && p.trade_cost !== undefined
-                                ? formatCurrency(p.trade_cost, currency)
-                                : '—'}
-                            </strong>
-                          </span>
-                        )}
-                        {canReadRetail && (
-                          <span>
-                            Retail:{' '}
-                            <strong className="tabular-nums">
-                              {p.retail_price !== null && p.retail_price !== undefined
-                                ? formatCurrency(p.retail_price, currency)
-                                : '—'}
-                            </strong>
-                          </span>
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
+                        <p className="text-sm text-muted-foreground">
+                          Coverage: {p.coverage_per_unit} sq ft/{p.price_unit} · Waste: {p.waste_percent}%
+                          {p.finish ? ` · ${p.finish}` : ''}
+                        </p>
+                        <div className="flex flex-wrap gap-4 pt-2 border-t border-border text-sm">
+                          {canReadTrade && (
+                            <span>
+                              Trade:{' '}
+                              <strong className="tabular-nums">
+                                {p.trade_cost !== null && p.trade_cost !== undefined
+                                  ? formatCurrency(p.trade_cost, currency)
+                                  : '—'}
+                              </strong>
+                            </span>
+                          )}
+                          {canReadRetail && (
+                            <span>
+                              Retail:{' '}
+                              <strong className="tabular-nums">
+                                {p.retail_price !== null && p.retail_price !== undefined
+                                  ? formatCurrency(p.retail_price, currency)
+                                  : '—'}
+                              </strong>
+                            </span>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )}
+                />
               </div>
+              {productsHasNext && (
+                <div className="hidden md:flex justify-center pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={productsFetchingNext}
+                    onClick={() => void fetchNextProducts()}
+                  >
+                    {productsFetchingNext ? 'Loading more…' : 'Load 50 more'}
+                  </Button>
+                </div>
+              )}
             </>
           )}
         </div>

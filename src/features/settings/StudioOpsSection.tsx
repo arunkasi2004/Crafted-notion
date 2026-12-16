@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Bell, Database, Download, History } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { VirtualList } from '@/components/ui/virtual-list';
 import { useAuth } from '@/features/auth/authContext';
 import { DEFAULT_SETTINGS, useSettings } from './hooks';
 import { downloadCsvFile } from '@/lib/csv';
@@ -105,14 +106,23 @@ export function StudioOpsSection() {
     enabled: Boolean(isOwner && isSupabaseConfigured),
   });
 
-  const { data: auditRows = [] } = useQuery({
-    queryKey: ['audit_log', 'recent'],
-    queryFn: async () => {
+  const {
+    data: auditPages,
+    hasNextPage: auditHasNextPage,
+    isFetchingNextPage: auditFetchingNext,
+    fetchNextPage: fetchNextAuditPage,
+  } = useInfiniteQuery({
+    queryKey: ['audit_log', 'paged'],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const pageSize = 50;
+      const from = pageParam * pageSize;
+      const to = from + pageSize - 1;
       const { data, error } = await supabase
         .from('audit_log')
         .select('id, table_name, action, field_name, old_value, new_value, created_at')
         .order('created_at', { ascending: false })
-        .limit(30);
+        .range(from, to);
       if (error) throw error;
       return (data ?? []) as Array<{
         id: string;
@@ -124,8 +134,11 @@ export function StudioOpsSection() {
         created_at: string;
       }>;
     },
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length === 50 ? allPages.length : undefined,
     enabled: Boolean(isOwner && isSupabaseConfigured),
   });
+  const auditRows = useMemo(() => auditPages?.pages.flat() ?? [], [auditPages]);
 
   const exportTableCsv = async (table: string) => {
     setExportingTable(table);
@@ -323,7 +336,7 @@ export function StudioOpsSection() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <History className="h-5 w-5 text-primary" />
-                <span>Audit Trail (Recent 30 Changes)</span>
+                <span>Audit Trail ({auditRows.length} loaded)</span>
               </CardTitle>
               <CardDescription>
                 Trigger-recorded changes across studio records. Entries cannot be modified or deleted.
@@ -333,12 +346,17 @@ export function StudioOpsSection() {
               {auditRows.length === 0 ? (
                 <p className="text-base text-muted-foreground">No audit entries recorded yet.</p>
               ) : (
-                <div className="divide-y divide-border rounded-lg border border-border max-h-96 overflow-y-auto">
-                  {auditRows.map((row) => (
-                    <div
-                      key={row.id}
-                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm"
-                    >
+                <VirtualList
+                  items={auditRows}
+                  estimateSize={66}
+                  virtualizeThreshold={25}
+                  maxHeightClassName="h-96"
+                  getItemKey={(row) => row.id}
+                  hasNextPage={auditHasNextPage}
+                  isFetchingNextPage={auditFetchingNext}
+                  onLoadMore={() => void fetchNextAuditPage()}
+                  renderItem={(row) => (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-4 py-2.5 text-sm">
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
                           <Badge variant="neutral">{row.action}</Badge>
@@ -357,8 +375,8 @@ export function StudioOpsSection() {
                         {formatDateTimeToSecond(row.created_at, tz)}
                       </span>
                     </div>
-                  ))}
-                </div>
+                  )}
+                />
               )}
             </CardContent>
           </Card>

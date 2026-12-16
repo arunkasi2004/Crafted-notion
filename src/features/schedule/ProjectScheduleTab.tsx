@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StorageImage } from '@/components/ui/storage-image';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
 import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
@@ -67,7 +68,6 @@ export function ProjectScheduleTab({
 
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [punchModalOpen, setPunchModalOpen] = useState(false);
-  const [punchUrls, setPunchUrls] = useState<Record<string, string>>({});
   const [tick, setTick] = useState(Date.now());
 
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
@@ -81,21 +81,6 @@ export function ProjectScheduleTab({
     const id = window.setInterval(() => setTick(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [runningEntry]);
-
-  useEffect(() => {
-    const withPhotos = punchItems.filter((p) => p.photo_path);
-    if (withPhotos.length === 0) return;
-    Promise.all(
-      withPhotos.map(async (p) => {
-        const { data } = await supabase.storage
-          .from('studio-files')
-          .createSignedUrl(p.photo_path!, 3600);
-        return [p.id, data?.signedUrl ?? ''] as const;
-      })
-    ).then((pairs) => {
-      setPunchUrls(Object.fromEntries(pairs.filter(([, u]) => Boolean(u))));
-    });
-  }, [punchItems]);
 
   const taskForm = useForm<TaskFormInput>({
     resolver: zodResolver(taskFormSchema),
@@ -378,11 +363,14 @@ export function ProjectScheduleTab({
                 className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border p-4"
               >
                 <div className="flex items-start gap-3">
-                  {p.photo_path && punchUrls[p.id] && (
-                    <img
-                      src={punchUrls[p.id]}
+                  {p.photo_path && (
+                    <StorageImage
+                      path={p.photo_path}
                       alt={p.title}
-                      className="h-16 w-16 rounded-md border border-border object-cover shrink-0"
+                      width={128}
+                      height={128}
+                      thumbWidth={200}
+                      className="h-16 w-16 rounded-md border border-border shrink-0"
                     />
                   )}
                   <div>

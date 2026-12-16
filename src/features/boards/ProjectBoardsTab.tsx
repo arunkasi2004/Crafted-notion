@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Download, ExternalLink, Palette, Plus, Upload } from 'lucide-react';
 import { toast } from 'sonner';
@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StorageImage } from '@/components/ui/storage-image';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
 import { useProducts } from '@/features/orders/hooks';
@@ -65,7 +66,6 @@ export function ProjectBoardsTab({
   const [selectionInput, setSelectionInput] = useState<
     Record<string, { product_id: string; quantity: string }>
   >({});
-  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
 
   const { data: boards = [], isLoading } = useQuery({
     queryKey: ['boards', projectId],
@@ -111,20 +111,6 @@ export function ProjectBoardsTab({
     },
     enabled: boardIds.length > 0,
   });
-
-  useEffect(() => {
-    if (boardAttachments.length === 0) return;
-    Promise.all(
-      boardAttachments.map(async (att) => {
-        const { data } = await supabase.storage
-          .from('studio-files')
-          .createSignedUrl(att.storage_path, 3600);
-        return [att.id, data?.signedUrl ?? ''] as const;
-      })
-    ).then((entries) => {
-      setSignedUrls(Object.fromEntries(entries.filter(([, u]) => Boolean(u))));
-    });
-  }, [boardAttachments]);
 
   const handleCreateBoard = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -380,15 +366,13 @@ export function ProjectBoardsTab({
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                       {boardImgs.map((img) => (
                         <div key={img.id} className="overflow-hidden rounded-md border border-border">
-                          {signedUrls[img.id] ? (
-                            <img
-                              src={signedUrls[img.id]}
-                              alt={img.caption ?? 'Board inspiration'}
-                              className="h-24 w-full object-cover"
-                            />
-                          ) : (
-                            <Skeleton className="h-24 w-full" />
-                          )}
+                          <StorageImage
+                            path={img.storage_path}
+                            alt={img.caption ?? 'Board inspiration'}
+                            width={400}
+                            height={240}
+                            className="h-24 w-full"
+                          />
                         </div>
                       ))}
                     </div>

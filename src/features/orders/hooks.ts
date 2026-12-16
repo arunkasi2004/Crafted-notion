@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
@@ -26,6 +26,91 @@ export function useVendors() {
     },
     staleTime: QUERY_STALE.REFERENCE,
     enabled: isSupabaseConfigured,
+  });
+}
+
+export const ORDERS_PAGE_SIZE = 50;
+
+export function useInfiniteProducts(search = '') {
+  const { profile } = useAuth();
+  const role = profile?.role;
+
+  return useInfiniteQuery({
+    queryKey: ['products', 'paged', role, search],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const from = pageParam * ORDERS_PAGE_SIZE;
+      const to = from + ORDERS_PAGE_SIZE - 1;
+      let query = supabase
+        .from('products')
+        .select('*, vendors(name)')
+        .is('archived_at', null)
+        .order('name', { ascending: true })
+        .range(from, to);
+
+      if (search.trim()) {
+        const term = `%${search.trim()}%`;
+        query = query.or(`name.ilike.${term},sku.ilike.${term},category.ilike.${term}`);
+      }
+
+      const { data: prodData, error } = await query;
+      if (error) throw error;
+      const rows = (prodData ?? []) as ProductRow[];
+      const canReadPrices = role === 'owner' || role === 'manager';
+
+      const [tradeRes, retailRes] = await Promise.all([
+        canReadPrices
+          ? supabase.from('current_product_trade_prices').select('product_id, unit_cost')
+          : Promise.resolve({ data: [] as Array<{ product_id: string; unit_cost: number }> }),
+        canReadPrices
+          ? supabase.from('current_product_retail_prices').select('product_id, unit_price')
+          : Promise.resolve({ data: [] as Array<{ product_id: string; unit_price: number }> }),
+      ]);
+
+      const tradeMap = new Map(
+        (tradeRes.data ?? []).map((t) => [t.product_id, Number(t.unit_cost)])
+      );
+      const retailMap = new Map(
+        (retailRes.data ?? []).map((r) => [r.product_id, Number(r.unit_price)])
+      );
+
+      return rows.map((p) => ({
+        ...p,
+        trade_cost: tradeMap.get(p.id) ?? null,
+        retail_price: retailMap.get(p.id) ?? null,
+      }));
+    },
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length === ORDERS_PAGE_SIZE ? allPages.length : undefined,
+    staleTime: QUERY_STALE.REFERENCE,
+    placeholderData: keepPreviousData,
+    enabled: Boolean(role && isSupabaseConfigured),
+  });
+}
+
+export function useInfinitePurchaseOrders() {
+  const { profile } = useAuth();
+  const canReadFullPo = profile?.role === 'owner' || profile?.role === 'manager';
+
+  return useInfiniteQuery({
+    queryKey: ['purchase_orders', 'paged', profile?.role],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const from = pageParam * ORDERS_PAGE_SIZE;
+      const to = from + ORDERS_PAGE_SIZE - 1;
+      const { data, error } = await supabase
+        .from('purchase_orders')
+        .select('*, vendors(name, email), projects(name)')
+        .is('archived_at', null)
+        .order('created_at', { ascending: false })
+        .range(from, to);
+      if (error) throw error;
+      return (data ?? []) as PurchaseOrderRow[];
+    },
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length === ORDERS_PAGE_SIZE ? allPages.length : undefined,
+    placeholderData: keepPreviousData,
+    enabled: Boolean(canReadFullPo && isSupabaseConfigured),
   });
 }
 

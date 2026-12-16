@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StorageImage } from '@/components/ui/storage-image';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
@@ -41,7 +42,6 @@ export function SiteVisitPage() {
   const [unitOverride, setUnitOverride] = useState<'sqft' | 'sqm' | null>(null);
   const [revisitOpen, setRevisitOpen] = useState(false);
   const [revisitReason, setRevisitReason] = useState('');
-  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const { visitQuery, roomsQuery, attachmentsQuery } = useVisitDetail(id);
@@ -63,25 +63,6 @@ export function SiteVisitPage() {
 
   const unit = unitOverride ?? settings?.measurement_unit ?? 'sqft';
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
-
-  useEffect(() => {
-    if (attachments.length === 0) return;
-    let active = true;
-    Promise.all(
-      attachments.map(async (att) => {
-        const { data } = await supabase.storage
-          .from('studio-files')
-          .createSignedUrl(att.storage_path, 3600);
-        return [att.id, data?.signedUrl ?? ''] as const;
-      })
-    ).then((entries) => {
-      if (!active) return;
-      setSignedUrls(Object.fromEntries(entries.filter(([, url]) => Boolean(url))));
-    });
-    return () => {
-      active = false;
-    };
-  }, [attachments]);
 
   const {
     register,
@@ -530,15 +511,13 @@ export function SiteVisitPage() {
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {attachments.map((att) => (
                     <div key={att.id} className="overflow-hidden rounded-lg border border-border">
-                      {signedUrls[att.id] ? (
-                        <img
-                          src={signedUrls[att.id]}
-                          alt={att.caption ?? 'Site photo'}
-                          className="h-28 w-full object-cover"
-                        />
-                      ) : (
-                        <Skeleton className="h-28 w-full" />
-                      )}
+                      <StorageImage
+                        path={att.storage_path}
+                        alt={att.caption ?? 'Site photo'}
+                        width={400}
+                        height={240}
+                        className="h-28 w-full"
+                      />
                       <div className="px-2 py-1.5 text-xs text-muted-foreground flex justify-between">
                         <span>{att.kind}</span>
                         <span>

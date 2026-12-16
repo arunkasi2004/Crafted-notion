@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Archive, Download, Pencil, Plus, Search } from 'lucide-react';
@@ -9,11 +9,12 @@ import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { VirtualList } from '@/components/ui/virtual-list';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
 import { downloadCsvFile } from '@/lib/csv';
 import { formatDateTimeToSecond } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
-import { useArchiveClient, useClients, useSaveClient } from './hooks';
+import { useArchiveClient, useInfiniteClients, useSaveClient } from './hooks';
 import { clientFormSchema, type ClientFormInput, type ClientRow } from './schemas';
 
 export function ClientsPage() {
@@ -24,7 +25,17 @@ export function ClientsPage() {
   const [showMore, setShowMore] = useState(false);
 
   const { data: settings } = useSettings();
-  const { data: clients = [], isLoading } = useClients(debouncedSearch);
+  const {
+    data: clientPages,
+    isLoading,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteClients(debouncedSearch);
+  const clients = useMemo(
+    () => clientPages?.pages.flat() ?? [],
+    [clientPages]
+  );
   const saveClient = useSaveClient();
   const archiveClient = useArchiveClient();
 
@@ -147,45 +158,53 @@ export function ClientsPage() {
         </Card>
       ) : (
         <>
-          {/* Mobile stacked cards */}
-          <div className="space-y-3 md:hidden">
-            {clients.map((c) => (
-              <Card key={c.id}>
-                <CardContent className="p-4 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-semibold text-foreground">{c.name}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {c.phone || c.email || 'No contact info'}
-                      </p>
+          {/* Mobile stacked cards (virtualized when > 30 rows, 50/page) */}
+          <div className="md:hidden">
+            <VirtualList
+              items={clients}
+              estimateSize={108}
+              getItemKey={(c) => c.id}
+              hasNextPage={hasNextPage}
+              isFetchingNextPage={isFetchingNextPage}
+              onLoadMore={() => void fetchNextPage()}
+              renderItem={(c) => (
+                <Card>
+                  <CardContent className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-foreground">{c.name}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {c.phone || c.email || 'No contact info'}
+                        </p>
+                      </div>
+                      <div className="flex gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Edit ${c.name}`}
+                          onClick={() => openEdit(c)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Archive ${c.name}`}
+                          onClick={() => archiveClient.mutate(c.id)}
+                        >
+                          <Archive className="h-4 w-4" />
+                        </Button>
+                      </div>
                     </div>
-                    <div className="flex gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Edit ${c.name}`}
-                        onClick={() => openEdit(c)}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Archive ${c.name}`}
-                        onClick={() => archiveClient.mutate(c.id)}
-                      >
-                        <Archive className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                  {c.site_address && (
-                    <p className="text-sm text-muted-foreground">{c.site_address}</p>
-                  )}
-                </CardContent>
-              </Card>
-            ))}
+                    {c.site_address && (
+                      <p className="text-sm text-muted-foreground">{c.site_address}</p>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+            />
           </div>
 
           {/* Desktop table */}
@@ -240,6 +259,18 @@ export function ClientsPage() {
               </tbody>
             </table>
           </div>
+          {hasNextPage && (
+            <div className="hidden md:flex justify-center pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isFetchingNextPage}
+                onClick={() => void fetchNextPage()}
+              >
+                {isFetchingNextPage ? 'Loading more…' : 'Load 50 more'}
+              </Button>
+            </div>
+          )}
         </>
       )}
 
