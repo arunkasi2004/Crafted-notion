@@ -101,7 +101,7 @@ export function PublicEnquiryPage() {
     <main className="min-h-screen bg-background px-4 py-8 md:py-12">
       <div className="mx-auto max-w-xl space-y-6">
         <div className="flex justify-center">
-          <CraftedNotionLogo variant="light" />
+          <CraftedNotionLogo variant="auto" />
         </div>
 
         <Card>

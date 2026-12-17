@@ -152,7 +152,7 @@ export function PublicProposalPage() {
     return (
       <main className="mx-auto max-w-xl px-4 py-16 text-center space-y-6">
         <div className="flex justify-center">
-          <CraftedNotionLogo variant="light" />
+          <CraftedNotionLogo variant="auto" />
         </div>
         <Card>
           <CardContent className="py-10">
@@ -176,7 +176,7 @@ export function PublicProposalPage() {
     <main className="min-h-screen bg-background px-4 py-8 md:py-12">
       <div className="mx-auto max-w-3xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <CraftedNotionLogo variant="light" />
+          <CraftedNotionLogo variant="auto" />
           <Badge>{proposal.status}</Badge>
         </div>
 

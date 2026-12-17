@@ -8,8 +8,8 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default: 'border-primary/25 bg-accent text-accent-foreground',
-        success: 'border-emerald-200 bg-emerald-50 text-emerald-900',
-        warning: 'border-amber-200 bg-amber-50 text-amber-900',
+        success: 'border-foreground/20 bg-foreground text-background',
+        warning: 'border-primary/40 bg-accent text-primary',
         neutral: 'border-border bg-secondary text-secondary-foreground',
         outline: 'border-border bg-card text-foreground',
       },

@@ -204,9 +204,9 @@ export function TodayPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {isStudioAdmin && (
-            <div className="flex rounded-md border border-border bg-card p-0.5">
+            <div className="inline-flex items-center gap-1 rounded-full border border-border bg-card p-1">
               <Button
                 type="button"
                 size="sm"

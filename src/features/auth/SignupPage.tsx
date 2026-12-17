@@ -67,7 +67,7 @@ export function SignupPage() {
     <main className="flex min-h-screen flex-col items-center justify-center bg-background px-4 py-10">
       <div className="w-full max-w-md space-y-6">
         <div className="flex justify-center">
-          <CraftedNotionLogo variant="light" />
+          <CraftedNotionLogo variant="auto" />
         </div>
 
         <Card>

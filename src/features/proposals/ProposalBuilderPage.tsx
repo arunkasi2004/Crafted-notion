@@ -405,7 +405,7 @@ export function ProposalBuilderPage() {
       </div>
 
       {!isDraft && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+        <div className="rounded-xl border border-primary/30 bg-accent p-4 text-sm text-accent-foreground">
           This proposal version is <strong>{proposal.status}</strong> and frozen against edits. Click{' '}
           <strong>New draft version</strong> to revise pricing or scope.
         </div>

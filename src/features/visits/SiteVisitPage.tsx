@@ -291,12 +291,12 @@ export function SiteVisitPage() {
             <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Site Visit</h1>
             <Badge>{visit.status}</Badge>
             {pendingCount > 0 || !online ? (
-              <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-900">
+              <Badge variant="warning">
                 <CloudOff className="mr-1 h-3.5 w-3.5" />
                 Waiting to sync ({pendingCount})
               </Badge>
             ) : (
-              <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-900">
+              <Badge variant="success">
                 <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
                 Synced
               </Badge>

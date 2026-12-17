@@ -13,13 +13,13 @@ export const LEAD_STAGES = [
 export type LeadStage = (typeof LEAD_STAGES)[number];
 
 export const STAGE_BADGE_STYLES: Record<LeadStage, string> = {
-  'New enquiry': 'border-sky-200 bg-sky-50 text-sky-900',
-  Contacted: 'border-indigo-200 bg-indigo-50 text-indigo-900',
-  'Site visit booked': 'border-amber-200 bg-amber-50 text-amber-900',
-  'Site visit done': 'border-orange-200 bg-orange-50 text-orange-900',
-  'Proposal sent': 'border-purple-200 bg-purple-50 text-purple-900',
-  Won: 'border-emerald-200 bg-emerald-50 text-emerald-900',
-  Lost: 'border-neutral-300 bg-neutral-100 text-neutral-700',
+  'New enquiry': 'border-primary/40 bg-accent text-primary',
+  Contacted: 'border-border bg-secondary text-foreground',
+  'Site visit booked': 'border-foreground/25 bg-card text-foreground',
+  'Site visit done': 'border-foreground/35 bg-secondary text-foreground',
+  'Proposal sent': 'border-primary/50 bg-accent text-primary',
+  Won: 'border-foreground bg-foreground text-background',
+  Lost: 'border-border bg-muted text-muted-foreground',
 };
 
 export const quickLeadSchema = z

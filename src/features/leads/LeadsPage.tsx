@@ -416,7 +416,7 @@ export function LeadsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <Button
             type="button"
             variant="outline"
@@ -484,7 +484,7 @@ export function LeadsPage() {
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {(
             [
               ['all', 'All'],
@@ -503,7 +503,7 @@ export function LeadsPage() {
             </Button>
           ))}
 
-          <div className="flex rounded-md border border-border bg-card p-0.5">
+          <div className="inline-flex items-center gap-1 rounded-full border border-border bg-card p-1">
             <Button
               type="button"
               variant={viewMode === 'board' ? 'secondary' : 'ghost'}
@@ -627,7 +627,7 @@ export function LeadsPage() {
             >
               <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
                 <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                     <Link
                       to={`/leads/${lead.id}`}
                       onFocus={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}

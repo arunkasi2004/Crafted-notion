@@ -17,6 +17,9 @@ All notable changes to **Crafted Notion - Studio CRM** are documented in this fi
 - Hid `Rough Budget` target mapping in `CsvImportModal` for `designer` role so CSV imports comply with strict zero-money RLS.
 
 - Portal-rendered `<Modal>` (`createPortal` to `document.body` at `z-[100]` with scroll-lock), `overflow-x-clip` shell with `md:sticky` collapsible desktop sidebar (`mx-auto h-11 w-11` collapsed pills), non-trapping `cn-page-enter` animations (`transform: none` end state), and outside-click/`Escape` dismissal on `NotificationsBell` so dialogs and popovers never clip under the sticky header on any page.
+- Faithful `CraftedNotionLogo` (`src/components/brand/CraftedNotionLogo.tsx`) matching the shared red `t` vertical stem & open architectural brackets in `Inter`, plus `CraftedNotionMark` for collapsed/mobile headers.
+- Dark & Light theme support (`src/lib/theme.tsx` + `.dark` CSS tokens + `.dark .cn-calendar`) using strictly the logo palette (`#0A0A0A` black, `#141414` charcoal cards, `#FFFFFF` white ink, `#D9232A` Crafted Red accent) across badges, lead stages, and FullCalendar.
+- Aligned mobile top bar and bottom navigation bar (`AppShell.tsx`), rounded-full segmented controls on Today (`My work | Studio-wide`) and Leads (`Board | List`), and clean mobile action-bar wrapping.
 
 ## [0.9.0] - Performance & Smoothness Pass
 

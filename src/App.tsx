@@ -6,6 +6,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AuthProvider } from '@/features/auth/AuthProvider';
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute';
 import { queryClient } from '@/lib/queryClient';
+import { ThemeProvider } from '@/lib/theme';
+import { useTheme } from '@/lib/themeContext';
 
 const AppShell = lazy(() =>
   import('@/components/layout/AppShell').then((m) => ({ default: m.AppShell }))
@@ -82,53 +84,62 @@ function RouteFallback() {
   );
 }
 
+function AppShellRoutes() {
+  const { theme } = useTheme();
+  return (
+    <BrowserRouter>
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignupPage />} />
+          <Route path="/enquiry/:formId" element={<PublicEnquiryPage />} />
+          <Route path="/p/:token" element={<PublicProposalPage />} />
+          <Route path="/a/:token" element={<PublicApprovalPage />} />
+
+          <Route
+            element={
+              <ProtectedRoute>
+                <AppShell />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<Navigate to="/today" replace />} />
+            <Route path="/today" element={<TodayPage />} />
+            <Route path="/leads" element={<LeadsPage />} />
+            <Route path="/leads/:id" element={<LeadDetailPage />} />
+            <Route path="/visits/:id" element={<SiteVisitPage />} />
+            <Route path="/clients" element={<ClientsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/projects/:id" element={<ProjectDetailPage />} />
+            <Route
+              path="/projects/:projectId/proposals/:proposalId"
+              element={<ProposalBuilderPage />}
+            />
+            <Route path="/orders" element={<OrdersPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
+          </Route>
+
+          <Route path="*" element={<Navigate to="/today" replace />} />
+        </Routes>
+      </Suspense>
+      <Toaster position="bottom-right" duration={10_000} theme={theme} richColors />
+      <Suspense fallback={null}>
+        <PwaUpdateToast />
+      </Suspense>
+    </BrowserRouter>
+  );
+}
+
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <BrowserRouter>
-          <Suspense fallback={<RouteFallback />}>
-            <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/signup" element={<SignupPage />} />
-              <Route path="/enquiry/:formId" element={<PublicEnquiryPage />} />
-              <Route path="/p/:token" element={<PublicProposalPage />} />
-              <Route path="/a/:token" element={<PublicApprovalPage />} />
-
-              <Route
-                element={
-                  <ProtectedRoute>
-                    <AppShell />
-                  </ProtectedRoute>
-                }
-              >
-                <Route index element={<Navigate to="/today" replace />} />
-                <Route path="/today" element={<TodayPage />} />
-                <Route path="/leads" element={<LeadsPage />} />
-                <Route path="/leads/:id" element={<LeadDetailPage />} />
-                <Route path="/visits/:id" element={<SiteVisitPage />} />
-                <Route path="/clients" element={<ClientsPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
-                <Route path="/projects" element={<ProjectsPage />} />
-                <Route path="/projects/:id" element={<ProjectDetailPage />} />
-                <Route
-                  path="/projects/:projectId/proposals/:proposalId"
-                  element={<ProposalBuilderPage />}
-                />
-                <Route path="/orders" element={<OrdersPage />} />
-                <Route path="/reports" element={<ReportsPage />} />
-              </Route>
-
-              <Route path="*" element={<Navigate to="/today" replace />} />
-            </Routes>
-          </Suspense>
-          <Toaster position="bottom-right" duration={10_000} richColors />
-          <Suspense fallback={null}>
-            <PwaUpdateToast />
-          </Suspense>
-        </BrowserRouter>
-      </AuthProvider>
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <AppShellRoutes />
+        </AuthProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }
 

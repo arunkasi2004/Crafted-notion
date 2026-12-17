@@ -47,27 +47,50 @@
 
 @layer base {
   :root {
+    /* Strict Logo Palette Light Mode: Off-White Canvas, Pure White Cards, Obsidian Ink, Crafted Red Accent */
     --background: 0 0% 98%;
-    --foreground: 0 0% 7%;
+    --foreground: 0 0% 4%;
     --card: 0 0% 100%;
-    --card-foreground: 0 0% 7%;
+    --card-foreground: 0 0% 4%;
     --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 7%;
-    /* Single primary accent: Crafted Red (#D9232A) */
+    --popover-foreground: 0 0% 4%;
     --primary: 358 72% 49%;
     --primary-foreground: 0 0% 100%;
     --secondary: 0 0% 94%;
-    --secondary-foreground: 0 0% 12%;
+    --secondary-foreground: 0 0% 9%;
     --muted: 0 0% 94%;
-    --muted-foreground: 0 0% 34%;
-    --accent: 358 85% 96%;
-    --accent-foreground: 358 72% 40%;
+    --muted-foreground: 0 0% 38%;
+    --accent: 358 80% 96%;
+    --accent-foreground: 358 72% 42%;
     --destructive: 358 72% 49%;
     --destructive-foreground: 0 0% 100%;
     --border: 0 0% 89%;
-    --input: 0 0% 85%;
+    --input: 0 0% 84%;
     --ring: 358 72% 49%;
-    --radius: 0.5rem;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    /* Strict Logo Palette Dark Mode: Obsidian Black Canvas, Charcoal Cards, Crisp White Ink, Crafted Red Accent */
+    --background: 0 0% 4%;
+    --foreground: 0 0% 98%;
+    --card: 0 0% 8%;
+    --card-foreground: 0 0% 98%;
+    --popover: 0 0% 9%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 358 76% 52%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 13%;
+    --secondary-foreground: 0 0% 96%;
+    --muted: 0 0% 13%;
+    --muted-foreground: 0 0% 64%;
+    --accent: 358 62% 16%;
+    --accent-foreground: 358 88% 76%;
+    --destructive: 358 76% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 17%;
+    --input: 0 0% 22%;
+    --ring: 358 76% 52%;
   }
 
   html {
@@ -256,7 +279,45 @@
 .cn-calendar .fc-monarch-AVD {
   font-family: "Fraunces", Georgia, serif;
   letter-spacing: -0.02em;
-  color: #111111;
+  color: #0a0a0a;
+}
+
+.dark .cn-calendar {
+  --fc-monarch-primary: #e0282f;
+  --fc-monarch-primary-foreground: #ffffff;
+  --fc-monarch-primary-over: #ef4444;
+  --fc-monarch-primary-down: #b91c22;
+  --fc-monarch-secondary: #fafafa;
+  --fc-monarch-secondary-foreground: #0a0a0a;
+  --fc-monarch-secondary-over: #e5e5e5;
+  --fc-monarch-secondary-down: #d4d4d4;
+  --fc-monarch-tertiary: #212121;
+  --fc-monarch-tertiary-foreground: #fafafa;
+  --fc-monarch-event: #fafafa;
+  --fc-monarch-event-contrast: #0a0a0a;
+  --fc-monarch-highlight: rgba(224, 40, 47, 0.16);
+  --fc-monarch-now: #e0282f;
+  --fc-monarch-selected: #fafafa;
+  --fc-monarch-selected-foreground: #0a0a0a;
+  --fc-monarch-selected-over: #e5e5e5;
+  --fc-monarch-selected-down: #d4d4d4;
+  --fc-monarch-outline: #e0282f;
+  --fc-monarch-background: #141414;
+  --fc-monarch-popover: #171717;
+  --fc-monarch-faint: #0f0f0f;
+  --fc-monarch-muted: #1f1f1f;
+  --fc-monarch-strong: #2b2b2b;
+  --fc-monarch-stronger: #383838;
+  --fc-monarch-strongest: #525252;
+  --fc-monarch-foreground: #fafafa;
+  --fc-monarch-faint-foreground: #737373;
+  --fc-monarch-muted-foreground: #a3a3a3;
+  --fc-monarch-border: #2b2b2b;
+  --fc-monarch-strong-border: #404040;
+}
+
+.dark .cn-calendar .fc-monarch-AVD {
+  color: #fafafa;
 }
 
 @media (max-width: 639px) {

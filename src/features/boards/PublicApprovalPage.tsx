@@ -184,7 +184,7 @@ export function PublicApprovalPage() {
     return (
       <main className="mx-auto max-w-xl px-4 py-16 text-center space-y-6">
         <div className="flex justify-center">
-          <CraftedNotionLogo variant="light" />
+          <CraftedNotionLogo variant="auto" />
         </div>
         <Card>
           <CardContent className="py-10">
@@ -206,7 +206,7 @@ export function PublicApprovalPage() {
       <main className="min-h-screen bg-background px-4 py-8 md:py-12">
         <div className="mx-auto max-w-2xl space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <CraftedNotionLogo variant="light" />
+            <CraftedNotionLogo variant="auto" />
             <Badge variant={co.status === 'Approved' ? 'default' : 'outline'}>
               Change Order · {co.status}
             </Badge>
@@ -257,7 +257,7 @@ export function PublicApprovalPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               {doneMessage && (
-                <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+                <div className="flex items-center gap-2 rounded-xl border border-foreground/20 bg-secondary p-3 text-sm text-foreground">
                   <CheckCircle2 className="h-5 w-5 shrink-0" />
                   <span>{doneMessage}</span>
                 </div>
@@ -326,7 +326,7 @@ export function PublicApprovalPage() {
     <main className="min-h-screen bg-background px-4 py-8 md:py-12">
       <div className="mx-auto max-w-3xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <CraftedNotionLogo variant="light" />
+          <CraftedNotionLogo variant="auto" />
           <Badge variant="outline">Design Approval</Badge>
         </div>
 
@@ -401,7 +401,7 @@ export function PublicApprovalPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             {doneMessage && (
-              <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+              <div className="flex items-center gap-2 rounded-xl border border-foreground/20 bg-secondary p-3 text-sm text-foreground">
                 <CheckCircle2 className="h-5 w-5 shrink-0" />
                 <span>{doneMessage}</span>
               </div>

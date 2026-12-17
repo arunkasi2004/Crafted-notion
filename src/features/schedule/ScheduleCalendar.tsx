@@ -141,15 +141,15 @@ export function ScheduleCalendar({ projectId }: ScheduleCalendarProps) {
         {/* Studio Desk Legend & Count */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#111111]" aria-hidden="true" />
+            <span className="h-2.5 w-2.5 rounded-full bg-foreground" aria-hidden="true" />
             Site visit
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#D9232A]" aria-hidden="true" />
+            <span className="h-2.5 w-2.5 rounded-full bg-primary" aria-hidden="true" />
             Install
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#D4D4D8]" aria-hidden="true" />
+            <span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/45" aria-hidden="true" />
             Task / Meeting
           </span>
           <Badge variant="neutral">{events.length} scheduled</Badge>

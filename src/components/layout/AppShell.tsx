@@ -6,15 +6,17 @@ import {
   Briefcase,
   CalendarCheck,
   LogOut,
+  Moon,
   Package,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
   Settings,
+  Sun,
   Users,
   UserSquare2,
 } from 'lucide-react';
-import { CraftedNotionLogo } from '@/components/brand/CraftedNotionLogo';
+import { CraftedNotionLogo, CraftedNotionMark } from '@/components/brand/CraftedNotionLogo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PageTransition } from '@/components/ui/motion';
@@ -22,6 +24,7 @@ import { useAuth } from '@/features/auth/authContext';
 import { NotificationsBell } from '@/features/today/NotificationsBell';
 import { formatRoleLabel } from '@/lib/supabase';
 import { prefetchRoute } from '@/lib/prefetch';
+import { useTheme } from '@/lib/themeContext';
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { cn } from '@/lib/utils';
 import { navigateWithTransition } from '@/lib/viewTransition';
@@ -42,6 +45,7 @@ const NAV_ITEMS = [
 
 export function AppShell() {
   const { profile, user, signOut } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const queryClient = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
@@ -122,24 +126,19 @@ export function AppShell() {
           sidebarCollapsed ? 'md:w-[76px] md:px-2' : 'md:w-64 md:px-4'
         )}
       >
-        <div className="space-y-6">
+        <div className="space-y-5">
           <div
             className={cn(
-              'flex items-center gap-2',
-              sidebarCollapsed ? 'flex-col justify-center px-0' : 'justify-between px-2'
+              'flex gap-2',
+              sidebarCollapsed ? 'flex-col items-center' : 'items-start justify-between px-2'
             )}
           >
             {sidebarCollapsed ? (
-              <div
-                title="Crafted Notion - Studio CRM"
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-background font-headline text-sm font-bold text-foreground"
-              >
-                CN<span className="text-primary">.</span>
-              </div>
+              <CraftedNotionMark />
             ) : (
               <div className="min-w-0">
-                <CraftedNotionLogo variant="light" showSubtitle={false} className="scale-90 origin-left" />
-                <p className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                <CraftedNotionLogo variant="auto" size="sm" showSubtitle={false} />
+                <p className="mt-1 pl-0.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   Studio CRM
                 </p>
               </div>
@@ -151,6 +150,7 @@ export function AppShell() {
               onClick={toggleSidebar}
               aria-label={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
               title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className="h-9 w-9 min-h-[36px] min-w-[36px] shrink-0 text-muted-foreground hover:text-foreground"
             >
               {sidebarCollapsed ? (
                 <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
@@ -160,7 +160,7 @@ export function AppShell() {
             </Button>
           </div>
 
-          <nav className="space-y-1.5">
+          <nav className="space-y-1">
             {visibleNavItems.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
@@ -177,10 +177,10 @@ export function AppShell() {
                 }}
                 className={({ isActive }) =>
                   cn(
-                    'flex min-h-[44px] items-center rounded-full text-base font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    sidebarCollapsed ? 'mx-auto h-11 w-11 justify-center p-0' : 'gap-3 px-4 py-2',
+                    'flex min-h-[44px] items-center rounded-full text-[15px] font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    sidebarCollapsed ? 'mx-auto h-11 w-11 justify-center p-0' : 'gap-3 px-3.5 py-2',
                     isActive
-                      ? 'bg-accent text-accent-foreground font-semibold'
+                      ? 'bg-accent text-primary font-semibold'
                       : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
                   )
                 }
@@ -231,11 +231,16 @@ export function AppShell() {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky Top Utility Bar (Global Search + Live Notifications) */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-4 py-3 backdrop-blur md:px-8">
-          <div className="flex items-center gap-2 md:hidden">
-            <CraftedNotionLogo variant="light" showSubtitle={false} className="scale-75 origin-left" />
-          </div>
+        {/* Sticky Top Utility Bar (Global Search + Theme Toggle + Live Notifications) */}
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border bg-background/95 px-3 py-2.5 backdrop-blur md:gap-4 md:px-8 md:py-3">
+          <button
+            type="button"
+            onClick={() => navigateWithTransition(navigate, '/today')}
+            aria-label="Go to Today"
+            className="shrink-0 md:hidden"
+          >
+            <CraftedNotionMark className="h-9 w-9 text-xs" />
+          </button>
 
           <Button
             type="button"
@@ -243,31 +248,43 @@ export function AppShell() {
             onClick={() => setSearchOpen(true)}
             onMouseEnter={() => void loadGlobalSearchModal()}
             onFocus={() => void loadGlobalSearchModal()}
-            className="flex-1 max-w-md justify-between rounded-full bg-card text-muted-foreground font-normal"
+            className="min-w-0 flex-1 max-w-md justify-between rounded-full bg-card px-3.5 text-sm text-muted-foreground font-normal md:px-4 md:text-base"
           >
-            <span className="flex items-center gap-2 truncate">
+            <span className="flex min-w-0 items-center gap-2 truncate">
               <Search className="h-4 w-4 shrink-0" />
-              <span className="truncate">Search… press /</span>
+              <span className="truncate">Search…</span>
             </span>
-            <kbd className="hidden sm:inline-block rounded bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
+            <kbd className="hidden sm:inline-block rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
               /
             </kbd>
           </Button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" aria-hidden="true" />
+              )}
+            </Button>
             <NotificationsBell />
-            <div className="md:hidden flex items-center gap-1">
-              <Badge>{formatRoleLabel(profile?.role)}</Badge>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Sign out"
-                onClick={() => void signOut()}
-              >
-                <LogOut className="h-5 w-5" />
-              </Button>
-            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="md:hidden"
+              aria-label="Sign out"
+              onClick={() => void signOut()}
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+            </Button>
           </div>
         </header>
 
@@ -303,7 +320,7 @@ export function AppShell() {
       {/* Mobile Bottom Navigation Bar (preserves per-tab scroll position + safe area inset) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid border-t border-border bg-card/95 backdrop-blur pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 grid gap-0.5 border-t border-border bg-card/95 px-1.5 py-1 backdrop-blur pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
         style={{ gridTemplateColumns: `repeat(${visibleNavItems.length}, minmax(0, 1fr))` }}
       >
         {visibleNavItems.map(({ to, label, icon: Icon }) => (
@@ -319,12 +336,14 @@ export function AppShell() {
             }}
             className={({ isActive }) =>
               cn(
-                'flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors',
-                isActive ? 'text-primary font-semibold' : 'text-muted-foreground'
+                'flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1 text-[10.5px] leading-none font-medium transition-colors',
+                isActive
+                  ? 'bg-accent text-primary font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
               )
             }
           >
-            <Icon className="h-5 w-5" aria-hidden="true" />
+            <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
             <span className="truncate max-w-full">{label}</span>
           </NavLink>
         ))}
