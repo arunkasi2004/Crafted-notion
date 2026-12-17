@@ -4,6 +4,7 @@ import { useAuth } from '@/features/auth/authContext';
 import type { ClientRow } from '@/features/clients/schemas';
 import type { AttachmentRow, RoomRow } from '@/features/visits/schemas';
 import { isSupabaseConfigured } from '@/lib/env';
+import { patchListOrInfiniteCache } from '@/lib/queryCache';
 import { supabase } from '@/lib/supabase';
 import type {
   InvoiceSummaryRow,
@@ -355,15 +356,19 @@ export function useUpdateProject() {
           ...optimisticPatch,
         });
       }
-      queryClient.setQueriesData<ProjectRow[]>({ queryKey: ['projects'] }, (old) =>
-        old?.map((item) => (item.id === params.id ? { ...item, ...optimisticPatch } : item))
+      queryClient.setQueriesData({ queryKey: ['projects'] }, (old) =>
+        patchListOrInfiniteCache<ProjectRow>(old, (items) =>
+          items.map((item) => (item.id === params.id ? { ...item, ...optimisticPatch } : item))
+        )
       );
       return { previousDetail, previousLists };
     },
     onSuccess: (updated) => {
       queryClient.setQueryData(['project', profile?.role, updated.id], updated);
-      queryClient.setQueriesData<ProjectRow[]>({ queryKey: ['projects'] }, (old) =>
-        old?.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
+      queryClient.setQueriesData({ queryKey: ['projects'] }, (old) =>
+        patchListOrInfiniteCache<ProjectRow>(old, (items) =>
+          items.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
+        )
       );
     },
     onError: (err: Error, params, context) => {

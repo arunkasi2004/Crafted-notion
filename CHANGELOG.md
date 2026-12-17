@@ -2,6 +2,11 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.10.1] - Paged Cache Optimistic Update Fix
+
+### Fixed
+- Fixed `o.map is not a function` when updating lead fields (including `project_size`), stages, or project fields after loading paged `useInfiniteLeads` / `useInfiniteProjects` lists (`src/lib/queryCache.ts`, `src/features/leads/hooks.ts`, `src/features/projects/hooks.ts`), adding `patchListOrInfiniteCache` and unit coverage in `src/lib/__tests__/queryCache.test.ts`.
+
 ## [0.10.0] - Native Mobile App Experience, Interior Studio CRM Polish & Archive Controls
 
 ### Added

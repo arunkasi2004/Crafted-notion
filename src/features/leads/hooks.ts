@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
 import { humanizeDbError } from '@/lib/errors';
+import { patchListOrInfiniteCache } from '@/lib/queryCache';
 import { supabase } from '@/lib/supabase';
 import type {
   ActivityRow,
@@ -317,19 +318,25 @@ export function useUpdateLead() {
         });
       }
 
-      queryClient.setQueriesData<LeadRow[]>({ queryKey: ['leads'] }, (old) =>
-        old?.map((item) => (item.id === params.id ? { ...item, ...optimisticPatch } : item))
+      queryClient.setQueriesData({ queryKey: ['leads'] }, (old) =>
+        patchListOrInfiniteCache<LeadRow>(old, (items) =>
+          items.map((item) => (item.id === params.id ? { ...item, ...optimisticPatch } : item))
+        )
       );
-      queryClient.setQueriesData<LeadRow[]>({ queryKey: ['today', 'leads'] }, (old) =>
-        old?.map((item) => (item.id === params.id ? { ...item, ...optimisticPatch } : item))
+      queryClient.setQueriesData({ queryKey: ['today', 'leads'] }, (old) =>
+        patchListOrInfiniteCache<LeadRow>(old, (items) =>
+          items.map((item) => (item.id === params.id ? { ...item, ...optimisticPatch } : item))
+        )
       );
 
       return { previousDetail, previousLists, previousToday };
     },
     onSuccess: (updated) => {
       queryClient.setQueryData(['lead', profile?.role, updated.id], updated);
-      queryClient.setQueriesData<LeadRow[]>({ queryKey: ['leads'] }, (old) =>
-        old?.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
+      queryClient.setQueriesData({ queryKey: ['leads'] }, (old) =>
+        patchListOrInfiniteCache<LeadRow>(old, (items) =>
+          items.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
+        )
       );
     },
     onError: (err: Error, params, context) => {
