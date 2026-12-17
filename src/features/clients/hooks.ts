@@ -1,6 +1,8 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
+import { humanizeDbError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 import type { ClientFormInput, ClientRow } from './schemas';
 
@@ -96,12 +98,114 @@ export function useSaveClient() {
       if (error) throw error;
       return data as ClientRow;
     },
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       void queryClient.invalidateQueries({ queryKey: ['clients'] });
+      if (vars.id) {
+        void queryClient.invalidateQueries({ queryKey: ['client', vars.id] });
+      }
       toast.success('Client saved');
     },
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error) => toast.error(humanizeDbError(err)),
   });
+}
+
+export function useClientDetail(clientId: string | undefined) {
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+
+  const clientQuery = useQuery({
+    queryKey: ['client', clientId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('clients')
+        .select('*')
+        .eq('id', clientId!)
+        .maybeSingle();
+      if (error) throw error;
+      return data as ClientRow | null;
+    },
+    enabled: Boolean(clientId && isSupabaseConfigured),
+  });
+
+  const leadsQuery = useQuery({
+    queryKey: ['client_leads', profile?.role, clientId],
+    queryFn: async () => {
+      const table = canSeeMoney ? 'leads' : 'designer_leads';
+      const { data, error } = await supabase
+        .from(table)
+        .select('id, name, stage, project_type, total_sq_ft, next_follow_up, updated_at')
+        .eq('client_id', clientId!)
+        .is('archived_at', null)
+        .order('updated_at', { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as Array<{
+        id: string;
+        name: string;
+        stage: string;
+        project_type: string;
+        total_sq_ft: number;
+        next_follow_up: string | null;
+        updated_at: string;
+      }>;
+    },
+    enabled: Boolean(clientId && profile?.role && isSupabaseConfigured),
+  });
+
+  const projectsQuery = useQuery({
+    queryKey: ['client_projects', profile?.role, clientId],
+    queryFn: async () => {
+      const table = canSeeMoney ? 'projects' : 'designer_projects';
+      const cols = canSeeMoney
+        ? 'id, name, stage, size, project_type, budget, target_date, updated_at'
+        : 'id, name, stage, size, project_type, target_date, updated_at';
+      const { data, error } = await supabase
+        .from(table)
+        .select(cols)
+        .eq('client_id', clientId!)
+        .is('archived_at', null)
+        .order('updated_at', { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as unknown as Array<{
+        id: string;
+        name: string;
+        stage: string;
+        size: string | null;
+        project_type: string;
+        budget?: number;
+        target_date: string | null;
+        updated_at: string;
+      }>;
+    },
+    enabled: Boolean(clientId && profile?.role && isSupabaseConfigured),
+  });
+
+  const invoicesQuery = useQuery({
+    queryKey: ['client_invoices', profile?.role, clientId],
+    queryFn: async () => {
+      const projIds = (projectsQuery.data ?? []).map((p) => p.id);
+      if (projIds.length === 0) return [];
+      const { data, error } = await supabase
+        .from('invoices')
+        .select('id, project_id, invoice_number, status, total_amount, due_date')
+        .in('project_id', projIds)
+        .is('archived_at', null)
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as Array<{
+        id: string;
+        project_id: string;
+        invoice_number: string;
+        status: string;
+        total_amount: number;
+        due_date: string;
+      }>;
+    },
+    enabled: Boolean(
+      canSeeMoney && clientId && (projectsQuery.data?.length ?? 0) > 0 && isSupabaseConfigured
+    ),
+  });
+
+  return { clientQuery, leadsQuery, projectsQuery, invoicesQuery };
 }
 
 export function useArchiveClient() {
@@ -117,17 +221,28 @@ export function useArchiveClient() {
     },
     onSuccess: (id) => {
       void queryClient.invalidateQueries({ queryKey: ['clients'] });
-      toast('Client archived', {
+      void queryClient.invalidateQueries({ queryKey: ['client', id] });
+      toast('Client deleted from active directory', {
         duration: 10_000,
         action: {
           label: 'Undo',
           onClick: async () => {
-            await supabase.from('clients').update({ archived_at: null }).eq('id', id);
-            void queryClient.invalidateQueries({ queryKey: ['clients'] });
+            try {
+              const { error } = await supabase
+                .from('clients')
+                .update({ archived_at: null })
+                .eq('id', id);
+              if (error) throw error;
+              void queryClient.invalidateQueries({ queryKey: ['clients'] });
+              void queryClient.invalidateQueries({ queryKey: ['client', id] });
+              toast.success('Client restored');
+            } catch (err) {
+              toast.error(humanizeDbError(err));
+            }
           },
         },
       });
     },
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error) => toast.error(humanizeDbError(err)),
   });
 }

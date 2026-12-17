@@ -15,7 +15,7 @@ import {
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import { useQueryClient } from '@tanstack/react-query';
-import { Columns3, Download, List, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { Columns3, Download, List, PanelRightOpen, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -62,6 +62,9 @@ const PickProjectSizeModal = lazy(() =>
 const ReopenLeadReasonModal = lazy(() =>
   import('./StageActionModals').then((m) => ({ default: m.ReopenLeadReasonModal }))
 );
+const LeadQuickDrawer = lazy(() =>
+  import('./LeadQuickDrawer').then((m) => ({ default: m.LeadQuickDrawer }))
+);
 
 function isOverdue(lead: LeadRow): boolean {
   if (!lead.next_follow_up || lead.stage === 'Won' || lead.stage === 'Lost') return false;
@@ -77,6 +80,7 @@ function LeadCardBody({
   role,
   onStageChange,
   onDeleteLead,
+  onQuickInspect,
   dragHandleProps,
   isOverlay = false,
 }: {
@@ -88,6 +92,7 @@ function LeadCardBody({
   role?: import('@/lib/supabase').UserRole;
   onStageChange: (lead: LeadRow, nextStage: LeadStage) => void;
   onDeleteLead?: (lead: LeadRow) => void;
+  onQuickInspect?: (lead: LeadRow) => void;
   dragHandleProps?: Record<string, unknown>;
   isOverlay?: boolean;
 }) {
@@ -109,7 +114,18 @@ function LeadCardBody({
         >
           {lead.name}
         </Link>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5">
+          {onQuickInspect && (
+            <button
+              type="button"
+              aria-label={`Quick inspect ${lead.name}`}
+              title="Quick inspect"
+              onClick={() => onQuickInspect(lead)}
+              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded text-muted-foreground hover:bg-secondary hover:text-foreground"
+            >
+              <PanelRightOpen className="h-4 w-4" />
+            </button>
+          )}
           {onDeleteLead && (
             <button
               type="button"
@@ -184,6 +200,7 @@ const LeadBoardCard = memo(function LeadBoardCard({
   role,
   onStageChange,
   onDeleteLead,
+  onQuickInspect,
 }: {
   lead: LeadRow;
   ownerName: string;
@@ -193,6 +210,7 @@ const LeadBoardCard = memo(function LeadBoardCard({
   role?: import('@/lib/supabase').UserRole;
   onStageChange: (lead: LeadRow, nextStage: LeadStage) => void;
   onDeleteLead: (lead: LeadRow) => void;
+  onQuickInspect: (lead: LeadRow) => void;
 }) {
   const queryClient = useQueryClient();
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
@@ -220,6 +238,7 @@ const LeadBoardCard = memo(function LeadBoardCard({
         role={role}
         onStageChange={onStageChange}
         onDeleteLead={onDeleteLead}
+        onQuickInspect={onQuickInspect}
         dragHandleProps={{ ...listeners, ...attributes }}
       />
     </div>
@@ -237,6 +256,7 @@ const StageColumn = memo(function StageColumn({
   activeDragLeadId,
   onStageChange,
   onDeleteLead,
+  onQuickInspect,
 }: {
   stage: LeadStage;
   leads: LeadRow[];
@@ -248,6 +268,7 @@ const StageColumn = memo(function StageColumn({
   activeDragLeadId: string | null;
   onStageChange: (lead: LeadRow, nextStage: LeadStage) => void;
   onDeleteLead: (lead: LeadRow) => void;
+  onQuickInspect: (lead: LeadRow) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
 
@@ -282,6 +303,7 @@ const StageColumn = memo(function StageColumn({
             role={role}
             onStageChange={onStageChange}
             onDeleteLead={onDeleteLead}
+            onQuickInspect={onQuickInspect}
           />
         ))}
       </div>
@@ -310,6 +332,7 @@ export function LeadsPage() {
     projectId: string;
   } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<LeadRow | null>(null);
+  const [drawerLeadId, setDrawerLeadId] = useState<string | null>(null);
   const [activeDragLead, setActiveDragLead] = useState<LeadRow | null>(null);
 
   const { data: settings } = useSettings();
@@ -382,6 +405,10 @@ export function LeadsPage() {
 
   const handleRequestDelete = useCallback((lead: LeadRow) => {
     setPendingDelete(lead);
+  }, []);
+
+  const handleQuickInspect = useCallback((lead: LeadRow) => {
+    setDrawerLeadId(lead.id);
   }, []);
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
@@ -584,6 +611,7 @@ export function LeadsPage() {
                 activeDragLeadId={activeDragLead?.id ?? null}
                 onStageChange={handleStageChange}
                 onDeleteLead={handleRequestDelete}
+                onQuickInspect={handleQuickInspect}
               />
             ))}
           </div>
@@ -658,6 +686,14 @@ export function LeadsPage() {
                       {formatCurrency(lead.rough_budget, currency)}
                     </span>
                   )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => handleQuickInspect(lead)}
+                  >
+                    <PanelRightOpen className="h-4 w-4" />
+                    <span>Inspect</span>
+                  </Button>
                   <Link to={`/leads/${lead.id}`}>
                     <Button type="button" variant="outline">
                       Open
@@ -775,6 +811,11 @@ export function LeadsPage() {
               setPendingDelete(null);
             }}
           />
+        </Suspense>
+      )}
+      {drawerLeadId && (
+        <Suspense fallback={null}>
+          <LeadQuickDrawer leadId={drawerLeadId} onClose={() => setDrawerLeadId(null)} />
         </Suspense>
       )}
     </div>

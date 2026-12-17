@@ -9,6 +9,7 @@ describe('Role-based page & navigation permissions', () => {
     expect(canAccessPath('site_engineer', '/settings')).toBe(false);
 
     expect(canAccessPath('designer', '/leads')).toBe(true);
+    expect(canAccessPath('designer', '/clients/c-1')).toBe(true);
     expect(canAccessPath('designer', '/orders')).toBe(true);
     expect(canAccessPath('designer', '/reports')).toBe(true);
     expect(canAccessPath('designer', '/projects/p1/proposals/pr1')).toBe(true);
@@ -19,6 +20,7 @@ describe('Role-based page & navigation permissions', () => {
     expect(canAccessPath('site_engineer', '/visits/v1')).toBe(true);
     expect(canAccessPath('site_engineer', '/leads')).toBe(false);
     expect(canAccessPath('site_engineer', '/clients')).toBe(false);
+    expect(canAccessPath('site_engineer', '/clients/c-1')).toBe(false);
     expect(canAccessPath('site_engineer', '/orders')).toBe(false);
     expect(canAccessPath('site_engineer', '/reports')).toBe(false);
     expect(canAccessPath('site_engineer', '/projects/p1/proposals/pr1')).toBe(false);

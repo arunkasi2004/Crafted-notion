@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Archive, Download, Pencil, Plus, Search } from 'lucide-react';
+import { Download, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { ConfirmArchiveModal } from '@/components/ui/confirm-archive-modal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
@@ -13,6 +15,7 @@ import { VirtualList } from '@/components/ui/virtual-list';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
 import { downloadCsvFile } from '@/lib/csv';
 import { formatDateTimeToSecond } from '@/lib/format';
+import { parseClientPalette } from '@/lib/studioHelpers';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { useArchiveClient, useInfiniteClients, useSaveClient } from './hooks';
 import { clientFormSchema, type ClientFormInput, type ClientRow } from './schemas';
@@ -22,6 +25,7 @@ export function ClientsPage() {
   const debouncedSearch = useDebouncedValue(search, 150);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<ClientRow | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ClientRow | null>(null);
   const [showMore, setShowMore] = useState(false);
 
   const { data: settings } = useSettings();
@@ -172,10 +176,29 @@ export function ClientsPage() {
                   <CardContent className="p-4 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-semibold text-foreground">{c.name}</p>
+                        <Link
+                          to={`/clients/${c.id}`}
+                          className="font-semibold text-foreground hover:text-primary hover:underline"
+                        >
+                          {c.name}
+                        </Link>
                         <p className="text-sm text-muted-foreground">
                           {c.phone || c.email || 'No contact info'}
                         </p>
+                        {parseClientPalette(c.palette).length > 0 && (
+                          <div className="mt-1.5 flex items-center gap-1" aria-label="Palette swatches">
+                            {parseClientPalette(c.palette)
+                              .slice(0, 5)
+                              .map((sw) => (
+                                <span
+                                  key={sw.label}
+                                  title={sw.label}
+                                  className="h-3 w-3 rounded-full border border-border"
+                                  style={{ backgroundColor: sw.hex }}
+                                />
+                              ))}
+                          </div>
+                        )}
                       </div>
                       <div className="flex gap-1">
                         <Button
@@ -191,10 +214,11 @@ export function ClientsPage() {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          aria-label={`Archive ${c.name}`}
-                          onClick={() => archiveClient.mutate(c.id)}
+                          aria-label={`Delete ${c.name}`}
+                          onClick={() => setPendingDelete(c)}
+                          className="text-muted-foreground hover:text-primary"
                         >
-                          <Archive className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4" />
                         </Button>
                       </div>
                     </div>
@@ -222,7 +246,28 @@ export function ClientsPage() {
               <tbody className="divide-y divide-border">
                 {clients.map((c) => (
                   <tr key={c.id} className="hover:bg-secondary/30">
-                    <td className="px-4 py-3 font-medium">{c.name}</td>
+                    <td className="px-4 py-3 font-medium">
+                      <Link
+                        to={`/clients/${c.id}`}
+                        className="font-semibold text-foreground hover:text-primary hover:underline"
+                      >
+                        {c.name}
+                      </Link>
+                      {parseClientPalette(c.palette).length > 0 && (
+                        <div className="mt-1 flex items-center gap-1" aria-label="Palette swatches">
+                          {parseClientPalette(c.palette)
+                            .slice(0, 5)
+                            .map((sw) => (
+                              <span
+                                key={sw.label}
+                                title={sw.label}
+                                className="h-3 w-3 rounded-full border border-border"
+                                style={{ backgroundColor: sw.hex }}
+                              />
+                            ))}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-sm text-muted-foreground">
                       <div>{c.phone ?? '—'}</div>
                       <div>{c.email ?? ''}</div>
@@ -248,10 +293,11 @@ export function ClientsPage() {
                         type="button"
                         variant="ghost"
                         size="icon"
-                        aria-label={`Archive ${c.name}`}
-                        onClick={() => archiveClient.mutate(c.id)}
+                        aria-label={`Delete ${c.name}`}
+                        onClick={() => setPendingDelete(c)}
+                        className="text-muted-foreground hover:text-primary"
                       >
-                        <Archive className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4" />
                       </Button>
                     </td>
                   </tr>
@@ -350,6 +396,22 @@ export function ClientsPage() {
           </div>
         </form>
       </Modal>
+
+      {pendingDelete && (
+        <ConfirmArchiveModal
+          open={Boolean(pendingDelete)}
+          title="Delete client?"
+          entityName={pendingDelete.name}
+          warning="This removes the client from active directories while keeping historical invoices and projects intact."
+          confirmLabel="Delete client"
+          busy={archiveClient.isPending}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={async () => {
+            await archiveClient.mutateAsync(pendingDelete.id);
+            setPendingDelete(null);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -22,6 +22,7 @@ import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { navigateWithTransition } from '@/lib/viewTransition';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCreateProject, useProjects } from './hooks';
+import { ProjectMiniProgress, ProjectTargetBadge } from './ProjectStageStepper';
 import { PROJECT_STAGES, projectFormSchema, type ProjectFormInput, type ProjectStage } from './schemas';
 
 export function ProjectsPage() {
@@ -199,9 +200,12 @@ export function ProjectsPage() {
                     <Badge>{p.stage}</Badge>
                   </div>
 
+                  <ProjectMiniProgress stage={p.stage} />
+
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border text-sm">
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {p.size && <Badge variant="outline">{p.size}</Badge>}
+                      <ProjectTargetBadge targetDate={p.target_date} />
                       {p.site_address && (
                         <span className="text-muted-foreground truncate max-w-[180px]">
                           {p.site_address}

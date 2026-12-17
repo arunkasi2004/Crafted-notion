@@ -2,24 +2,40 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Calculator, Download, Mail, Plus, Search, Truck, Upload } from 'lucide-react';
+import {
+  Calculator,
+  Download,
+  LayoutGrid,
+  List,
+  Mail,
+  Package,
+  Plus,
+  Search,
+  Trash2,
+  Truck,
+  Upload,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmArchiveModal } from '@/components/ui/confirm-archive-modal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
 import { SlidingTabs } from '@/components/ui/motion';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StorageImage } from '@/components/ui/storage-image';
 import { Textarea } from '@/components/ui/textarea';
 import { VirtualList } from '@/components/ui/virtual-list';
 import { useAuth } from '@/features/auth/authContext';
 import { useProjects } from '@/features/projects/hooks';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
 import { parseCsv, downloadCsvFile } from '@/lib/csv';
+import { humanizeDbError } from '@/lib/errors';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
+import { compressImageForUpload } from '@/lib/imageCompression';
 import { supabase } from '@/lib/supabase';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 
@@ -27,6 +43,10 @@ const MaterialEstimatorModal = lazy(() =>
   import('./MaterialEstimatorModal').then((m) => ({ default: m.MaterialEstimatorModal }))
 );
 import {
+  useArchivePoLine,
+  useArchiveProduct,
+  useArchivePurchaseOrder,
+  useArchiveVendor,
   useDeliveries,
   useInfiniteProducts,
   useInfinitePurchaseOrders,
@@ -61,13 +81,21 @@ export function OrdersPage() {
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
 
   const [tab, setTab] = useState<OrdersTab>('orders');
+  const [productView, setProductView] = useState<'table' | 'grid'>('table');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 150);
   const [estimatorOpen, setEstimatorOpen] = useState(false);
   const [vendorModalOpen, setVendorModalOpen] = useState(false);
   const [productModalOpen, setProductModalOpen] = useState(false);
+  const [productImageFile, setProductImageFile] = useState<File | null>(null);
   const [poModalOpen, setPoModalOpen] = useState(false);
   const [selectedPo, setSelectedPo] = useState<PurchaseOrderRow | null>(null);
+  const [pendingArchive, setPendingArchive] = useState<{
+    kind: 'product' | 'vendor' | 'po' | 'po_line';
+    id: string;
+    name: string;
+    poId?: string;
+  } | null>(null);
 
   const { data: vendors = [] } = useVendors();
   const {
@@ -90,6 +118,10 @@ export function OrdersPage() {
   const { data: deliveries = [] } = useDeliveries();
   const { data: projects = [] } = useProjects('');
   const markDeliveryReceived = useMarkDeliveryReceived();
+  const archiveProduct = useArchiveProduct();
+  const archiveVendor = useArchiveVendor();
+  const archivePo = useArchivePurchaseOrder();
+  const archivePoLine = useArchivePoLine();
 
   const { data: selectedPoLines = [] } = useQuery({
     queryKey: ['po_lines', selectedPo?.id],
@@ -149,49 +181,63 @@ export function OrdersPage() {
   };
 
   const onSaveProduct = async (values: ProductFormInput) => {
-    const { data: created, error } = await supabase
-      .from('products')
-      .insert({
-        vendor_id: values.vendor_id || null,
-        sku: values.sku.trim(),
-        name: values.name.trim(),
-        category: values.category?.trim() || null,
-        price_unit: values.price_unit,
-        coverage_per_unit: values.coverage_per_unit,
-        waste_percent: values.waste_percent,
-        lead_time_days: values.lead_time_days,
-        dimensions: values.dimensions?.trim() || null,
-        finish: values.finish?.trim() || null,
-        notes: values.notes?.trim() || null,
-        created_by: user?.id ?? null,
-      })
-      .select('id')
-      .single();
+    try {
+      let imagePath: string | null = null;
+      if (productImageFile) {
+        const compressed = await compressImageForUpload(productImageFile);
+        const safeSku = values.sku.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+        imagePath = `products/${Date.now()}-${safeSku}.webp`;
+        const { error: upErr } = await supabase.storage
+          .from('studio-files')
+          .upload(imagePath, compressed.blob, { contentType: 'image/webp' });
+        if (upErr) throw upErr;
+      }
 
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
+      const { data: created, error } = await supabase
+        .from('products')
+        .insert({
+          vendor_id: values.vendor_id || null,
+          sku: values.sku.trim(),
+          name: values.name.trim(),
+          category: values.category?.trim() || null,
+          image_path: imagePath,
+          price_unit: values.price_unit,
+          coverage_per_unit: values.coverage_per_unit,
+          waste_percent: values.waste_percent,
+          lead_time_days: values.lead_time_days,
+          dimensions: values.dimensions?.trim() || null,
+          finish: values.finish?.trim() || null,
+          notes: values.notes?.trim() || null,
+          created_by: user?.id ?? null,
+        })
+        .select('id')
+        .single();
 
-    if (canReadTrade && values.trade_cost !== '' && values.trade_cost !== undefined) {
-      await supabase.from('product_trade_prices').insert({
-        product_id: created.id,
-        unit_cost: Number(values.trade_cost),
-        created_by: user?.id ?? null,
-      });
-    }
-    if (canReadRetail && values.retail_price !== '' && values.retail_price !== undefined) {
-      await supabase.from('product_retail_prices').insert({
-        product_id: created.id,
-        unit_price: Number(values.retail_price),
-        created_by: user?.id ?? null,
-      });
-    }
+      if (error) throw error;
 
-    productForm.reset();
-    setProductModalOpen(false);
-    void queryClient.invalidateQueries({ queryKey: ['products'] });
-    toast.success('Product added');
+      if (canReadTrade && values.trade_cost !== '' && values.trade_cost !== undefined) {
+        await supabase.from('product_trade_prices').insert({
+          product_id: created.id,
+          unit_cost: Number(values.trade_cost),
+          created_by: user?.id ?? null,
+        });
+      }
+      if (canReadRetail && values.retail_price !== '' && values.retail_price !== undefined) {
+        await supabase.from('product_retail_prices').insert({
+          product_id: created.id,
+          unit_price: Number(values.retail_price),
+          created_by: user?.id ?? null,
+        });
+      }
+
+      productForm.reset();
+      setProductImageFile(null);
+      setProductModalOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['products'] });
+      toast.success('Product added');
+    } catch (err) {
+      toast.error(humanizeDbError(err));
+    }
   };
 
   const handleProductCsv = async (file: File | undefined) => {
@@ -548,6 +594,18 @@ export function OrdersPage() {
                             <Button type="button" size="sm" variant="outline" onClick={() => setSelectedPo(po)}>
                               Manage
                             </Button>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              aria-label={`Delete ${po.po_number}`}
+                              className="text-muted-foreground hover:text-primary"
+                              onClick={() =>
+                                setPendingArchive({ kind: 'po', id: po.id, name: po.po_number })
+                              }
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
                           </div>
                         </td>
                       </tr>
@@ -595,6 +653,18 @@ export function OrdersPage() {
                           </Button>
                           <Button type="button" variant="outline" onClick={() => setSelectedPo(po)}>
                             Manage
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Delete ${po.po_number}`}
+                            className="text-muted-foreground hover:text-primary"
+                            onClick={() =>
+                              setPendingArchive({ kind: 'po', id: po.id, name: po.po_number })
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
                       </CardContent>
@@ -684,24 +754,46 @@ export function OrdersPage() {
               />
             </div>
 
-            {canManageOrders && (
-              <div className="flex flex-wrap gap-2">
-                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md border border-input bg-card px-4 py-2 text-base font-medium hover:bg-secondary">
-                  <Upload className="h-4 w-4" />
-                  <span>Import CSV</span>
-                  <input
-                    type="file"
-                    accept=".csv,text/csv"
-                    className="sr-only"
-                    onChange={(e) => void handleProductCsv(e.target.files?.[0])}
-                  />
-                </label>
-                <Button type="button" onClick={() => setProductModalOpen(true)}>
-                  <Plus className="h-4 w-4" />
-                  <span>New product</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1 rounded-full border border-border bg-card p-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={productView === 'table' ? 'default' : 'ghost'}
+                  onClick={() => setProductView('table')}
+                >
+                  <List className="h-4 w-4" />
+                  <span>Table</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={productView === 'grid' ? 'default' : 'ghost'}
+                  onClick={() => setProductView('grid')}
+                >
+                  <LayoutGrid className="h-4 w-4" />
+                  <span>Grid</span>
                 </Button>
               </div>
-            )}
+              {canManageOrders && (
+                <>
+                  <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-input bg-card px-4 py-2 text-base font-medium hover:bg-secondary">
+                    <Upload className="h-4 w-4" />
+                    <span>Import CSV</span>
+                    <input
+                      type="file"
+                      accept=".csv,text/csv"
+                      className="sr-only"
+                      onChange={(e) => void handleProductCsv(e.target.files?.[0])}
+                    />
+                  </label>
+                  <Button type="button" onClick={() => setProductModalOpen(true)}>
+                    <Plus className="h-4 w-4" />
+                    <span>New product</span>
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
 
           {productsLoading ? (
@@ -720,6 +812,82 @@ export function OrdersPage() {
                 )}
               </CardContent>
             </Card>
+          ) : productView === 'grid' ? (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {products.map((p) => (
+                  <Card key={p.id} className="overflow-hidden">
+                    <div className="relative h-40 w-full bg-secondary/40 border-b border-border flex items-center justify-center">
+                      {p.image_path ? (
+                        <StorageImage
+                          path={p.image_path}
+                          alt={p.name}
+                          width={400}
+                          height={240}
+                          className="h-full w-full"
+                        />
+                      ) : (
+                        <Package className="h-8 w-8 text-muted-foreground/60" aria-hidden="true" />
+                      )}
+                      {canManageOrders && (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="outline"
+                          aria-label={`Delete ${p.name}`}
+                          className="absolute right-2 top-2 h-9 w-9 min-h-[36px] min-w-[36px] bg-card/90 text-muted-foreground hover:text-primary"
+                          onClick={() =>
+                            setPendingArchive({ kind: 'product', id: p.id, name: p.name })
+                          }
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                    <CardContent className="p-4 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-semibold text-foreground">{p.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            SKU: {p.sku} · {p.vendors?.name ?? 'No vendor'}
+                          </p>
+                        </div>
+                        <Badge variant="outline">{p.price_unit}</Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Coverage {p.coverage_per_unit} sq ft · Waste {p.waste_percent}% · {p.lead_time_days}d lead
+                      </p>
+                      {(canReadTrade || canReadRetail) && (
+                        <div className="flex flex-wrap gap-3 border-t border-border pt-2 text-sm">
+                          {canReadTrade && p.trade_cost != null && (
+                            <span className="tabular-nums">
+                              Trade: <strong>{formatCurrency(p.trade_cost, currency)}</strong>
+                            </span>
+                          )}
+                          {canReadRetail && p.retail_price != null && (
+                            <span className="tabular-nums text-muted-foreground">
+                              Retail: {formatCurrency(p.retail_price, currency)}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+              {productsHasNext && (
+                <div className="flex justify-center pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={productsFetchingNext}
+                    onClick={() => void fetchNextProducts()}
+                  >
+                    {productsFetchingNext ? 'Loading more…' : 'Load 50 more'}
+                  </Button>
+                </div>
+              )}
+            </>
           ) : (
             <>
               {/* Desktop Products Table */}
@@ -732,24 +900,42 @@ export function OrdersPage() {
                       <th className="py-3.5 px-4">Vendor</th>
                       <th className="py-3.5 px-4">Unit</th>
                       <th className="py-3.5 px-4">Lead time</th>
-                      <th className="py-3.5 px-5 text-right">Price</th>
+                      <th className="py-3.5 px-4 text-right">Price</th>
+                      {canManageOrders && <th className="py-3.5 px-4 text-right">Actions</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border text-base tabular-nums">
                     {products.map((p) => (
                       <tr key={p.id} className="hover:bg-secondary/30 transition-colors">
                         <td className="py-3.5 px-5">
-                          <p className="font-semibold text-foreground">{p.name}</p>
-                          <p className="text-sm text-muted-foreground">
-                            Coverage {p.coverage_per_unit} sq ft/{p.price_unit} · Waste {p.waste_percent}%
-                            {p.finish ? ` · ${p.finish}` : ''}
-                          </p>
+                          <div className="flex items-center gap-3">
+                            <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-border bg-secondary/40 flex items-center justify-center">
+                              {p.image_path ? (
+                                <StorageImage
+                                  path={p.image_path}
+                                  alt={p.name}
+                                  width={96}
+                                  height={96}
+                                  className="h-full w-full"
+                                />
+                              ) : (
+                                <Package className="h-5 w-5 text-muted-foreground/60" aria-hidden="true" />
+                              )}
+                            </div>
+                            <div>
+                              <p className="font-semibold text-foreground">{p.name}</p>
+                              <p className="text-sm text-muted-foreground">
+                                Coverage {p.coverage_per_unit} sq ft/{p.price_unit} · Waste {p.waste_percent}%
+                                {p.finish ? ` · ${p.finish}` : ''}
+                              </p>
+                            </div>
+                          </div>
                         </td>
                         <td className="py-3.5 px-4 text-muted-foreground">{p.sku}</td>
                         <td className="py-3.5 px-4">{p.vendors?.name ?? '—'}</td>
                         <td className="py-3.5 px-4">{p.price_unit}</td>
                         <td className="py-3.5 px-4 text-muted-foreground">{p.lead_time_days} days</td>
-                        <td className="py-3.5 px-5 text-right font-semibold">
+                        <td className="py-3.5 px-4 text-right font-semibold">
                           {canReadTrade && p.trade_cost != null && (
                             <span className="block">Trade: {formatCurrency(p.trade_cost, currency)}</span>
                           )}
@@ -759,6 +945,22 @@ export function OrdersPage() {
                             </span>
                           )}
                         </td>
+                        {canManageOrders && (
+                          <td className="py-3.5 px-4 text-right">
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              aria-label={`Delete ${p.name}`}
+                              className="text-muted-foreground hover:text-primary"
+                              onClick={() =>
+                                setPendingArchive({ kind: 'product', id: p.id, name: p.name })
+                              }
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -778,13 +980,44 @@ export function OrdersPage() {
                     <Card>
                       <CardContent className="p-4 space-y-2">
                         <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="font-semibold text-foreground">{p.name}</p>
-                            <p className="text-sm text-muted-foreground">
-                              SKU: {p.sku} · {p.vendors?.name ?? 'No vendor'}
-                            </p>
+                          <div className="flex items-center gap-3">
+                            <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-border bg-secondary/40 flex items-center justify-center">
+                              {p.image_path ? (
+                                <StorageImage
+                                  path={p.image_path}
+                                  alt={p.name}
+                                  width={96}
+                                  height={96}
+                                  className="h-full w-full"
+                                />
+                              ) : (
+                                <Package className="h-5 w-5 text-muted-foreground/60" aria-hidden="true" />
+                              )}
+                            </div>
+                            <div>
+                              <p className="font-semibold text-foreground">{p.name}</p>
+                              <p className="text-sm text-muted-foreground">
+                                SKU: {p.sku} · {p.vendors?.name ?? 'No vendor'}
+                              </p>
+                            </div>
                           </div>
-                          <Badge variant="outline">{p.price_unit}</Badge>
+                          <div className="flex items-center gap-1">
+                            <Badge variant="outline">{p.price_unit}</Badge>
+                            {canManageOrders && (
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                aria-label={`Delete ${p.name}`}
+                                className="text-muted-foreground hover:text-primary"
+                                onClick={() =>
+                                  setPendingArchive({ kind: 'product', id: p.id, name: p.name })
+                                }
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
+                          </div>
                         </div>
                         <p className="text-sm text-muted-foreground">
                           Coverage: {p.coverage_per_unit} sq ft/{p.price_unit} · Waste: {p.waste_percent}%
@@ -849,9 +1082,25 @@ export function OrdersPage() {
             {vendors.map((v) => (
               <Card key={v.id}>
                 <CardContent className="p-4 space-y-1">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <p className="font-semibold text-foreground">{v.name}</p>
-                    <Badge variant="outline">{v.default_lead_time_days}d lead</Badge>
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant="outline">{v.default_lead_time_days}d lead</Badge>
+                      {canManageOrders && (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Delete ${v.name}`}
+                          className="h-9 w-9 min-h-[36px] min-w-[36px] text-muted-foreground hover:text-primary"
+                          onClick={() =>
+                            setPendingArchive({ kind: 'vendor', id: v.id, name: v.name })
+                          }
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {[v.contact_name, v.phone, v.email].filter(Boolean).join(' · ') || 'No contact info'}
@@ -933,16 +1182,35 @@ export function OrdersPage() {
                 </p>
               ) : (
                 selectedPoLines.map((line) => (
-                  <div key={line.id} className="flex items-center justify-between p-3 text-sm">
+                  <div key={line.id} className="flex items-center justify-between gap-3 p-3 text-sm">
                     <div>
                       <p className="font-medium">{line.description}</p>
                       <p className="text-muted-foreground">
                         {line.quantity} {line.unit} × {formatCurrency(line.unit_cost, currency)}
                       </p>
                     </div>
-                    <span className="font-semibold tabular-nums">
-                      {formatCurrency(line.line_total, currency)}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold tabular-nums">
+                        {formatCurrency(line.line_total, currency)}
+                      </span>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        aria-label={`Delete ${line.description}`}
+                        className="h-9 w-9 min-h-[36px] min-w-[36px] text-muted-foreground hover:text-primary"
+                        onClick={() =>
+                          setPendingArchive({
+                            kind: 'po_line',
+                            id: line.id,
+                            name: line.description,
+                            poId: selectedPo.id,
+                          })
+                        }
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
                 ))
               )}
@@ -1019,6 +1287,15 @@ export function OrdersPage() {
           <div>
             <Label htmlFor="prod-name">Product name *</Label>
             <Input id="prod-name" {...productForm.register('name')} />
+          </div>
+          <div>
+            <Label htmlFor="prod-image">Product photo (compressed WebP thumbnail)</Label>
+            <Input
+              id="prod-image"
+              type="file"
+              accept="image/*"
+              onChange={(e) => setProductImageFile(e.target.files?.[0] ?? null)}
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
@@ -1126,6 +1403,51 @@ export function OrdersPage() {
         <Suspense fallback={null}>
           <MaterialEstimatorModal open={estimatorOpen} onClose={() => setEstimatorOpen(false)} />
         </Suspense>
+      )}
+
+      {pendingArchive && (
+        <ConfirmArchiveModal
+          open={Boolean(pendingArchive)}
+          title={
+            pendingArchive.kind === 'product'
+              ? 'Delete product?'
+              : pendingArchive.kind === 'vendor'
+                ? 'Delete vendor?'
+                : pendingArchive.kind === 'po'
+                  ? 'Delete purchase order?'
+                  : 'Remove PO item?'
+          }
+          entityName={pendingArchive.name}
+          warning={
+            pendingArchive.kind === 'product'
+              ? 'Removes this product from the catalogue. Existing proposals and POs retain their saved descriptions.'
+              : pendingArchive.kind === 'vendor'
+                ? 'Removes this vendor from active vendor dropdowns while preserving past PO records.'
+                : pendingArchive.kind === 'po'
+                  ? 'Removes this purchase order and recalculates project budget spent.'
+                  : 'Removes this line item and updates the PO total automatically.'
+          }
+          confirmLabel={pendingArchive.kind === 'po_line' ? 'Remove item' : 'Delete'}
+          busy={
+            archiveProduct.isPending ||
+            archiveVendor.isPending ||
+            archivePo.isPending ||
+            archivePoLine.isPending
+          }
+          onCancel={() => setPendingArchive(null)}
+          onConfirm={async () => {
+            const target = pendingArchive;
+            if (target.kind === 'product') await archiveProduct.mutateAsync(target.id);
+            else if (target.kind === 'vendor') await archiveVendor.mutateAsync(target.id);
+            else if (target.kind === 'po') {
+              await archivePo.mutateAsync(target.id);
+              if (selectedPo?.id === target.id) setSelectedPo(null);
+            } else if (target.kind === 'po_line' && target.poId) {
+              await archivePoLine.mutateAsync({ id: target.id, poId: target.poId });
+            }
+            setPendingArchive(null);
+          }}
+        />
       )}
     </div>
   );

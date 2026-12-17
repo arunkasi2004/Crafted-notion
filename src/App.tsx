@@ -38,6 +38,9 @@ const PublicEnquiryPage = lazy(() =>
 const ClientsPage = lazy(() =>
   import('@/features/clients/ClientsPage').then((m) => ({ default: m.ClientsPage }))
 );
+const ClientDetailPage = lazy(() =>
+  import('@/features/clients/ClientDetailPage').then((m) => ({ default: m.ClientDetailPage }))
+);
 const SettingsPage = lazy(() =>
   import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
@@ -128,6 +131,14 @@ function AppShellRoutes() {
               element={
                 <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
                   <ClientsPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/clients/:id"
+              element={
+                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                  <ClientDetailPage />
                 </RoleRoute>
               }
             />

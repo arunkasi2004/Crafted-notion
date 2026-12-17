@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Download, ExternalLink, Palette, Plus, Upload } from 'lucide-react';
+import { Copy, Download, ExternalLink, Palette, Plus, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmArchiveModal } from '@/components/ui/confirm-archive-modal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
@@ -17,6 +18,7 @@ import { useProducts } from '@/features/orders/hooks';
 import { SELECTION_STATUSES, type SelectionStatus } from '@/features/orders/schemas';
 import type { AttachmentRow, RoomRow } from '@/features/visits/schemas';
 import { downloadCsvFile } from '@/lib/csv';
+import { humanizeDbError } from '@/lib/errors';
 import { compressImageForUpload } from '@/lib/imageCompression';
 import { supabase } from '@/lib/supabase';
 
@@ -66,6 +68,12 @@ export function ProjectBoardsTab({
   const [selectionInput, setSelectionInput] = useState<
     Record<string, { product_id: string; quantity: string }>
   >({});
+  const [pendingDelete, setPendingDelete] = useState<{
+    kind: 'board' | 'selection';
+    id: string;
+    name: string;
+  } | null>(null);
+  const [archiving, setArchiving] = useState(false);
 
   const { data: boards = [], isLoading } = useQuery({
     queryKey: ['boards', projectId],
@@ -196,6 +204,81 @@ export function ProjectBoardsTab({
     toast.success('Product added to board');
   };
 
+  const handleRemoveSwatch = async (board: BoardRow, idx: number) => {
+    const previous = board.swatches ?? [];
+    const next = previous.filter((_, i) => i !== idx);
+    const { error } = await supabase.from('boards').update({ swatches: next }).eq('id', board.id);
+    if (error) {
+      toast.error(humanizeDbError(error));
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: ['boards', projectId] });
+    const removed = previous[idx];
+    toast.success(`Removed swatch "${removed?.label ?? 'Colour'}"`, {
+      duration: 10_000,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          void supabase
+            .from('boards')
+            .update({ swatches: previous })
+            .eq('id', board.id)
+            .then(({ error: undoErr }) => {
+              if (undoErr) {
+                toast.error(humanizeDbError(undoErr));
+                return;
+              }
+              void queryClient.invalidateQueries({ queryKey: ['boards', projectId] });
+            });
+        },
+      },
+    });
+  };
+
+  const handleArchiveTarget = async () => {
+    if (!pendingDelete) return;
+    setArchiving(true);
+    const table = pendingDelete.kind === 'board' ? 'boards' : 'selections';
+    const target = pendingDelete;
+    const { error } = await supabase
+      .from(table)
+      .update({ archived_at: new Date().toISOString() })
+      .eq('id', target.id);
+    setArchiving(false);
+    if (error) {
+      toast.error(humanizeDbError(error));
+      return;
+    }
+    setPendingDelete(null);
+    void queryClient.invalidateQueries({
+      queryKey: [target.kind === 'board' ? 'boards' : 'selections', projectId],
+    });
+    toast.success(
+      `${target.kind === 'board' ? 'Mood board' : 'Selection'} "${target.name}" deleted`,
+      {
+        duration: 10_000,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            void supabase
+              .from(table)
+              .update({ archived_at: null })
+              .eq('id', target.id)
+              .then(({ error: undoErr }) => {
+                if (undoErr) {
+                  toast.error(humanizeDbError(undoErr));
+                  return;
+                }
+                void queryClient.invalidateQueries({
+                  queryKey: [target.kind === 'board' ? 'boards' : 'selections', projectId],
+                });
+              });
+          },
+        },
+      },
+    );
+  };
+
   if (isLoading) return <Skeleton className="h-48 w-full" />;
 
   return (
@@ -292,6 +375,20 @@ export function ProjectBoardsTab({
                       <span>Preview</span>
                     </Button>
                   </a>
+                  {canEditBoards && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      aria-label={`Delete board ${board.title}`}
+                      className="text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-400 dark:hover:bg-red-950/40"
+                      onClick={() =>
+                        setPendingDelete({ kind: 'board', id: board.id, name: board.title })
+                      }
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      <span>Delete</span>
+                    </Button>
+                  )}
                 </div>
               </CardHeader>
 
@@ -310,6 +407,16 @@ export function ProjectBoardsTab({
                           style={{ backgroundColor: sw.hex }}
                         />
                         <span>{sw.label}</span>
+                        {canEditBoards && (
+                          <button
+                            type="button"
+                            aria-label={`Remove swatch ${sw.label}`}
+                            onClick={() => void handleRemoveSwatch(board, idx)}
+                            className="ml-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </span>
                     ))}
                     {canEditBoards && (
@@ -423,6 +530,24 @@ export function ProjectBoardsTab({
                         {sel.change_rounds > 0 && (
                           <Badge variant="outline">{sel.change_rounds} round(s)</Badge>
                         )}
+                        {canEditBoards && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={`Remove selection ${sel.products?.name ?? 'Product'}`}
+                            className="min-h-[44px] text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-400 dark:hover:bg-red-950/40"
+                            onClick={() =>
+                              setPendingDelete({
+                                kind: 'selection',
+                                id: sel.id,
+                                name: sel.products?.name ?? 'Selection',
+                              })
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -518,6 +643,21 @@ export function ProjectBoardsTab({
           </div>
         </form>
       </Modal>
+
+      <ConfirmArchiveModal
+        open={Boolean(pendingDelete)}
+        title={pendingDelete?.kind === 'board' ? 'Delete mood board?' : 'Remove product selection?'}
+        entityName={pendingDelete?.name ?? ''}
+        warning={
+          pendingDelete?.kind === 'board'
+            ? 'This mood board, its swatches, and its client approval view will be hidden from the project.'
+            : 'This product selection will be removed from the room board.'
+        }
+        confirmLabel={pendingDelete?.kind === 'board' ? 'Yes, delete board' : 'Yes, remove'}
+        busy={archiving}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => void handleArchiveTarget()}
+      />
     </div>
   );
 }

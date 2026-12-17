@@ -2,6 +2,15 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.10.0] - Interior Studio CRM Polish & Complete Archive Controls
+
+### Added
+- **Today 1-click follow-ups & Lead Quick Drawer** (`LeadQuickDrawer.tsx`, `TodayPage.tsx`, `LeadsPage.tsx`): Call/WhatsApp links, 1-tap follow-up snooze presets (`+1d`, `+3d`, `Next Mon 10am`), inline activity notes, and a non-destructive right-hand slide-over inspector across Today and Leads Kanban/List.
+- **Client 360° Profile Page** (`/clients/:id`, `ClientDetailPage.tsx`, `ClientsPage.tsx`): Dedicated view combining Call/Email/WhatsApp actions, GST state badge, billing & site addresses, parsed palette colour swatches (`parseClientPalette`), autosaved style notes, linked Leads & Projects, and Owner/Manager-scoped Invoices.
+- **Visual Project Stepper, Target Countdown & Budget Bar** (`ProjectStageStepper.tsx`, `ProjectDetailPage.tsx`, `ProjectsPage.tsx`): Interactive 6-stage stepper, target handover countdown pills, and live budget-spent indicator (hidden from Designer/Site Engineer).
+- **Product Thumbnails & Catalog Grid View** (`OrdersPage.tsx`): Compressed WebP product photo upload (`image_path`), `<StorageImage>` thumbnails, and `Table | Grid` view toggle on Products.
+- **Complete Delete / Archive Warnings & 10-Second Undo** (`ConfirmArchiveModal` in `src/components/ui/confirm-archive-modal.tsx`): Added confirmed archive + 10s Undo toast + human-readable RLS error handling across Products, Vendors, Purchase Orders, PO Line Items, Clients, Projects, Mood Boards, Swatches, and Board Selections.
+
 ## [0.9.1] - Calendar Theme, Collapsible Nav, Lead Deletion/Stage Logic & DB Alignment
 
 ### Added

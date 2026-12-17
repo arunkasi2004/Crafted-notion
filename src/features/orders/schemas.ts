@@ -61,6 +61,7 @@ export interface ProductRow {
   sku: string;
   name: string;
   category: string | null;
+  image_path?: string | null;
   price_unit: PriceUnit;
   coverage_per_unit: number;
   waste_percent: number;

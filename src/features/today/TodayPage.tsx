@@ -1,15 +1,28 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowRight, CalendarClock, CalendarDays, Plus, Receipt } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CalendarClock,
+  CalendarDays,
+  MessageCircle,
+  PanelRightOpen,
+  Phone,
+  Plus,
+  Receipt,
+  Send,
+} from 'lucide-react';
+import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { CountUpNumber } from '@/components/ui/motion';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/features/auth/authContext';
 import { useAllProjectFinancials, useOutstandingInvoices } from '@/features/finance/hooks';
-import { useUpdateLead } from '@/features/leads/hooks';
+import { useLogActivity, useUpdateLead } from '@/features/leads/hooks';
 import type { LeadRow } from '@/features/leads/schemas';
 import { useProjectTasks, usePunchItems } from '@/features/schedule/hooks';
 import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
@@ -20,7 +33,9 @@ import {
   prefetchProjectDetail,
   warmLikelyNextRoutes,
 } from '@/lib/prefetch';
+import { computeSnoozeFollowUp, type SnoozePreset } from '@/lib/studioHelpers';
 import { supabase } from '@/lib/supabase';
+import { buildWhatsAppUrl, renderWhatsAppMessage } from '@/lib/whatsapp';
 import { ContractorTodayView } from './ContractorTodayView';
 
 const loadScheduleCalendar = () =>
@@ -33,6 +48,11 @@ const NewLeadModal = lazy(() =>
     default: m.NewLeadModal,
   }))
 );
+const LeadQuickDrawer = lazy(() =>
+  import('@/features/leads/LeadQuickDrawer').then((m) => ({
+    default: m.LeadQuickDrawer,
+  }))
+);
 
 export function TodayPage() {
   const queryClient = useQueryClient();
@@ -42,6 +62,9 @@ export function TodayPage() {
   const [studioWide, setStudioWide] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
   const [newLeadOpen, setNewLeadOpen] = useState(false);
+  const [drawerLeadId, setDrawerLeadId] = useState<string | null>(null);
+  const [inlineNoteLeadId, setInlineNoteLeadId] = useState<string | null>(null);
+  const [inlineNoteText, setInlineNoteText] = useState('');
 
   useEffect(() => {
     if (profile?.role) {
@@ -52,6 +75,7 @@ export function TodayPage() {
   const { data: settings } = useSettings();
   const { data: team = [] } = useTeamProfiles();
   const updateLead = useUpdateLead();
+  const logActivity = useLogActivity();
   const { data: allTasks = [] } = useProjectTasks();
   const { data: allPunchItems = [] } = usePunchItems();
   const scopedOwnerId = !(isStudioAdmin && studioWide) && user?.id ? user.id : undefined;
@@ -177,12 +201,20 @@ export function TodayPage() {
     };
   }, [leads]);
 
-  const rescheduleOneDay = async (lead: LeadRow) => {
-    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  const rescheduleLead = async (lead: LeadRow, preset: SnoozePreset) => {
+    const nextIso = computeSnoozeFollowUp(preset);
     await updateLead.mutateAsync({
       id: lead.id,
-      patch: { next_follow_up: tomorrow },
+      patch: { next_follow_up: nextIso },
     });
+    const label = preset === '1d' ? '+1 day' : preset === '3d' ? '+3 days' : 'Next Monday 10am';
+    logActivity.mutate({
+      entity_type: 'lead',
+      entity_id: lead.id,
+      kind: 'note',
+      body: `Rescheduled follow-up (${label})`,
+    });
+    toast.success(`Follow-up moved (${label})`);
   };
 
   if (profile?.role === 'site_engineer') {
@@ -349,44 +381,161 @@ export function TodayPage() {
               {metrics.dueFollowUps.map((lead) => {
                 const overdue =
                   lead.next_follow_up && new Date(lead.next_follow_up).getTime() < metrics.now;
+                const waUrl = buildWhatsAppUrl(
+                  lead.phone,
+                  renderWhatsAppMessage(
+                    settings?.whatsapp_templates?.follow_up ??
+                      DEFAULT_SETTINGS.whatsapp_templates.follow_up,
+                    {
+                      name: lead.name,
+                      company_name: settings?.company_name ?? DEFAULT_SETTINGS.company_name,
+                      project_type: lead.project_type,
+                    }
+                  )
+                );
+
                 return (
                   <div
                     key={lead.id}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border p-4"
+                    className="rounded-xl border border-border p-4 space-y-3"
                   >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          to={`/leads/${lead.id}`}
-                          onMouseEnter={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
-                          onFocus={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
-                          onTouchStart={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
-                          className="text-lg font-semibold text-foreground hover:text-primary hover:underline"
-                        >
-                          {lead.name}
-                        </Link>
-                        <Badge variant="outline">{lead.stage}</Badge>
-                        {overdue ? <Badge>Overdue</Badge> : <Badge variant="neutral">Due today</Badge>}
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            to={`/leads/${lead.id}`}
+                            onMouseEnter={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
+                            onFocus={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
+                            onTouchStart={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
+                            className="text-lg font-semibold text-foreground hover:text-primary hover:underline"
+                          >
+                            {lead.name}
+                          </Link>
+                          <Badge variant="outline">{lead.stage}</Badge>
+                          {overdue ? <Badge>Overdue</Badge> : <Badge variant="neutral">Due today</Badge>}
+                        </div>
+                        <p className="text-sm text-muted-foreground">
+                          {lead.project_type} · Owner:{' '}
+                          {teamMap.get(lead.owner_id ?? '') ?? 'Unassigned'} · Due:{' '}
+                          {lead.next_follow_up ? formatDateTimeToSecond(lead.next_follow_up, tz) : '—'}
+                        </p>
                       </div>
-                      <p className="text-sm text-muted-foreground">
-                        {lead.project_type} · Owner:{' '}
-                        {teamMap.get(lead.owner_id ?? '') ?? 'Unassigned'} · Due:{' '}
-                        {lead.next_follow_up ? formatDateTimeToSecond(lead.next_follow_up, tz) : '—'}
-                      </p>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {lead.phone && (
+                          <a
+                            href={`tel:${lead.phone}`}
+                            onClick={() =>
+                              logActivity.mutate({
+                                entity_type: 'lead',
+                                entity_id: lead.id,
+                                kind: 'call',
+                                body: `Called ${lead.name} from Today`,
+                              })
+                            }
+                          >
+                            <Button type="button" size="sm" variant="outline" aria-label={`Call ${lead.name}`}>
+                              <Phone className="h-4 w-4" />
+                              <span>Call</span>
+                            </Button>
+                          </a>
+                        )}
+                        {waUrl && (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={() =>
+                              logActivity.mutate({
+                                entity_type: 'lead',
+                                entity_id: lead.id,
+                                kind: 'whatsapp',
+                                body: `Messaged ${lead.name} on WhatsApp from Today`,
+                              })
+                            }
+                          >
+                            <Button type="button" size="sm" variant="outline" aria-label={`WhatsApp ${lead.name}`}>
+                              <MessageCircle className="h-4 w-4 text-primary" />
+                              <span>WhatsApp</span>
+                            </Button>
+                          </a>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void rescheduleLead(lead, '1d')}
+                        >
+                          +1d
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void rescheduleLead(lead, '3d')}
+                        >
+                          +3d
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void rescheduleLead(lead, 'next_mon')}
+                        >
+                          Next Mon
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={inlineNoteLeadId === lead.id ? 'secondary' : 'outline'}
+                          onClick={() => {
+                            setInlineNoteLeadId((cur) => (cur === lead.id ? null : lead.id));
+                            setInlineNoteText('');
+                          }}
+                        >
+                          Note
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onMouseEnter={() => prefetchLeadDetail(queryClient, lead.id, profile?.role)}
+                          onClick={() => setDrawerLeadId(lead.id)}
+                        >
+                          <PanelRightOpen className="h-4 w-4" />
+                          <span>Inspect</span>
+                        </Button>
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => void rescheduleOneDay(lead)}
+                    {inlineNoteLeadId === lead.id && (
+                      <form
+                        className="flex flex-wrap items-center gap-2 border-t border-border pt-3"
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          if (!inlineNoteText.trim()) return;
+                          await logActivity.mutateAsync({
+                            entity_type: 'lead',
+                            entity_id: lead.id,
+                            kind: 'note',
+                            body: inlineNoteText.trim(),
+                          });
+                          setInlineNoteText('');
+                          setInlineNoteLeadId(null);
+                          toast.success('Follow-up note logged');
+                        }}
                       >
-                        Snooze +1 day
-                      </Button>
-                      <Link to={`/leads/${lead.id}`}>
-                        <Button type="button">Open lead</Button>
-                      </Link>
-                    </div>
+                        <Input
+                          value={inlineNoteText}
+                          onChange={(e) => setInlineNoteText(e.target.value)}
+                          placeholder={`Quick note for ${lead.name}...`}
+                          className="min-w-[220px] flex-1"
+                        />
+                        <Button type="submit" size="sm" disabled={!inlineNoteText.trim() || logActivity.isPending}>
+                          <Send className="h-4 w-4" />
+                          <span>Save</span>
+                        </Button>
+                      </form>
+                    )}
                   </div>
                 );
               })}
@@ -590,6 +739,11 @@ export function TodayPage() {
             </Card>
           )}
         </div>
+      )}
+      {drawerLeadId && (
+        <Suspense fallback={null}>
+          <LeadQuickDrawer leadId={drawerLeadId} onClose={() => setDrawerLeadId(null)} />
+        </Suspense>
       )}
     </div>
   );

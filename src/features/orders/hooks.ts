@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
+import { humanizeDbError } from '@/lib/errors';
 import { QUERY_STALE } from '@/lib/queryClient';
 import { supabase } from '@/lib/supabase';
 import type {
@@ -286,12 +287,172 @@ export function useMarkDeliveryReceived() {
     onError: (err: Error, _vars, ctx) => {
       if (ctx?.prevDeliveries) queryClient.setQueryData(['deliveries'], ctx.prevDeliveries);
       ctx?.prevSe?.forEach(([key, data]) => queryClient.setQueryData(key, data));
-      toast.error(err.message || 'Could not update delivery');
+      toast.error(humanizeDbError(err));
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['deliveries'] });
       void queryClient.invalidateQueries({ queryKey: ['site_engineer_deliveries'] });
       void queryClient.invalidateQueries({ queryKey: ['today'] });
     },
+  });
+}
+
+export function useArchiveProduct() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('products')
+        .update({ archived_at: new Date().toISOString() })
+        .eq('id', id);
+      if (error) throw error;
+      return id;
+    },
+    onSuccess: (id) => {
+      void queryClient.invalidateQueries({ queryKey: ['products'] });
+      toast('Product removed from catalogue', {
+        duration: 10_000,
+        action: {
+          label: 'Undo',
+          onClick: async () => {
+            try {
+              const { error } = await supabase
+                .from('products')
+                .update({ archived_at: null })
+                .eq('id', id);
+              if (error) throw error;
+              void queryClient.invalidateQueries({ queryKey: ['products'] });
+              toast.success('Product restored');
+            } catch (err) {
+              toast.error(humanizeDbError(err));
+            }
+          },
+        },
+      });
+    },
+    onError: (err: Error) => toast.error(humanizeDbError(err)),
+  });
+}
+
+export function useArchiveVendor() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('vendors')
+        .update({ archived_at: new Date().toISOString() })
+        .eq('id', id);
+      if (error) throw error;
+      return id;
+    },
+    onSuccess: (id) => {
+      void queryClient.invalidateQueries({ queryKey: ['vendors'] });
+      void queryClient.invalidateQueries({ queryKey: ['products'] });
+      toast('Vendor removed', {
+        duration: 10_000,
+        action: {
+          label: 'Undo',
+          onClick: async () => {
+            try {
+              const { error } = await supabase
+                .from('vendors')
+                .update({ archived_at: null })
+                .eq('id', id);
+              if (error) throw error;
+              void queryClient.invalidateQueries({ queryKey: ['vendors'] });
+              void queryClient.invalidateQueries({ queryKey: ['products'] });
+              toast.success('Vendor restored');
+            } catch (err) {
+              toast.error(humanizeDbError(err));
+            }
+          },
+        },
+      });
+    },
+    onError: (err: Error) => toast.error(humanizeDbError(err)),
+  });
+}
+
+export function useArchivePurchaseOrder() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('purchase_orders')
+        .update({ archived_at: new Date().toISOString() })
+        .eq('id', id);
+      if (error) throw error;
+      return id;
+    },
+    onSuccess: (id) => {
+      void queryClient.invalidateQueries({ queryKey: ['purchase_orders'] });
+      void queryClient.invalidateQueries({ queryKey: ['project_order_summaries'] });
+      void queryClient.invalidateQueries({ queryKey: ['project_financials'] });
+      void queryClient.invalidateQueries({ queryKey: ['today'] });
+      toast('Purchase order deleted', {
+        duration: 10_000,
+        action: {
+          label: 'Undo',
+          onClick: async () => {
+            try {
+              const { error } = await supabase
+                .from('purchase_orders')
+                .update({ archived_at: null })
+                .eq('id', id);
+              if (error) throw error;
+              void queryClient.invalidateQueries({ queryKey: ['purchase_orders'] });
+              void queryClient.invalidateQueries({ queryKey: ['project_order_summaries'] });
+              void queryClient.invalidateQueries({ queryKey: ['project_financials'] });
+              void queryClient.invalidateQueries({ queryKey: ['today'] });
+              toast.success('Purchase order restored');
+            } catch (err) {
+              toast.error(humanizeDbError(err));
+            }
+          },
+        },
+      });
+    },
+    onError: (err: Error) => toast.error(humanizeDbError(err)),
+  });
+}
+
+export function useArchivePoLine() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: { id: string; poId: string }) => {
+      const { error } = await supabase
+        .from('po_lines')
+        .update({ archived_at: new Date().toISOString() })
+        .eq('id', params.id);
+      if (error) throw error;
+      return params;
+    },
+    onSuccess: ({ id, poId }) => {
+      void queryClient.invalidateQueries({ queryKey: ['po_lines', poId] });
+      void queryClient.invalidateQueries({ queryKey: ['purchase_orders'] });
+      void queryClient.invalidateQueries({ queryKey: ['project_financials'] });
+      toast('PO item removed', {
+        duration: 10_000,
+        action: {
+          label: 'Undo',
+          onClick: async () => {
+            try {
+              const { error } = await supabase
+                .from('po_lines')
+                .update({ archived_at: null })
+                .eq('id', id);
+              if (error) throw error;
+              void queryClient.invalidateQueries({ queryKey: ['po_lines', poId] });
+              void queryClient.invalidateQueries({ queryKey: ['purchase_orders'] });
+              void queryClient.invalidateQueries({ queryKey: ['project_financials'] });
+              toast.success('PO item restored');
+            } catch (err) {
+              toast.error(humanizeDbError(err));
+            }
+          },
+        },
+      });
+    },
+    onError: (err: Error) => toast.error(humanizeDbError(err)),
   });
 }

@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmArchiveModal } from '@/components/ui/confirm-archive-modal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SlidingTabs } from '@/components/ui/motion';
@@ -26,6 +27,11 @@ import { prefetchProposal } from '@/lib/prefetch';
 import { supabase } from '@/lib/supabase';
 import { useDebouncedSave } from '@/lib/useDebouncedSave';
 import { useArchiveProject, useProjectDetail, useUpdateProject } from './hooks';
+import {
+  ProjectBudgetBar,
+  ProjectStageStepper,
+  ProjectTargetBadge,
+} from './ProjectStageStepper';
 import { PROJECT_STAGES, type ProjectRow, type ProjectStage } from './schemas';
 
 const loadBoardsTab = () =>
@@ -69,6 +75,7 @@ export function ProjectDetailPage() {
   const [activeTab, setActiveTab] = useState<ProjectTab>('Overview');
   const [creatingProposal, setCreatingProposal] = useState(false);
   const [estimatorOpen, setEstimatorOpen] = useState(false);
+  const [deleteProjectOpen, setDeleteProjectOpen] = useState(false);
 
   const [newRoom, setNewRoom] = useState({ name: '', length: '', width: '', height: '10 ft' });
 
@@ -298,6 +305,7 @@ export function ProjectDetailPage() {
             <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{project.name}</h1>
             <Badge>{project.stage}</Badge>
             {project.size && <Badge variant="outline">{project.size}</Badge>}
+            <ProjectTargetBadge targetDate={project.target_date} />
           </div>
           <p className="text-sm text-muted-foreground">
             {client?.name ?? 'Client'} · {project.site_address ?? client?.site_address ?? 'Address pending'} · Updated{' '}
@@ -316,10 +324,8 @@ export function ProjectDetailPage() {
             <Button
               type="button"
               variant="ghost"
-              onClick={async () => {
-                await archiveProject.mutateAsync(project.id);
-                navigate('/projects');
-              }}
+              className="text-muted-foreground hover:text-primary"
+              onClick={() => setDeleteProjectOpen(true)}
             >
               <Archive className="h-4 w-4" />
               <span>Archive</span>
@@ -328,58 +334,70 @@ export function ProjectDetailPage() {
         )}
       </div>
 
+      {/* 6-Stage Progress Stepper */}
+      <ProjectStageStepper
+        currentStage={project.stage}
+        editable={!isSiteEngineer}
+        onSelectStage={(nextStage) =>
+          void updateProject.mutate({ id: project.id, patch: { stage: nextStage } })
+        }
+      />
+
       {/* Summary Strip: Financials shown strictly to Owner & Manager */}
       {canSeeMoney && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardDescription>Budget</CardDescription>
-              <CardTitle className="tabular-nums">{formatCurrency(budgetTotal, currency)}</CardTitle>
-              {financials && Number(financials.approved_change_orders_total) !== 0 && (
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  Includes {Number(financials.approved_change_orders_total) >= 0 ? '+' : ''}
-                  {formatCurrency(financials.approved_change_orders_total, currency)} approved COs
-                </p>
-              )}
-            </CardHeader>
-          </Card>
-          <Card className={over90 ? 'border-primary/60' : undefined}>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between gap-2">
-                <CardDescription>Spent ({percentUsed}%)</CardDescription>
-                {over90 && <Badge>90%+ Budget</Badge>}
-              </div>
-              <CardTitle className="tabular-nums">{formatCurrency(spent, currency)}</CardTitle>
-              {financials && (
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  POs {formatCurrency(financials.paid_po_total, currency)} + Labour{' '}
-                  {formatCurrency(financials.labour_cost_total, currency)}
-                </p>
-              )}
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3">
-              <CardDescription>Remaining</CardDescription>
-              <CardTitle
-                className={`tabular-nums ${remaining < 0 ? 'text-primary' : ''}`}
-              >
-                {formatCurrency(remaining, currency)}
-              </CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3">
-              <CardDescription>Next task</CardDescription>
-              <CardTitle className="text-base font-medium">
-                {proposals.some((p) => p.status === 'Accepted')
-                  ? 'Proceed with Procurement'
-                  : proposals.some((p) => p.status === 'Sent')
-                    ? 'Awaiting client proposal signature'
-                    : 'Build and send proposal'}
-              </CardTitle>
-            </CardHeader>
-          </Card>
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardHeader className="pb-3">
+                <CardDescription>Budget</CardDescription>
+                <CardTitle className="tabular-nums">{formatCurrency(budgetTotal, currency)}</CardTitle>
+                {financials && Number(financials.approved_change_orders_total) !== 0 && (
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    Includes {Number(financials.approved_change_orders_total) >= 0 ? '+' : ''}
+                    {formatCurrency(financials.approved_change_orders_total, currency)} approved COs
+                  </p>
+                )}
+              </CardHeader>
+            </Card>
+            <Card className={over90 ? 'border-primary/60' : undefined}>
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between gap-2">
+                  <CardDescription>Spent ({percentUsed}%)</CardDescription>
+                  {over90 && <Badge>90%+ Budget</Badge>}
+                </div>
+                <CardTitle className="tabular-nums">{formatCurrency(spent, currency)}</CardTitle>
+                {financials && (
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    POs {formatCurrency(financials.paid_po_total, currency)} + Labour{' '}
+                    {formatCurrency(financials.labour_cost_total, currency)}
+                  </p>
+                )}
+              </CardHeader>
+            </Card>
+            <Card>
+              <CardHeader className="pb-3">
+                <CardDescription>Remaining</CardDescription>
+                <CardTitle
+                  className={`tabular-nums ${remaining < 0 ? 'text-primary' : ''}`}
+                >
+                  {formatCurrency(remaining, currency)}
+                </CardTitle>
+              </CardHeader>
+            </Card>
+            <Card>
+              <CardHeader className="pb-3">
+                <CardDescription>Next task</CardDescription>
+                <CardTitle className="text-base font-medium">
+                  {proposals.some((p) => p.status === 'Accepted')
+                    ? 'Proceed with Procurement'
+                    : proposals.some((p) => p.status === 'Sent')
+                      ? 'Awaiting client proposal signature'
+                      : 'Build and send proposal'}
+                </CardTitle>
+              </CardHeader>
+            </Card>
+          </div>
+          <ProjectBudgetBar percentUsed={percentUsed} over90={over90} />
         </div>
       )}
 
@@ -810,6 +828,21 @@ export function ProjectDetailPage() {
           />
         </Suspense>
       )}
+
+      <ConfirmArchiveModal
+        open={deleteProjectOpen}
+        title="Archive project?"
+        entityName={project.name}
+        warning="This removes the project from active dashboards while preserving proposals, invoices, and audit logs."
+        confirmLabel="Archive project"
+        busy={archiveProject.isPending}
+        onCancel={() => setDeleteProjectOpen(false)}
+        onConfirm={async () => {
+          await archiveProject.mutateAsync(project.id);
+          setDeleteProjectOpen(false);
+          navigate('/projects');
+        }}
+      />
     </div>
   );
 }
