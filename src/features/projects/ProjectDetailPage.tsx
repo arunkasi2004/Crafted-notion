@@ -346,11 +346,13 @@ export function ProjectDetailPage() {
       {/* Summary Strip: Financials shown strictly to Owner & Manager */}
       {canSeeMoney && (
         <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Card>
               <CardHeader className="pb-3">
-                <CardDescription>Budget</CardDescription>
-                <CardTitle className="tabular-nums">{formatCurrency(budgetTotal, currency)}</CardTitle>
+                <CardDescription className="text-sm">Budget</CardDescription>
+                <CardTitle className="text-xl sm:text-2xl tabular-nums">
+                  {formatCurrency(budgetTotal, currency)}
+                </CardTitle>
                 {financials && Number(financials.approved_change_orders_total) !== 0 && (
                   <p className="text-xs text-muted-foreground tabular-nums">
                     Includes {Number(financials.approved_change_orders_total) >= 0 ? '+' : ''}
@@ -362,10 +364,12 @@ export function ProjectDetailPage() {
             <Card className={over90 ? 'border-primary/60' : undefined}>
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between gap-2">
-                  <CardDescription>Spent ({percentUsed}%)</CardDescription>
+                  <CardDescription className="text-sm">Spent ({percentUsed}%)</CardDescription>
                   {over90 && <Badge>90%+ Budget</Badge>}
                 </div>
-                <CardTitle className="tabular-nums">{formatCurrency(spent, currency)}</CardTitle>
+                <CardTitle className="text-xl sm:text-2xl tabular-nums">
+                  {formatCurrency(spent, currency)}
+                </CardTitle>
                 {financials && (
                   <p className="text-xs text-muted-foreground tabular-nums">
                     POs {formatCurrency(financials.paid_po_total, currency)} + Labour{' '}
@@ -376,9 +380,9 @@ export function ProjectDetailPage() {
             </Card>
             <Card>
               <CardHeader className="pb-3">
-                <CardDescription>Remaining</CardDescription>
+                <CardDescription className="text-sm">Remaining</CardDescription>
                 <CardTitle
-                  className={`tabular-nums ${remaining < 0 ? 'text-primary' : ''}`}
+                  className={`text-xl sm:text-2xl tabular-nums ${remaining < 0 ? 'text-primary' : ''}`}
                 >
                   {formatCurrency(remaining, currency)}
                 </CardTitle>
@@ -386,7 +390,7 @@ export function ProjectDetailPage() {
             </Card>
             <Card>
               <CardHeader className="pb-3">
-                <CardDescription>Next task</CardDescription>
+                <CardDescription className="text-sm">Next task</CardDescription>
                 <CardTitle className="text-base font-medium">
                   {proposals.some((p) => p.status === 'Accepted')
                     ? 'Proceed with Procurement'

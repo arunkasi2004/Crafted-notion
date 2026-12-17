@@ -81,7 +81,7 @@ export function ProjectsPage() {
             Active studio projects from design through procurement and handover.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           <Button
             type="button"
             variant="outline"
@@ -109,20 +109,20 @@ export function ProjectsPage() {
               downloadCsvFile(`crafted-notion-projects-${new Date().toISOString().slice(0, 10)}`, headers, rows);
             }}
           >
-            <Download className="h-4 w-4" />
+            <Download className="h-4 w-4 shrink-0" />
             <span>Export CSV</span>
           </Button>
           {!isSiteEngineer && (
             <Button type="button" onClick={() => setModalOpen(true)}>
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 shrink-0" />
               <span>New project</span>
             </Button>
           )}
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-[240px] max-w-md">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+        <div className="relative flex-1 min-w-0 sm:min-w-[240px] max-w-md">
           <Search className="pointer-events-none absolute left-3 top-3.5 h-5 w-5 text-muted-foreground" />
           <Input
             value={search}
@@ -132,9 +132,11 @@ export function ProjectsPage() {
           />
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="no-scrollbar flex w-full flex-nowrap gap-2 overflow-x-auto pb-1 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0">
           <Button
             type="button"
+            size="sm"
+            className="shrink-0"
             variant={stageFilter === 'all' ? 'default' : 'outline'}
             onClick={() => setStageFilter('all')}
           >
@@ -144,6 +146,8 @@ export function ProjectsPage() {
             <Button
               key={stage}
               type="button"
+              size="sm"
+              className="shrink-0"
               variant={stageFilter === stage ? 'default' : 'outline'}
               onClick={() => setStageFilter(stage)}
             >

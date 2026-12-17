@@ -173,17 +173,21 @@ export function LeadQuickDrawer({
 
   return createPortal(
     <div
-      className="cn-backdrop-enter fixed inset-0 z-[95] flex justify-end bg-black/45 backdrop-blur-[2px]"
+      className="cn-backdrop-enter fixed inset-0 z-[95] flex items-end md:items-stretch md:justify-end bg-black/45 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Quick inspect lead"
       onClick={onClose}
     >
       <aside
-        className="cn-modal-enter flex h-full w-full max-w-lg flex-col border-l border-border bg-card text-foreground shadow-2xl"
+        className="cn-sheet-enter md:cn-modal-enter flex h-[88dvh] w-full flex-col rounded-t-3xl border-t border-border bg-card text-foreground shadow-2xl pb-[max(0.75rem,env(safe-area-inset-bottom))] md:h-full md:max-w-lg md:rounded-none md:border-l md:border-t-0 md:pb-0"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+        <div
+          aria-hidden="true"
+          className="mx-auto mt-2.5 mb-0.5 h-1.5 w-10 shrink-0 rounded-full bg-border md:hidden"
+        />
+        <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="min-w-0">
             {lead ? (
               <>

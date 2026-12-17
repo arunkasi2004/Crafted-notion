@@ -51,12 +51,16 @@ export function Modal({
     >
       <div
         className={cn(
-          'cn-modal-enter w-full max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-border bg-card p-5 shadow-[0_24px_60px_-16px_rgba(17,17,17,0.28)] sm:rounded-xl sm:p-6',
+          'cn-sheet-enter sm:cn-modal-enter w-full max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-3xl border border-border bg-card px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_24px_60px_-16px_rgba(17,17,17,0.28)] sm:rounded-xl sm:p-6',
           maxWidthClassName
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-border sm:hidden"
+        />
+        <div className="flex items-start justify-between gap-4 border-b border-border pb-3.5 sm:pb-4">
           <div className="min-w-0">
             <h2 id={titleId} className="font-headline text-xl font-semibold text-foreground">
               {title}

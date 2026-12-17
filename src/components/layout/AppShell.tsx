@@ -19,6 +19,7 @@ import {
 import { CraftedNotionLogo, CraftedNotionMark } from '@/components/brand/CraftedNotionLogo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Modal } from '@/components/ui/modal';
 import { PageTransition } from '@/components/ui/motion';
 import { useAuth } from '@/features/auth/authContext';
 import { NotificationsBell } from '@/features/today/NotificationsBell';
@@ -46,6 +47,29 @@ const NAV_ITEMS = [
 
 const ROLE_BY_ROUTE = new Map(SIDEBAR_NAV_RULES.map((r) => [r.to, r.allowedRoles]));
 
+function getMobileHeaderTitle(pathname: string): string {
+  if (pathname.startsWith('/leads/')) return 'Lead Details';
+  if (pathname.startsWith('/leads')) return 'Leads';
+  if (pathname.startsWith('/projects/')) return 'Project';
+  if (pathname.startsWith('/projects')) return 'Projects';
+  if (pathname.startsWith('/visits/')) return 'Site Visit';
+  if (pathname.startsWith('/proposals/')) return 'Proposal';
+  if (pathname.startsWith('/clients/')) return 'Client 360°';
+  if (pathname.startsWith('/clients')) return 'Clients';
+  if (pathname.startsWith('/orders')) return 'Orders';
+  if (pathname.startsWith('/reports')) return 'Reports';
+  if (pathname.startsWith('/settings')) return 'Settings';
+  return 'Today';
+}
+
+function isNavActive(pathname: string, to: string): boolean {
+  if (pathname === to || pathname.startsWith(`${to}/`)) return true;
+  if (to === '/projects' && (pathname.startsWith('/visits/') || pathname.startsWith('/proposals/'))) {
+    return true;
+  }
+  return false;
+}
+
 export function AppShell() {
   const { profile, user, signOut } = useAuth();
   const { theme, toggleTheme } = useTheme();
@@ -53,6 +77,7 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return window.localStorage.getItem('cn_sidebar_collapsed') === '1';
@@ -234,16 +259,21 @@ export function AppShell() {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky Top Utility Bar (Global Search + Theme Toggle + Live Notifications) */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border bg-nav/95 px-3 py-2.5 backdrop-blur md:gap-4 md:px-8 md:py-3">
-          <button
-            type="button"
-            onClick={() => navigateWithTransition(navigate, '/today')}
-            aria-label="Go to Today"
-            className="shrink-0 md:hidden"
-          >
-            <CraftedNotionMark className="h-9 w-9 text-xs" />
-          </button>
+        {/* Sticky Top App Bar (Native Mobile Header on <md, Global Search Bar on md+) */}
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border bg-nav/95 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2.5 backdrop-blur-lg md:gap-4 md:px-8 md:py-3">
+          <div className="flex min-w-0 items-center gap-2.5 md:hidden">
+            <button
+              type="button"
+              onClick={() => navigateWithTransition(navigate, '/today')}
+              aria-label="Go to Today"
+              className="shrink-0"
+            >
+              <CraftedNotionMark className="h-9 w-9 text-xs" />
+            </button>
+            <span className="truncate font-headline text-lg font-semibold tracking-tight text-foreground">
+              {getMobileHeaderTitle(location.pathname)}
+            </span>
+          </div>
 
           <Button
             type="button"
@@ -251,13 +281,13 @@ export function AppShell() {
             onClick={() => setSearchOpen(true)}
             onMouseEnter={() => void loadGlobalSearchModal()}
             onFocus={() => void loadGlobalSearchModal()}
-            className="min-w-0 flex-1 max-w-md justify-between rounded-full bg-card px-3.5 text-sm text-muted-foreground font-normal md:px-4 md:text-base"
+            className="hidden md:inline-flex min-w-0 flex-1 max-w-md justify-between rounded-full bg-card px-4 text-base text-muted-foreground font-normal"
           >
             <span className="flex min-w-0 items-center gap-2 truncate">
               <Search className="h-4 w-4 shrink-0" />
               <span className="truncate">Search…</span>
             </span>
-            <kbd className="hidden sm:inline-block rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
+            <kbd className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
               /
             </kbd>
           </Button>
@@ -267,6 +297,18 @@ export function AppShell() {
               type="button"
               variant="outline"
               size="icon"
+              className="md:hidden bg-card"
+              aria-label="Global search"
+              onClick={() => setSearchOpen(true)}
+              onTouchStart={() => void loadGlobalSearchModal()}
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="hidden md:inline-flex"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
@@ -280,20 +322,22 @@ export function AppShell() {
             <NotificationsBell />
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="icon"
-              className="md:hidden"
-              aria-label="Sign out"
-              onClick={() => void signOut()}
+              className="md:hidden bg-secondary font-semibold"
+              aria-label="Studio account menu"
+              onClick={() => setAccountOpen(true)}
             >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span className="text-sm font-semibold">
+                {(profile?.full_name ?? user?.email ?? 'S').charAt(0).toUpperCase()}
+              </span>
             </Button>
           </div>
         </header>
 
         {/* Main Content (with mobile pull-to-refresh + safe bottom spacing) */}
         <main
-          className="flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-12"
+          className="flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-12"
           {...pullToRefresh.bind}
         >
           {(pullToRefresh.pullDistance > 8 || pullToRefresh.refreshing) && (
@@ -312,7 +356,7 @@ export function AppShell() {
               </span>
             </div>
           )}
-          <div className="mx-auto max-w-[1360px] px-4 py-6 md:px-8 md:py-8">
+          <div className="mx-auto max-w-[1360px] px-3.5 py-4 sm:px-4 sm:py-6 md:px-8 md:py-8">
             <PageTransition routeKey={location.pathname}>
               <Outlet />
             </PageTransition>
@@ -320,37 +364,93 @@ export function AppShell() {
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar (preserves per-tab scroll position + safe area inset) */}
+      {/* Native Mobile Bottom Navigation Bar (preserves per-tab scroll position + safe area inset) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid gap-0.5 border-t border-border bg-nav/95 px-1.5 py-1 backdrop-blur pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 grid gap-0.5 border-t border-border bg-nav/95 px-1.5 pt-1.5 pb-[max(0.35rem,env(safe-area-inset-bottom))] backdrop-blur-lg md:hidden"
         style={{ gridTemplateColumns: `repeat(${visibleNavItems.length}, minmax(0, 1fr))` }}
       >
-        {visibleNavItems.map(({ to, label, icon: Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            onTouchStart={() => prefetchRoute(to)}
-            onFocus={() => prefetchRoute(to)}
-            onClick={(e) => {
-              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-              e.preventDefault();
-              navigateSavingScroll(to);
-            }}
-            className={({ isActive }) =>
-              cn(
-                'flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1 text-[10.5px] leading-none font-medium transition-colors',
-                isActive
-                  ? 'bg-primary text-primary-foreground font-semibold shadow-sm'
-                  : 'text-foreground/75 hover:text-foreground'
-              )
-            }
-          >
-            <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-            <span className="truncate max-w-full">{label}</span>
-          </NavLink>
-        ))}
+        {visibleNavItems.map(({ to, label, icon: Icon }) => {
+          const active = isNavActive(location.pathname, to);
+          return (
+            <NavLink
+              key={to}
+              to={to}
+              onTouchStart={() => prefetchRoute(to)}
+              onFocus={() => prefetchRoute(to)}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                navigateSavingScroll(to);
+              }}
+              className={cn(
+                'flex min-h-[50px] flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10.5px] leading-none transition-colors active:scale-[0.96]',
+                active ? 'text-primary font-semibold' : 'text-foreground/70 font-medium'
+              )}
+            >
+              <span
+                className={cn(
+                  'flex h-7 w-11 items-center justify-center rounded-full transition-colors duration-150',
+                  active ? 'bg-primary text-primary-foreground shadow-sm' : 'bg-transparent'
+                )}
+              >
+                <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+              </span>
+              <span className="truncate max-w-full">{label}</span>
+            </NavLink>
+          );
+        })}
       </nav>
+
+      {/* Mobile Account & Appearance Bottom Sheet */}
+      <Modal
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        title={profile?.full_name ?? 'Studio Member'}
+        description={user?.email ?? undefined}
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between rounded-xl border border-border bg-secondary/40 px-4 py-3">
+            <div>
+              <p className="text-sm font-medium text-foreground">Studio Role</p>
+              <p className="text-xs text-muted-foreground">Permissions are enforced server-side</p>
+            </div>
+            <Badge>{formatRoleLabel(profile?.role)}</Badge>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full justify-between"
+            onClick={toggleTheme}
+          >
+            <span className="flex items-center gap-2">
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-primary" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4 text-primary" aria-hidden="true" />
+              )}
+              <span>Appearance</span>
+            </span>
+            <span className="text-sm text-muted-foreground">
+              {theme === 'dark' ? 'Dark mode' : 'Light mode'}
+            </span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="destructive"
+            className="w-full"
+            onClick={() => {
+              setAccountOpen(false);
+              void signOut();
+            }}
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <span>Sign out</span>
+          </Button>
+        </div>
+      </Modal>
 
       {searchOpen && (
         <Suspense fallback={null}>

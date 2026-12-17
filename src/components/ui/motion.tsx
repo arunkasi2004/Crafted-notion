@@ -93,7 +93,7 @@ export function SlidingTabs<T extends string>({
 
   return (
     <nav aria-label={ariaLabel} className="relative border-b border-border">
-      <ul ref={listRef} className="relative flex gap-5 overflow-x-auto" role="tablist">
+      <ul ref={listRef} className="no-scrollbar relative flex gap-4 overflow-x-auto snap-x sm:gap-6" role="tablist">
         {tabs.map((tab) => {
           const active = activeTab === tab;
           return (

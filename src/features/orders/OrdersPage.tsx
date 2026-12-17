@@ -376,7 +376,7 @@ export function OrdersPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           <Button
             type="button"
             variant="outline"
@@ -475,8 +475,12 @@ export function OrdersPage() {
             </Button>
           )}
           {canManageOrders && (
-            <Button type="button" onClick={() => setPoModalOpen(true)}>
-              <Plus className="h-4 w-4" />
+            <Button
+              type="button"
+              className="col-span-2 sm:col-span-1"
+              onClick={() => setPoModalOpen(true)}
+            >
+              <Plus className="h-4 w-4 shrink-0" />
               <span>New PO</span>
             </Button>
           )}
@@ -754,8 +758,8 @@ export function OrdersPage() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1 rounded-full border border-border bg-card p-1">
+            <div className="no-scrollbar flex w-full flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0">
+              <div className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card p-1">
                 <Button
                   type="button"
                   size="sm"
@@ -777,8 +781,8 @@ export function OrdersPage() {
               </div>
               {canManageOrders && (
                 <>
-                  <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-input bg-card px-4 py-2 text-base font-medium hover:bg-secondary">
-                    <Upload className="h-4 w-4" />
+                  <label className="inline-flex shrink-0 min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-input bg-card px-4 py-2 text-sm sm:text-base font-medium hover:bg-secondary">
+                    <Upload className="h-4 w-4 shrink-0" />
                     <span>Import CSV</span>
                     <input
                       type="file"
@@ -787,8 +791,12 @@ export function OrdersPage() {
                       onChange={(e) => void handleProductCsv(e.target.files?.[0])}
                     />
                   </label>
-                  <Button type="button" onClick={() => setProductModalOpen(true)}>
-                    <Plus className="h-4 w-4" />
+                  <Button
+                    type="button"
+                    className="shrink-0"
+                    onClick={() => setProductModalOpen(true)}
+                  >
+                    <Plus className="h-4 w-4 shrink-0" />
                     <span>New product</span>
                   </Button>
                 </>
@@ -1137,7 +1145,7 @@ export function OrdersPage() {
                   </option>
                 ))}
               </Select>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
                 <Button
                   type="button"
                   variant={selectedPo.payment_status === 'Paid' ? 'outline' : 'secondary'}

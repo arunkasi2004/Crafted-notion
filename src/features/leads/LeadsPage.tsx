@@ -277,7 +277,7 @@ const StageColumn = memo(function StageColumn({
       ref={setNodeRef}
       data-stage-column={stage}
       className={cn(
-        'flex w-[290px] shrink-0 flex-col rounded-xl border border-border bg-secondary/45 p-3 space-y-3 transition-colors duration-150',
+        'flex w-[84vw] max-w-[320px] sm:w-[290px] shrink-0 snap-center flex-col rounded-2xl sm:rounded-xl border border-border bg-secondary/45 p-3 space-y-3 transition-colors duration-150',
         isOver && 'border-primary bg-accent/40'
       )}
     >
@@ -443,7 +443,7 @@ export function LeadsPage() {
           </p>
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
           <Button
             type="button"
             variant="outline"
@@ -485,23 +485,27 @@ export function LeadsPage() {
               downloadCsvFile(`crafted-notion-leads-${new Date().toISOString().slice(0, 10)}`, headers, rows);
             }}
           >
-            <Download className="h-4 w-4" />
+            <Download className="h-4 w-4 shrink-0" />
             <span>Export CSV</span>
           </Button>
           <Button type="button" variant="outline" onClick={() => setImportOpen(true)}>
-            <Upload className="h-4 w-4" />
+            <Upload className="h-4 w-4 shrink-0" />
             <span>Import CSV</span>
           </Button>
-          <Button type="button" onClick={() => setNewOpen(true)}>
-            <Plus className="h-4 w-4" />
+          <Button
+            type="button"
+            className="col-span-2 sm:col-span-1"
+            onClick={() => setNewOpen(true)}
+          >
+            <Plus className="h-4 w-4 shrink-0" />
             <span>New lead</span>
           </Button>
         </div>
       </div>
 
       {/* Search, Filter Chips & View Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-[240px] max-w-md">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+        <div className="relative flex-1 min-w-0 sm:min-w-[240px] max-w-md">
           <Search className="pointer-events-none absolute left-3 top-3.5 h-5 w-5 text-muted-foreground" />
           <Input
             value={search}
@@ -511,7 +515,7 @@ export function LeadsPage() {
           />
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        <div className="no-scrollbar flex w-full flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0">
           {(
             [
               ['all', 'All'],
@@ -523,6 +527,8 @@ export function LeadsPage() {
             <Button
               key={key}
               type="button"
+              size="sm"
+              className="shrink-0"
               variant={filterChip === key ? 'default' : 'outline'}
               onClick={() => setFilterChip(key)}
             >
@@ -530,7 +536,7 @@ export function LeadsPage() {
             </Button>
           ))}
 
-          <div className="inline-flex items-center gap-1 rounded-full border border-border bg-card p-1">
+          <div className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card p-1">
             <Button
               type="button"
               variant={viewMode === 'board' ? 'secondary' : 'ghost'}
@@ -555,7 +561,7 @@ export function LeadsPage() {
 
       {isLoading ? (
         viewMode === 'board' ? (
-          <div className="flex gap-4 overflow-x-auto pb-4">
+          <div className="no-scrollbar flex gap-3 overflow-x-auto snap-x snap-mandatory pb-4 sm:gap-4 sm:snap-none">
             {LEAD_STAGES.slice(0, 4).map((stage) => (
               <div
                 key={stage}
@@ -597,7 +603,7 @@ export function LeadsPage() {
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
         >
-          <div className="flex gap-4 overflow-x-auto pb-4">
+          <div className="no-scrollbar flex gap-3 overflow-x-auto snap-x snap-mandatory pb-4 sm:gap-4 sm:snap-none">
             {LEAD_STAGES.map((stage) => (
               <StageColumn
                 key={stage}
@@ -680,7 +686,7 @@ export function LeadsPage() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
                   {canSeeMoney && lead.rough_budget && (
                     <span className="font-semibold tabular-nums mr-1">
                       {formatCurrency(lead.rough_budget, currency)}

@@ -16,15 +16,15 @@ export function ProjectStageStepper({
   const currentIdx = Math.max(0, PROJECT_STAGES.indexOf(currentStage));
 
   return (
-    <div className="rounded-xl border border-border bg-card p-3 sm:p-4">
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+    <div className="rounded-2xl sm:rounded-xl border border-border bg-card p-3 sm:p-4">
+      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto snap-x snap-mandatory pb-1">
         {PROJECT_STAGES.map((stage, idx) => {
           const isCompleted = idx < currentIdx;
           const isActive = idx === currentIdx;
           const canClick = editable && Boolean(onSelectStage) && stage !== currentStage;
 
           return (
-            <div key={stage} className="flex flex-1 min-w-[116px] items-center gap-2">
+            <div key={stage} className="flex flex-1 min-w-[116px] snap-center items-center gap-2">
               <button
                 type="button"
                 disabled={!canClick}

@@ -103,6 +103,8 @@
     @apply bg-background text-foreground font-sans antialiased;
     font-size: 1rem;
     line-height: 1.5;
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1 {
@@ -172,6 +174,17 @@
   }
 }
 
+@keyframes cn-sheet-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 @keyframes cn-fade-in {
   from {
     opacity: 0;
@@ -196,6 +209,18 @@
 
 .cn-modal-enter {
   animation: cn-modal-in 200ms var(--cn-ease-out) both;
+}
+
+.cn-sheet-enter {
+  animation: cn-sheet-up 220ms var(--cn-ease-out) both;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .cn-card-lift {
@@ -227,7 +252,8 @@
 
   .cn-page-enter,
   .cn-stagger-item,
-  .cn-modal-enter {
+  .cn-modal-enter,
+  .cn-sheet-enter {
     animation: cn-fade-in 120ms linear both !important;
     transform: none !important;
   }

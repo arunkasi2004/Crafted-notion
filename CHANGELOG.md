@@ -2,9 +2,11 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
-## [0.10.0] - Interior Studio CRM Polish & Complete Archive Controls
+## [0.10.0] - Native Mobile App Experience, Interior Studio CRM Polish & Archive Controls
 
 ### Added
+- **Native Mobile App Chrome & Sheets** (`index.html`, `src/index.css`, `AppShell.tsx`, `modal.tsx`, `LeadQuickDrawer.tsx`): Added `viewport-fit=cover` + iOS standalone PWA metadata, `overscroll-behavior-y: contain` + zero tap-highlight flash, a clean mobile top navigation header displaying the active screen title alongside a mobile Account/Appearance sheet, native capsule active icon indicators on the bottom tab bar with nested-route matching, and drag-handle `88dvh` bottom sheets on `< md` viewports.
+- **Mobile-First Bento Grids, Horizontal Swipe Strips & Stacked Summary Cards** (`TodayPage.tsx`, `LeadsPage.tsx`, `ProjectsPage.tsx`, `ProjectDetailPage.tsx`, `ProjectStageStepper.tsx`, `ReportsPage.tsx`, `OrdersPage.tsx`, `motion.tsx`): Converted KPI strips to compact 2-column mobile grids, turned filter chips and Kanban columns into thumb-friendly horizontal snap strips (`snap-x snap-mandatory no-scrollbar`), and replaced dense report tables with native stacked mobile cards.
 - **Today 1-click follow-ups & Lead Quick Drawer** (`LeadQuickDrawer.tsx`, `TodayPage.tsx`, `LeadsPage.tsx`): Call/WhatsApp links, 1-tap follow-up snooze presets (`+1d`, `+3d`, `Next Mon 10am`), inline activity notes, and a non-destructive right-hand slide-over inspector across Today and Leads Kanban/List.
 - **Client 360° Profile Page** (`/clients/:id`, `ClientDetailPage.tsx`, `ClientsPage.tsx`): Dedicated view combining Call/Email/WhatsApp actions, GST state badge, billing & site addresses, parsed palette colour swatches (`parseClientPalette`), autosaved style notes, linked Leads & Projects, and Owner/Manager-scoped Invoices.
 - **Visual Project Stepper, Target Countdown & Budget Bar** (`ProjectStageStepper.tsx`, `ProjectDetailPage.tsx`, `ProjectsPage.tsx`): Interactive 6-stage stepper, target handover countdown pills, and live budget-spent indicator (hidden from Designer/Site Engineer).

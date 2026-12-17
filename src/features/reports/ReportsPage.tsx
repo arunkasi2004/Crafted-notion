@@ -160,7 +160,7 @@ export function ReportsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-end">
           <div>
             <Label htmlFor="rep-from" className="text-xs">
               From
@@ -168,7 +168,7 @@ export function ReportsPage() {
             <Input
               id="rep-from"
               type="date"
-              className="w-40"
+              className="w-full sm:w-40"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
             />
@@ -180,31 +180,33 @@ export function ReportsPage() {
             <Input
               id="rep-to"
               type="date"
-              className="w-40"
+              className="w-full sm:w-40"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
             />
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={() => applyPresetDays(30)}>
-            30d
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => applyPresetDays(90)}>
-            90d
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => applyPresetDays(null)}>
-            All time
-          </Button>
+          <div className="col-span-2 flex items-center gap-2 sm:col-span-1">
+            <Button type="button" variant="outline" size="sm" onClick={() => applyPresetDays(30)}>
+              30d
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => applyPresetDays(90)}>
+              90d
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => applyPresetDays(null)}>
+              All time
+            </Button>
+          </div>
         </div>
       </div>
 
       {/* Executive KPI Strip */}
-      <div className={`grid gap-4 sm:grid-cols-2 ${canSeeMoney ? 'lg:grid-cols-4' : 'lg:grid-cols-2'}`}>
+      <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${canSeeMoney ? 'lg:grid-cols-4' : 'lg:grid-cols-2'}`}>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Lead win rate</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">
+            <CardDescription className="text-sm">Lead win rate</CardDescription>
+            <CardTitle className="text-2xl sm:text-3xl tabular-nums">
               {kpis.winRate}%{' '}
-              <span className="text-sm font-normal text-muted-foreground">
+              <span className="text-xs sm:text-sm font-normal text-muted-foreground">
                 ({kpis.won}/{kpis.total})
               </span>
             </CardTitle>
@@ -213,8 +215,8 @@ export function ReportsPage() {
         {canSeeMoney && (
           <Card>
             <CardHeader className="pb-3">
-              <CardDescription>Average project value</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">
+              <CardDescription className="text-sm">Avg project value</CardDescription>
+              <CardTitle className="text-xl sm:text-2xl tabular-nums truncate">
                 {formatCurrency(kpis.avgProjectValue, currency)}
               </CardTitle>
             </CardHeader>
@@ -222,8 +224,8 @@ export function ReportsPage() {
         )}
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Avg days lead to signed</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">
+            <CardDescription className="text-sm">Avg lead to signed</CardDescription>
+            <CardTitle className="text-2xl sm:text-3xl tabular-nums">
               {avgDaysLeadToSigned !== null ? `${avgDaysLeadToSigned}d` : '—'}
             </CardTitle>
           </CardHeader>
@@ -231,8 +233,8 @@ export function ReportsPage() {
         {canSeeMoney && (
           <Card>
             <CardHeader className="pb-3">
-              <CardDescription>Collected revenue</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">
+              <CardDescription className="text-sm">Collected revenue</CardDescription>
+              <CardTitle className="text-xl sm:text-2xl tabular-nums truncate">
                 {formatCurrency(kpis.totalRevenue, currency)}
               </CardTitle>
             </CardHeader>
@@ -298,30 +300,48 @@ export function ReportsPage() {
                 {conversionBySource.length === 0 ? (
                   <p className="text-base text-muted-foreground">No leads to analyze yet.</p>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-sm tabular-nums">
-                      <thead>
-                        <tr className="border-b border-border text-xs uppercase text-muted-foreground">
-                          <th className="py-2 pr-3">Source</th>
-                          <th className="py-2 px-3">Leads</th>
-                          <th className="py-2 px-3">Won</th>
-                          <th className="py-2 pl-3 text-right">Win %</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border">
-                        {conversionBySource.map((row) => (
-                          <tr key={row.group}>
-                            <td className="py-2.5 pr-3 font-medium">{row.group}</td>
-                            <td className="py-2.5 px-3">{row.totalLeads}</td>
-                            <td className="py-2.5 px-3">{row.wonLeads}</td>
-                            <td className="py-2.5 pl-3 text-right font-semibold">
-                              {row.conversionPercent}%
-                            </td>
+                  <>
+                    <div className="space-y-2 md:hidden">
+                      {conversionBySource.map((row) => (
+                        <div
+                          key={row.group}
+                          className="flex items-center justify-between rounded-xl border border-border px-3.5 py-2.5 text-sm tabular-nums"
+                        >
+                          <div>
+                            <p className="font-semibold text-foreground">{row.group}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {row.wonLeads} won of {row.totalLeads} leads
+                            </p>
+                          </div>
+                          <Badge variant="outline">{row.conversionPercent}%</Badge>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-sm tabular-nums">
+                        <thead>
+                          <tr className="border-b border-border text-xs uppercase text-muted-foreground">
+                            <th className="py-2 pr-3">Source</th>
+                            <th className="py-2 px-3">Leads</th>
+                            <th className="py-2 px-3">Won</th>
+                            <th className="py-2 pl-3 text-right">Win %</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {conversionBySource.map((row) => (
+                            <tr key={row.group}>
+                              <td className="py-2.5 pr-3 font-medium">{row.group}</td>
+                              <td className="py-2.5 px-3">{row.totalLeads}</td>
+                              <td className="py-2.5 px-3">{row.wonLeads}</td>
+                              <td className="py-2.5 pl-3 text-right font-semibold">
+                                {row.conversionPercent}%
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </CardContent>
             </Card>
@@ -358,30 +378,48 @@ export function ReportsPage() {
                 {conversionByDesigner.length === 0 ? (
                   <p className="text-base text-muted-foreground">No designer assignments yet.</p>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-sm tabular-nums">
-                      <thead>
-                        <tr className="border-b border-border text-xs uppercase text-muted-foreground">
-                          <th className="py-2 pr-3">Designer</th>
-                          <th className="py-2 px-3">Leads</th>
-                          <th className="py-2 px-3">Won</th>
-                          <th className="py-2 pl-3 text-right">Win %</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border">
-                        {conversionByDesigner.map((row) => (
-                          <tr key={row.group}>
-                            <td className="py-2.5 pr-3 font-medium">{row.group}</td>
-                            <td className="py-2.5 px-3">{row.totalLeads}</td>
-                            <td className="py-2.5 px-3">{row.wonLeads}</td>
-                            <td className="py-2.5 pl-3 text-right font-semibold">
-                              {row.conversionPercent}%
-                            </td>
+                  <>
+                    <div className="space-y-2 md:hidden">
+                      {conversionByDesigner.map((row) => (
+                        <div
+                          key={row.group}
+                          className="flex items-center justify-between rounded-xl border border-border px-3.5 py-2.5 text-sm tabular-nums"
+                        >
+                          <div>
+                            <p className="font-semibold text-foreground">{row.group}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {row.wonLeads} won of {row.totalLeads} leads
+                            </p>
+                          </div>
+                          <Badge variant="outline">{row.conversionPercent}%</Badge>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-sm tabular-nums">
+                        <thead>
+                          <tr className="border-b border-border text-xs uppercase text-muted-foreground">
+                            <th className="py-2 pr-3">Designer</th>
+                            <th className="py-2 px-3">Leads</th>
+                            <th className="py-2 px-3">Won</th>
+                            <th className="py-2 pl-3 text-right">Win %</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {conversionByDesigner.map((row) => (
+                            <tr key={row.group}>
+                              <td className="py-2.5 pr-3 font-medium">{row.group}</td>
+                              <td className="py-2.5 px-3">{row.totalLeads}</td>
+                              <td className="py-2.5 px-3">{row.wonLeads}</td>
+                              <td className="py-2.5 pl-3 text-right font-semibold">
+                                {row.conversionPercent}%
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </CardContent>
             </Card>
@@ -422,36 +460,71 @@ export function ReportsPage() {
               {responseBySize.length === 0 ? (
                 <p className="text-base text-muted-foreground">No response history yet.</p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-sm tabular-nums">
-                    <thead>
-                      <tr className="border-b border-border text-xs uppercase text-muted-foreground">
-                        <th className="py-2 pr-3">Project size</th>
-                        <th className="py-2 px-3">Leads</th>
-                        <th className="py-2 px-3">First contact</th>
-                        <th className="py-2 px-3">Site visit</th>
-                        <th className="py-2 pl-3 text-right">Proposal sent</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {responseBySize.map((row) => (
-                        <tr key={row.projectSize}>
-                          <td className="py-2.5 pr-3 font-medium">{row.projectSize}</td>
-                          <td className="py-2.5 px-3">{row.leadCount}</td>
-                          <td className="py-2.5 px-3">
-                            {formatDurationHoursMinutes(row.avgContactSeconds)}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            {formatDurationHoursMinutes(row.avgVisitSeconds)}
-                          </td>
-                          <td className="py-2.5 pl-3 text-right font-semibold">
-                            {formatDurationHoursMinutes(row.avgProposalSeconds)}
-                          </td>
+                <>
+                  <div className="space-y-2.5 md:hidden">
+                    {responseBySize.map((row) => (
+                      <div
+                        key={row.projectSize}
+                        className="rounded-xl border border-border p-3.5 text-sm tabular-nums space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-foreground">{row.projectSize}</span>
+                          <Badge variant="outline">{row.leadCount} leads</Badge>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-xs text-muted-foreground">
+                          <div>
+                            <p>Contact</p>
+                            <p className="font-semibold text-foreground">
+                              {formatDurationHoursMinutes(row.avgContactSeconds)}
+                            </p>
+                          </div>
+                          <div>
+                            <p>Visit</p>
+                            <p className="font-semibold text-foreground">
+                              {formatDurationHoursMinutes(row.avgVisitSeconds)}
+                            </p>
+                          </div>
+                          <div>
+                            <p>Proposal</p>
+                            <p className="font-semibold text-foreground">
+                              {formatDurationHoursMinutes(row.avgProposalSeconds)}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-sm tabular-nums">
+                      <thead>
+                        <tr className="border-b border-border text-xs uppercase text-muted-foreground">
+                          <th className="py-2 pr-3">Project size</th>
+                          <th className="py-2 px-3">Leads</th>
+                          <th className="py-2 px-3">First contact</th>
+                          <th className="py-2 px-3">Site visit</th>
+                          <th className="py-2 pl-3 text-right">Proposal sent</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {responseBySize.map((row) => (
+                          <tr key={row.projectSize}>
+                            <td className="py-2.5 pr-3 font-medium">{row.projectSize}</td>
+                            <td className="py-2.5 px-3">{row.leadCount}</td>
+                            <td className="py-2.5 px-3">
+                              {formatDurationHoursMinutes(row.avgContactSeconds)}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {formatDurationHoursMinutes(row.avgVisitSeconds)}
+                            </td>
+                            <td className="py-2.5 pl-3 text-right font-semibold">
+                              {formatDurationHoursMinutes(row.avgProposalSeconds)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </CardContent>
           </Card>

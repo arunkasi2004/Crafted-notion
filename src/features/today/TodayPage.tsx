@@ -236,9 +236,9 @@ export function TodayPage() {
           </p>
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
           {isStudioAdmin && (
-            <div className="inline-flex items-center gap-1 rounded-full border border-border bg-card p-1">
+            <div className="grid w-full grid-cols-2 items-center gap-1 rounded-full border border-border bg-card p-1 sm:inline-flex sm:w-auto">
               <Button
                 type="button"
                 size="sm"
@@ -258,30 +258,32 @@ export function TodayPage() {
             </div>
           )}
 
-          <Button
-            type="button"
-            variant="outline"
-            onMouseEnter={() => void loadScheduleCalendar()}
-            onFocus={() => void loadScheduleCalendar()}
-            onClick={() => setShowCalendar((v) => !v)}
-          >
-            <CalendarDays className="h-4 w-4" />
-            <span>{showCalendar ? 'Hide calendar' : 'Studio calendar'}</span>
-          </Button>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+            <Button
+              type="button"
+              variant="outline"
+              onMouseEnter={() => void loadScheduleCalendar()}
+              onFocus={() => void loadScheduleCalendar()}
+              onClick={() => setShowCalendar((v) => !v)}
+            >
+              <CalendarDays className="h-4 w-4 shrink-0" />
+              <span className="truncate">{showCalendar ? 'Hide calendar' : 'Calendar'}</span>
+            </Button>
 
-          <Button type="button" onClick={() => setNewLeadOpen(true)}>
-            <Plus className="h-4 w-4" />
-            <span>New lead</span>
-          </Button>
+            <Button type="button" onClick={() => setNewLeadOpen(true)}>
+              <Plus className="h-4 w-4 shrink-0" />
+              <span>New lead</span>
+            </Button>
+          </div>
         </div>
       </div>
 
       {/* Summary Tiles (Financial metrics restricted to Owner & Manager) */}
-      <div className={`grid gap-4 sm:grid-cols-2 ${canSeeMoney ? 'lg:grid-cols-5' : 'lg:grid-cols-3'}`}>
+      <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${canSeeMoney ? 'lg:grid-cols-5' : 'lg:grid-cols-3'}`}>
         <Card className="cn-card-lift">
           <CardHeader className="pb-2">
-            <CardDescription>New leads (7d)</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">
+            <CardDescription className="text-sm">New leads (7d)</CardDescription>
+            <CardTitle className="text-2xl sm:text-3xl tabular-nums">
               <CountUpNumber value={metrics.newThisWeek} />
             </CardTitle>
           </CardHeader>
@@ -289,8 +291,8 @@ export function TodayPage() {
         {canSeeMoney && (
           <Card className="cn-card-lift">
             <CardHeader className="pb-2">
-              <CardDescription>Open pipeline</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">
+              <CardDescription className="text-sm">Open pipeline</CardDescription>
+              <CardTitle className="text-xl sm:text-2xl tabular-nums truncate">
                 <CountUpNumber
                   value={metrics.openPipelineValue}
                   formatter={(n) => formatCurrency(n, currency)}
@@ -301,8 +303,8 @@ export function TodayPage() {
         )}
         <Card className="cn-card-lift">
           <CardHeader className="pb-2">
-            <CardDescription>Active projects</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">
+            <CardDescription className="text-sm">Active projects</CardDescription>
+            <CardTitle className="text-2xl sm:text-3xl tabular-nums">
               <CountUpNumber value={projects.length} />
             </CardTitle>
           </CardHeader>
@@ -311,17 +313,19 @@ export function TodayPage() {
           <>
             <Card className="cn-card-lift">
               <CardHeader className="pb-2">
-                <CardDescription>Payments due</CardDescription>
-                <CardTitle className="text-3xl tabular-nums">
+                <CardDescription className="text-sm">Payments due</CardDescription>
+                <CardTitle className="text-2xl sm:text-3xl tabular-nums">
                   <CountUpNumber value={outstandingInvoices.length} />
                 </CardTitle>
               </CardHeader>
             </Card>
-            <Card className={`cn-card-lift ${overBudgetProjects.length > 0 ? 'border-primary/60' : ''}`}>
+            <Card
+              className={`cn-card-lift col-span-2 lg:col-span-1 ${overBudgetProjects.length > 0 ? 'border-primary/60' : ''}`}
+            >
               <CardHeader className="pb-2">
-                <CardDescription>Over 90% budget</CardDescription>
+                <CardDescription className="text-sm">Over 90% budget</CardDescription>
                 <CardTitle
-                  className={`text-3xl tabular-nums ${overBudgetProjects.length > 0 ? 'text-primary' : ''}`}
+                  className={`text-2xl sm:text-3xl tabular-nums ${overBudgetProjects.length > 0 ? 'text-primary' : ''}`}
                 >
                   <CountUpNumber value={overBudgetProjects.length} />
                 </CardTitle>
@@ -329,10 +333,10 @@ export function TodayPage() {
             </Card>
           </>
         ) : (
-          <Card className="cn-card-lift">
+          <Card className="cn-card-lift col-span-2 lg:col-span-1">
             <CardHeader className="pb-2">
-              <CardDescription>Open tasks</CardDescription>
-              <CardTitle className="text-3xl tabular-nums">
+              <CardDescription className="text-sm">Open tasks</CardDescription>
+              <CardTitle className="text-2xl sm:text-3xl tabular-nums">
                 <CountUpNumber value={openTasks.length} />
               </CardTitle>
             </CardHeader>
@@ -421,7 +425,7 @@ export function TodayPage() {
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="no-scrollbar flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:w-auto sm:flex-wrap sm:overflow-visible">
                         {lead.phone && (
                           <a
                             href={`tel:${lead.phone}`}
