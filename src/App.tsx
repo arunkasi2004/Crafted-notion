@@ -4,7 +4,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AuthProvider } from '@/features/auth/AuthProvider';
-import { ProtectedRoute } from '@/features/auth/ProtectedRoute';
+import { ProtectedRoute, RoleRoute } from '@/features/auth/ProtectedRoute';
+import { DESIGN_TEAM_ROLES, OWNER_ONLY_ROLES } from '@/lib/permissions';
 import { queryClient } from '@/lib/queryClient';
 import { ThemeProvider } from '@/lib/theme';
 import { useTheme } from '@/lib/themeContext';
@@ -105,19 +106,65 @@ function AppShellRoutes() {
           >
             <Route index element={<Navigate to="/today" replace />} />
             <Route path="/today" element={<TodayPage />} />
-            <Route path="/leads" element={<LeadsPage />} />
-            <Route path="/leads/:id" element={<LeadDetailPage />} />
+            <Route
+              path="/leads"
+              element={
+                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                  <LeadsPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/leads/:id"
+              element={
+                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                  <LeadDetailPage />
+                </RoleRoute>
+              }
+            />
             <Route path="/visits/:id" element={<SiteVisitPage />} />
-            <Route path="/clients" element={<ClientsPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
+            <Route
+              path="/clients"
+              element={
+                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                  <ClientsPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <RoleRoute allowedRoles={OWNER_ONLY_ROLES}>
+                  <SettingsPage />
+                </RoleRoute>
+              }
+            />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
             <Route
               path="/projects/:projectId/proposals/:proposalId"
-              element={<ProposalBuilderPage />}
+              element={
+                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                  <ProposalBuilderPage />
+                </RoleRoute>
+              }
             />
-            <Route path="/orders" element={<OrdersPage />} />
-            <Route path="/reports" element={<ReportsPage />} />
+            <Route
+              path="/orders"
+              element={
+                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                  <OrdersPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/reports"
+              element={
+                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                  <ReportsPage />
+                </RoleRoute>
+              }
+            />
           </Route>
 
           <Route path="*" element={<Navigate to="/today" replace />} />

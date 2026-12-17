@@ -3,13 +3,13 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
-import { CraftedNotionLogo } from '@/components/brand/CraftedNotionLogo';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { isSupabaseConfigured } from '@/lib/env';
 import { supabase } from '@/lib/supabase';
+import { AuthEditorialShell } from './AuthEditorialShell';
 import { useAuth } from './authContext';
 import { signupSchema, type SignupInput } from './schemas';
 
@@ -64,94 +64,90 @@ export function SignupPage() {
   };
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-background px-4 py-10">
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex justify-center">
-          <CraftedNotionLogo variant="auto" />
-        </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Create studio account</CardTitle>
-            <CardDescription>
-              The first user to register automatically becomes the Studio Owner.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {pendingConfirmation ? (
-              <div className="space-y-4">
-                <p className="text-base text-foreground">
-                  Check your inbox to verify your email address, then sign in to open your studio.
-                </p>
-                <Link to="/login" className="block">
-                  <Button className="w-full">Go to sign in</Button>
-                </Link>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-                <div>
-                  <Label htmlFor="signup-name">Full name</Label>
-                  <Input
-                    id="signup-name"
-                    type="text"
-                    autoComplete="name"
-                    placeholder="Ananya Rao"
-                    {...register('fullName')}
-                  />
-                  {errors.fullName && (
-                    <p className="mt-1 text-sm text-destructive">{errors.fullName.message}</p>
-                  )}
-                </div>
-
-                <div>
-                  <Label htmlFor="signup-email">Work email</Label>
-                  <Input
-                    id="signup-email"
-                    type="email"
-                    autoComplete="email"
-                    placeholder="ananya@craftednotion.com"
-                    {...register('email')}
-                  />
-                  {errors.email && (
-                    <p className="mt-1 text-sm text-destructive">{errors.email.message}</p>
-                  )}
-                </div>
-
-                <div>
-                  <Label htmlFor="signup-password">Password</Label>
-                  <Input
-                    id="signup-password"
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="At least 8 characters"
-                    {...register('password')}
-                  />
-                  {errors.password && (
-                    <p className="mt-1 text-sm text-destructive">{errors.password.message}</p>
-                  )}
-                </div>
-
-                {serverError && (
-                  <p role="alert" className="text-sm font-medium text-destructive">
-                    {serverError}
-                  </p>
-                )}
-
-                <Button type="submit" className="w-full" disabled={isSubmitting}>
-                  {isSubmitting ? 'Creating account...' : 'Create account'}
-                </Button>
-              </form>
-            )}
-
-            <p className="mt-5 text-center text-sm text-muted-foreground">
-              Already have an account?{' '}
-              <Link to="/login" className="font-semibold text-primary hover:underline">
-                Sign in
+    <AuthEditorialShell>
+      <Card className="shadow-[0_12px_32px_-16px_rgba(10,10,10,0.16)]">
+        <CardHeader>
+          <h1 className="font-sans text-2xl font-semibold tracking-tight">
+            Create studio account
+          </h1>
+          <CardDescription>
+            The first user to register automatically becomes the Studio Owner.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {pendingConfirmation ? (
+            <div className="space-y-4">
+              <p className="text-base text-foreground">
+                Check your inbox to verify your email address, then sign in to open your studio.
+              </p>
+              <Link to="/login" className="block">
+                <Button className="w-full">Go to sign in</Button>
               </Link>
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-    </main>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+              <div>
+                <Label htmlFor="signup-name">Full name</Label>
+                <Input
+                  id="signup-name"
+                  type="text"
+                  autoComplete="name"
+                  placeholder="Ananya Rao"
+                  {...register('fullName')}
+                />
+                {errors.fullName && (
+                  <p className="mt-1 text-sm text-destructive">{errors.fullName.message}</p>
+                )}
+              </div>
+
+              <div>
+                <Label htmlFor="signup-email">Work email</Label>
+                <Input
+                  id="signup-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="ananya@craftednotion.com"
+                  {...register('email')}
+                />
+                {errors.email && (
+                  <p className="mt-1 text-sm text-destructive">{errors.email.message}</p>
+                )}
+              </div>
+
+              <div>
+                <Label htmlFor="signup-password">Password</Label>
+                <Input
+                  id="signup-password"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="At least 8 characters"
+                  {...register('password')}
+                />
+                {errors.password && (
+                  <p className="mt-1 text-sm text-destructive">{errors.password.message}</p>
+                )}
+              </div>
+
+              {serverError && (
+                <p role="alert" className="text-sm font-medium text-destructive">
+                  {serverError}
+                </p>
+              )}
+
+              <Button type="submit" className="w-full" disabled={isSubmitting}>
+                {isSubmitting ? 'Creating account...' : 'Create account'}
+              </Button>
+            </form>
+          )}
+
+          <p className="mt-5 text-center text-sm text-muted-foreground">
+            Already have an account?{' '}
+            <Link to="/login" className="font-semibold text-primary hover:underline">
+              Sign in
+            </Link>
+          </p>
+        </CardContent>
+      </Card>
+    </AuthEditorialShell>
   );
 }

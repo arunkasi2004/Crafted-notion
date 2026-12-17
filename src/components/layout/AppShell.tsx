@@ -23,6 +23,7 @@ import { PageTransition } from '@/components/ui/motion';
 import { useAuth } from '@/features/auth/authContext';
 import { NotificationsBell } from '@/features/today/NotificationsBell';
 import { formatRoleLabel } from '@/lib/supabase';
+import { SIDEBAR_NAV_RULES } from '@/lib/permissions';
 import { prefetchRoute } from '@/lib/prefetch';
 import { useTheme } from '@/lib/themeContext';
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
@@ -42,6 +43,8 @@ const NAV_ITEMS = [
   { to: '/reports', label: 'Reports', icon: BarChart3 },
   { to: '/settings', label: 'Settings', icon: Settings },
 ] as const;
+
+const ROLE_BY_ROUTE = new Map(SIDEBAR_NAV_RULES.map((r) => [r.to, r.allowedRoles]));
 
 export function AppShell() {
   const { profile, user, signOut } = useAuth();
@@ -92,9 +95,9 @@ export function AppShell() {
 
   const visibleNavItems = NAV_ITEMS.filter((item) => {
     const role = profile?.role;
-    if (role === 'site_engineer') return item.to === '/today' || item.to === '/projects';
-    if (role === 'manager' || role === 'designer') return item.to !== '/settings';
-    return true;
+    if (!role) return item.to === '/today';
+    const allowed = ROLE_BY_ROUTE.get(item.to);
+    return allowed ? allowed.includes(role) : false;
   });
 
   useEffect(() => {
@@ -118,11 +121,11 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen overflow-x-clip bg-background text-foreground flex flex-col md:flex-row">
-      {/* Desktop Left Sidebar (7 items max per PRD Section 7, collapsible & sticky) */}
+      {/* Desktop Left Sidebar (7 items max per PRD Section 7, collapsible & theme-colored) */}
       <aside
         aria-label="Primary navigation"
         className={cn(
-          'hidden md:sticky md:top-0 md:flex md:h-screen md:flex-col md:overflow-y-auto md:border-r md:border-border md:bg-card md:py-5 md:justify-between shrink-0 transition-[width] duration-200 ease-out',
+          'hidden md:sticky md:top-0 md:flex md:h-screen md:flex-col md:overflow-y-auto md:border-r md:border-border md:bg-nav md:py-5 md:justify-between shrink-0 transition-[width] duration-200 ease-out',
           sidebarCollapsed ? 'md:w-[76px] md:px-2' : 'md:w-64 md:px-4'
         )}
       >
@@ -180,8 +183,8 @@ export function AppShell() {
                     'flex min-h-[44px] items-center rounded-full text-[15px] font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     sidebarCollapsed ? 'mx-auto h-11 w-11 justify-center p-0' : 'gap-3 px-3.5 py-2',
                     isActive
-                      ? 'bg-accent text-primary font-semibold'
-                      : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                      ? 'bg-primary text-primary-foreground font-semibold shadow-sm'
+                      : 'text-foreground/75 hover:bg-card hover:text-foreground'
                   )
                 }
               >
@@ -232,7 +235,7 @@ export function AppShell() {
 
       <div className="flex-1 flex flex-col min-w-0">
         {/* Sticky Top Utility Bar (Global Search + Theme Toggle + Live Notifications) */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border bg-background/95 px-3 py-2.5 backdrop-blur md:gap-4 md:px-8 md:py-3">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border bg-nav/95 px-3 py-2.5 backdrop-blur md:gap-4 md:px-8 md:py-3">
           <button
             type="button"
             onClick={() => navigateWithTransition(navigate, '/today')}
@@ -320,7 +323,7 @@ export function AppShell() {
       {/* Mobile Bottom Navigation Bar (preserves per-tab scroll position + safe area inset) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid gap-0.5 border-t border-border bg-card/95 px-1.5 py-1 backdrop-blur pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 grid gap-0.5 border-t border-border bg-nav/95 px-1.5 py-1 backdrop-blur pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
         style={{ gridTemplateColumns: `repeat(${visibleNavItems.length}, minmax(0, 1fr))` }}
       >
         {visibleNavItems.map(({ to, label, icon: Icon }) => (
@@ -338,8 +341,8 @@ export function AppShell() {
               cn(
                 'flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1 text-[10.5px] leading-none font-medium transition-colors',
                 isActive
-                  ? 'bg-accent text-primary font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
+                  ? 'bg-primary text-primary-foreground font-semibold shadow-sm'
+                  : 'text-foreground/75 hover:text-foreground'
               )
             }
           >

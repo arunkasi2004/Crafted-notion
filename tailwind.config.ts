@@ -44,6 +44,7 @@ const config: Config = {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
+        nav: 'hsl(var(--nav))',
       },
       borderRadius: {
         lg: 'var(--radius)',

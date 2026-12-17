@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
+import { canAccessPath } from '@/lib/permissions';
 import { supabase } from '@/lib/supabase';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 
@@ -161,21 +162,28 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
           <div className="space-y-1 text-sm text-muted-foreground">
             <p className="font-medium text-foreground">Quick navigation</p>
             <div className="grid grid-cols-2 gap-2 pt-1">
-              {[
-                ['Today', '/today'],
-                ['Leads Board', '/leads'],
-                ['Clients', '/clients'],
-                ['Settings', '/settings'],
-              ].map(([label, path]) => (
-                <button
-                  key={path}
-                  type="button"
-                  onClick={() => go(path)}
-                  className="min-h-[44px] rounded-md border border-border px-3 text-left font-medium text-foreground hover:bg-secondary"
-                >
-                  {label}
-                </button>
-              ))}
+              {(
+                [
+                  ['Today', '/today'],
+                  ['Leads Board', '/leads'],
+                  ['Projects', '/projects'],
+                  ['Clients', '/clients'],
+                  ['Orders', '/orders'],
+                  ['Reports', '/reports'],
+                  ['Settings', '/settings'],
+                ] as const
+              )
+                .filter(([, path]) => canAccessPath(profile?.role, path))
+                .map(([label, path]) => (
+                  <button
+                    key={path}
+                    type="button"
+                    onClick={() => go(path)}
+                    className="min-h-[44px] rounded-xl border border-border px-3 text-left font-medium text-foreground hover:bg-secondary"
+                  >
+                    {label}
+                  </button>
+                ))}
             </div>
           </div>
         ) : (

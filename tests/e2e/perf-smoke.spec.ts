@@ -55,7 +55,9 @@ test.describe('Performance & Smoothness Smoke Checks', () => {
 
     // Measure true in-browser interaction feedback latency (INP budget < 200 ms)
     const emailInput = page.getByLabel(/email/i);
+    await page.evaluate(() => document.fonts.ready);
     await emailInput.focus();
+    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
     const inpMs = await emailInput.evaluate(
       (el) =>
         new Promise<number>((resolve) => {
