@@ -553,55 +553,71 @@ export function SettingsPage() {
             <Skeleton className="h-24 w-full" />
           ) : (
             <div className="space-y-3">
-              {team.map((member) => (
-                <div
-                  key={member.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border p-4"
-                >
-                  <div>
-                    <p className="font-semibold text-foreground">{member.full_name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      Rate: {member.labour_rate_per_hour}/hr ·{' '}
-                      {member.active ? 'Active' : 'Inactive'}
-                    </p>
-                  </div>
+              {(() => {
+                const activeOwnerCount = team.filter((m) => m.role === 'owner' && m.active).length;
+                return team.map((member) => {
+                  const isOnlyActiveOwner =
+                    member.role === 'owner' && member.active && activeOwnerCount <= 1;
 
-                  {isOwner ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Select
-                        aria-label={`Role for ${member.full_name}`}
-                        value={member.role}
-                        className="w-40"
-                        onChange={(e) =>
-                          updateTeamProfile.mutate({
-                            id: member.id,
-                            role: e.target.value as UserRole,
-                          })
-                        }
-                      >
-                        <option value="owner">Owner</option>
-                        <option value="manager">Manager</option>
-                        <option value="designer">Designer</option>
-                        <option value="site_engineer">Site Engineer</option>
-                      </Select>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() =>
-                          updateTeamProfile.mutate({
-                            id: member.id,
-                            active: !member.active,
-                          })
-                        }
-                      >
-                        {member.active ? 'Deactivate' : 'Activate'}
-                      </Button>
+                  return (
+                    <div
+                      key={member.id}
+                      className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border p-4"
+                    >
+                      <div>
+                        <p className="font-semibold text-foreground">{member.full_name}</p>
+                        <p className="text-sm text-muted-foreground">
+                          Rate: {member.labour_rate_per_hour}/hr ·{' '}
+                          {member.active ? 'Active' : 'Inactive'}
+                          {isOnlyActiveOwner ? ' · Primary Owner (add another Owner to change)' : ''}
+                        </p>
+                      </div>
+
+                      {isOwner ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Select
+                            aria-label={`Role for ${member.full_name}`}
+                            value={member.role}
+                            disabled={isOnlyActiveOwner}
+                            className="w-40"
+                            onChange={(e) =>
+                              updateTeamProfile.mutate({
+                                id: member.id,
+                                role: e.target.value as UserRole,
+                              })
+                            }
+                          >
+                            <option value="owner">Owner</option>
+                            <option value="manager">Manager</option>
+                            <option value="designer">Designer</option>
+                            <option value="site_engineer">Site Engineer</option>
+                          </Select>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={isOnlyActiveOwner}
+                            title={
+                              isOnlyActiveOwner
+                                ? 'Assign another Owner before deactivating this account'
+                                : undefined
+                            }
+                            onClick={() =>
+                              updateTeamProfile.mutate({
+                                id: member.id,
+                                active: !member.active,
+                              })
+                            }
+                          >
+                            {member.active ? 'Deactivate' : 'Activate'}
+                          </Button>
+                        </div>
+                      ) : (
+                        <Badge>{member.role}</Badge>
+                      )}
                     </div>
-                  ) : (
-                    <Badge>{member.role}</Badge>
-                  )}
-                </div>
-              ))}
+                  );
+                });
+              })()}
             </div>
           )}
         </CardContent>
