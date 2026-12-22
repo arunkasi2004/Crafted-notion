@@ -42,6 +42,9 @@ import { useDebouncedValue } from '@/lib/useDebouncedValue';
 const MaterialEstimatorModal = lazy(() =>
   import('./MaterialEstimatorModal').then((m) => ({ default: m.MaterialEstimatorModal }))
 );
+const RateLibraryTab = lazy(() =>
+  import('@/features/estimating/RateLibraryTab').then((m) => ({ default: m.RateLibraryTab }))
+);
 import {
   useArchivePoLine,
   useArchiveProduct,
@@ -66,7 +69,7 @@ import {
   type VendorFormInput,
 } from './schemas';
 
-type OrdersTab = 'orders' | 'deliveries' | 'products' | 'vendors';
+type OrdersTab = 'orders' | 'deliveries' | 'products' | 'vendors' | 'rates';
 
 export function OrdersPage() {
   const { profile, user } = useAuth();
@@ -489,7 +492,7 @@ export function OrdersPage() {
 
       {/* Underlined Tabs with GPU Sliding Indicator */}
       <SlidingTabs
-        tabs={['orders', 'products', 'vendors', 'deliveries'] as const}
+        tabs={['orders', 'products', 'vendors', 'deliveries', 'rates'] as const}
         activeTab={tab}
         onChange={setTab}
         ariaLabel="Orders tabs"
@@ -499,6 +502,7 @@ export function OrdersPage() {
           }
           if (key === 'products') return `Products (${products.length})`;
           if (key === 'vendors') return `Vendors (${vendors.length})`;
+          if (key === 'rates') return 'Rates & Assemblies';
           return `Deliveries (${deliveries.length})`;
         }}
       />
@@ -1121,6 +1125,12 @@ export function OrdersPage() {
             ))}
           </div>
         </div>
+      )}
+
+      {tab === 'rates' && (
+        <Suspense fallback={<Skeleton className="h-64 w-full rounded-lg" />}>
+          <RateLibraryTab />
+        </Suspense>
       )}
 
       {/* PO Detail Modal */}

@@ -2,6 +2,14 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.12.0] - Phase 8: Rate Library, PDF.js Drawing Takeoff, Estimates & BOQ
+
+### Added
+- **Phase 8 SQL Schema & Functions (`20261222000022`)**: Added `rate_items`, `rate_item_costs` (Owner/Manager-only RLS), `assemblies`, `assembly_lines`, `drawings` (`<= 10 MB`), `takeoff_measurements`, `estimates`, `estimate_lines`, `estimate_line_costs` (Owner/Manager-only RLS), `boqs`, `boq_items`, `boq_progress`, `running_bills`, `site_engineer_boq_items` quantity-only view, `freeze_issued_estimate` / `freeze_issued_boq` / `propagate_drawing_revision` triggers, and SQL RPCs (`seed_takeoff_from_rooms`, `compare_estimates`, `estimate_to_boq`, `boq_to_proposal`, `refresh_boq_from_takeoff`, `generate_running_bill`).
+- **Rate Library & Studio Assemblies** (`src/features/estimating/RateLibraryTab.tsx`, `OrdersPage.tsx`): Searchable catalog with client rates, Owner/Manager cost breakdown, CSV import/export, and composite Assemblies builder.
+- **Lazy `PDF.js` Drawing Takeoff Canvas** (`ProjectDrawingsTab.tsx`, `DrawingTakeoffPage.tsx`, `src/features/estimating/math.ts`): Mandatory 2-point scale calibration gate, snap-to-point Polyline / Polygon-with-cutouts / Count pin tools, Ramer–Douglas–Peucker point simplification, Site Visit room auto-seeding, and superseded revision review flags.
+- **Versioned Estimates, Hierarchical BOQ & Running Bills** (`ProjectEstimatesTab.tsx`, `ProjectBoqTab.tsx`, `ProjectDetailPage.tsx`): Overhead/profit/contingency/escalation controls, `compare_estimates` side-by-side version diff, 1-click Estimate -> BOQ -> Proposal flow, CSV BOQ import/export, Site Engineer quantity-only progress logging, Manager certification, and Running Bill invoice generation (retention + advance recovery).
+
 ## [0.11.0] - Phase 7: PRD v2.1 Corrections C1–C4, Attendance & Lead-First Proposals
 
 ### Added

@@ -54,6 +54,7 @@ const ROLE_BY_ROUTE = new Map(SIDEBAR_NAV_RULES.map((r) => [r.to, r.allowedRoles
 function getMobileHeaderTitle(pathname: string): string {
   if (pathname.startsWith('/leads/')) return 'Lead Details';
   if (pathname.startsWith('/leads')) return 'Leads';
+  if (pathname.includes('/drawings/')) return 'Drawing Takeoff';
   if (pathname.startsWith('/projects/')) return 'Project';
   if (pathname.startsWith('/projects')) return 'Projects';
   if (pathname.startsWith('/visits/')) return 'Site Visit';

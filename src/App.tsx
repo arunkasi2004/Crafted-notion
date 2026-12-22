@@ -81,6 +81,11 @@ const ReportsPage = lazy(() =>
     default: m.ReportsPage,
   }))
 );
+const DrawingTakeoffPage = lazy(() =>
+  import('@/features/estimating/DrawingTakeoffPage').then((m) => ({
+    default: m.DrawingTakeoffPage,
+  }))
+);
 
 function RouteFallback() {
   return (
@@ -156,6 +161,7 @@ function AppShellRoutes() {
             />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
+            <Route path="/projects/:id/drawings/:drawingId" element={<DrawingTakeoffPage />} />
             <Route
               path="/projects/:projectId/proposals/:proposalId"
               element={

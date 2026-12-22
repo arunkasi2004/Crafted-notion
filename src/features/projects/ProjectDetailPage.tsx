@@ -52,16 +52,34 @@ const loadEstimatorModal = () =>
   import('@/features/orders/MaterialEstimatorModal').then((m) => ({
     default: m.MaterialEstimatorModal,
   }));
+const loadDrawingsTab = () =>
+  import('@/features/estimating/ProjectDrawingsTab').then((m) => ({
+    default: m.ProjectDrawingsTab,
+  }));
+const loadEstimatesTab = () =>
+  import('@/features/estimating/ProjectEstimatesTab').then((m) => ({
+    default: m.ProjectEstimatesTab,
+  }));
+const loadBoqTab = () =>
+  import('@/features/estimating/ProjectBoqTab').then((m) => ({
+    default: m.ProjectBoqTab,
+  }));
 
 const ProjectBoardsTab = lazy(loadBoardsTab);
 const ProjectChangesTab = lazy(loadChangesTab);
 const ProjectInvoicesTab = lazy(loadInvoicesTab);
 const ProjectScheduleTab = lazy(loadScheduleTab);
 const MaterialEstimatorModal = lazy(loadEstimatorModal);
+const ProjectDrawingsTab = lazy(loadDrawingsTab);
+const ProjectEstimatesTab = lazy(loadEstimatesTab);
+const ProjectBoqTab = lazy(loadBoqTab);
 
 const TABS = [
   'Overview',
   'Rooms',
+  'Drawings',
+  'Estimates',
+  'BOQ',
   'Proposals',
   'Boards',
   'Orders',
@@ -286,7 +304,7 @@ export function ProjectDetailPage() {
   const visibleTabs = TABS.filter((t) => {
     if (canSeeMoney) return true;
     if (isSiteEngineer) {
-      return t !== 'Proposals' && t !== 'Orders' && t !== 'Invoices';
+      return t !== 'Estimates' && t !== 'Proposals' && t !== 'Orders' && t !== 'Invoices';
     }
     return t !== 'Proposals' && t !== 'Invoices';
   });
@@ -921,6 +939,27 @@ export function ProjectDetailPage() {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {activeTab === 'Drawings' && (
+        <Suspense fallback={<Skeleton className="h-64 w-full rounded-lg" />}>
+          <ProjectDrawingsTab projectId={project.id} />
+        </Suspense>
+      )}
+
+      {activeTab === 'Estimates' && !isSiteEngineer && (
+        <Suspense fallback={<Skeleton className="h-64 w-full rounded-lg" />}>
+          <ProjectEstimatesTab
+            projectId={project.id}
+            onConvertedToBoq={() => setActiveTab('BOQ')}
+          />
+        </Suspense>
+      )}
+
+      {activeTab === 'BOQ' && (
+        <Suspense fallback={<Skeleton className="h-64 w-full rounded-lg" />}>
+          <ProjectBoqTab projectId={project.id} />
+        </Suspense>
       )}
 
       {activeTab === 'Schedule' && (
