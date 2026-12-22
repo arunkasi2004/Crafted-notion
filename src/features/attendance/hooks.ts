@@ -5,7 +5,7 @@ import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
 import { humanizeDbError } from '@/lib/errors';
 import { offlineDb } from '@/lib/offlineDb';
-import { supabase } from '@/lib/supabase';
+import { nextRealtimeChannelName, supabase } from '@/lib/supabase';
 
 export type WorkMode = 'Office' | 'Project site' | 'Client meeting';
 
@@ -171,7 +171,7 @@ export function useMyOpenAttendance() {
     window.addEventListener('online', onOnline);
 
     const channel = supabase
-      .channel(`attendance-${user.id}`)
+      .channel(nextRealtimeChannelName(`attendance-${user.id}`))
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'attendance' },

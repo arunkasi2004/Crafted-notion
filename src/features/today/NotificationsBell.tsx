@@ -7,7 +7,7 @@ import { useAuth } from '@/features/auth/authContext';
 import { useSettings } from '@/features/settings/hooks';
 import { isSupabaseConfigured } from '@/lib/env';
 import { formatDateTimeToSecond } from '@/lib/format';
-import { supabase } from '@/lib/supabase';
+import { nextRealtimeChannelName, supabase } from '@/lib/supabase';
 
 interface NotificationRow {
   id: string;
@@ -51,7 +51,7 @@ export function NotificationsBell() {
   useEffect(() => {
     if (!isSupabaseConfigured || !user?.id) return;
     const channel = supabase
-      .channel(`notifications-${user.id}`)
+      .channel(nextRealtimeChannelName(`notifications-${user.id}`))
       .on(
         'postgres_changes',
         {

@@ -5,7 +5,7 @@ import { useAuth } from '@/features/auth/authContext';
 import { isSupabaseConfigured } from '@/lib/env';
 import { humanizeDbError } from '@/lib/errors';
 import { patchListOrInfiniteCache } from '@/lib/queryCache';
-import { supabase } from '@/lib/supabase';
+import { nextRealtimeChannelName, supabase } from '@/lib/supabase';
 import type {
   ActivityRow,
   LeadRow,
@@ -61,7 +61,7 @@ export function useLeads(search = '') {
     if (!isSupabaseConfigured) return;
 
     const channel = supabase
-      .channel('leads-board-realtime')
+      .channel(nextRealtimeChannelName('leads-board-realtime'))
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'leads' },
@@ -113,7 +113,7 @@ export function useLeadDetail(leadId: string | undefined) {
     if (!isSupabaseConfigured || !leadId) return;
 
     const channel = supabase
-      .channel(`lead-detail-${leadId}`)
+      .channel(nextRealtimeChannelName(`lead-detail-${leadId}`))
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'leads', filter: `id=eq.${leadId}` },

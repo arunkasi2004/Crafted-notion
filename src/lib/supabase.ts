@@ -52,3 +52,11 @@ export function assertSupabaseConfigured(): void {
     );
   }
 }
+
+let realtimeChannelSeq = 0;
+
+/** Generate a unique per-subscription channel name so concurrent or StrictMode mounts never collide. */
+export function nextRealtimeChannelName(prefix: string): string {
+  realtimeChannelSeq += 1;
+  return `${prefix}-${realtimeChannelSeq}`;
+}
