@@ -1,6 +1,6 @@
 # Studio Desk PRD v2: Free-Tier Build for Google Antigravity
 
-Version 2.0 | Interior design CRM and project manager | Zero-cost stack, full feature set, fastest path to ship
+Version 2.1 | Interior design CRM and project manager | Zero-cost stack, full feature set, fastest path to ship
 
 ## 0. How to use this document in Antigravity
 
@@ -357,3 +357,90 @@ Questions to settle before Phase 2:
 - Which payment provider takes online payments in v2?
 - Should contractors get logins in v1, or only task emails?
 - Should the daily email digest go out at a fixed time or per user?
+
+---
+
+## 13. Version 2.1: one platform from estimate to books
+
+Version 2.1 extends the built Studio Desk (phases 0 to 6) into one platform for estimating, bill of quantities, scheduling, site management, accounts and client tracking, on the same Supabase database and the same free-tier stack. A number is typed once and flows to every later step. Where sections 13 to 25 overlap earlier sections, 13 to 25 win. New work is phases 7 to 14 (section 23).
+
+### 13.1 Module map
+
+| # | Module | Take these ideas from (inspiration only, copy no branding) | What Studio Desk builds |
+| --- | --- | --- | --- |
+| 1 | Estimating, takeoff, tenders | CostX and Candy: measure on drawings, rate libraries, estimate versions, cost plan against budget | Browser takeoff, rate library with assemblies, estimate versions, tender register, vendor quote comparison |
+| 2 | Bill of quantities | CostX: quantities tied to measured drawings, revisions | Priced BOQ with sections, revisions, variations, progress measurement and running bills |
+| 3 | Project scheduling | Microsoft Project and Primavera P6: WBS, links with lag, critical path, baselines, calendars | Gantt with dependencies, critical path, baselines, resources, look-ahead, delay log |
+| 4 | Site management | Procore and snagging apps: daily logs, RFIs, submittals, inspections, pins on drawings | Daily reports, snags on drawings, RFIs, submittals, inspections, attendance, site stock, safety log |
+| 5 | Accounts and ERP | Tally Prime: fast voucher entry, day book. Zoho Books: bank reconciliation, vendor bills. Odoo: one database for all modules, project cost centres. SAP: period locks, posting controls, approvals | Double-entry books, vouchers, ledgers, trial balance, adjustments, depreciation, financial statements, period close |
+| 6 | Sales and client tracking | Existing CRM, extended | Targets, weighted forecast, client health, collections, status page, handover survey |
+
+### 13.2 The data chain
+
+Each step reads the one before it. Nothing is typed twice.
+1. Lead and site visit rooms (built).
+2. Drawing takeoff measurements.
+3. Estimate lines: quantity times rate, plus overhead, profit and contingency.
+4. BOQ items.
+5. Proposal and contract value, then the project budget.
+6. Schedule activities linked to BOQ items.
+7. Site progress: daily reports, snags, inspections, certified work done.
+8. Purchase orders, deliveries, site stock and vendor bills.
+9. Invoices and payments.
+10. Vouchers, ledgers and trial balance.
+11. Financial statements and period close.
+
+### 13.3 Unifying rules
+
+- Every record in modules 1 to 5 carries a project id. In accounts the project is the cost centre.
+- Only the accounts module writes ledgers. Other modules post through `post_from_event()` and never insert voucher lines themselves.
+- Posted vouchers, issued estimates, issued BOQ versions, approved daily reports and locked periods are read-only. A correction is a new, reversing record.
+- Cost-side and client-side money stay in separate tables, as in section 4.
+- The build rules in section 3 still apply: no paid service, totals in SQL, one migration per change, row level security with a SQL test per role.
+
+### 13.4 Permissions for the new modules
+
+Full = create, read, update, archive. Own = records on projects the user belongs to. No = the server refuses it.
+
+| Area | Owner | Manager | Designer | Site Engineer |
+| --- | --- | --- | --- | --- |
+| Estimates and takeoff (quantities, client rates) | Full | Full | Own | No |
+| Cost rates, rate library costs, margins | Full | Full | No | No |
+| Tenders, quote requests, bid comparison | Full | Full | No | No |
+| BOQ with client rates | Full | Full | Own | No |
+| BOQ quantities only | Full | Full | Own | Read on assigned |
+| Schedule: view | Full | Full | Own | Assigned |
+| Schedule: edit, baselines | Full | Full | Own | Update progress on assigned activities |
+| Daily reports | Full | Read, approve | Read | Create and edit on assigned |
+| Snags | Full | Full | Own: create, verify | Assigned: create, fix |
+| RFIs and submittals | Full | Full | Own: create, answer | Assigned: create |
+| Inspections and checklists | Full | Full | Read | Fill on assigned |
+| Check in and check out (top bar) | Own; view and edit all | Own; view and edit all | Own | Own |
+| Site stock receipts and issues (quantities only) | Full | Full | Read | Assigned |
+| Vouchers, ledgers, bank, vendor bills | Full | Post and view; approve bills up to a limit | No | No |
+| Trial balance, financial statements | Full | Read | No | No |
+| Depreciation, accrual and unbilled revenue runs | Full | Prepare | No | No |
+| Close or reopen a period | Full | No | No | No |
+| Sales targets, forecast, collections | Full | Full | Own | No |
+
+---
+
+## 14. Corrections to the current software (Phase 7)
+
+- **C1 — Password reveal on sign-in:** Every password field (sign in, sign up, reset, accept invite) has an eye button labelled Show password / Hide password, hidden by default and resetting to hidden on reload/leave.
+- **C2 — Check-in and check-out in the top bar, for every role:** Top header bar Check-in/Check-out control with server time + device time (offline queue), work location (`Office`, `Project site`, `Client meeting`), optional non-blocking geolocation, single open check-in enforced, reused by site-visit check-ins, auto-closed by daily job when forgotten, editable by Manager & Owner with audit, plus Who-is-in & CSV attendance report.
+- **C3 — Project management:** Stage changes logged to the second with user, project members managed by Owner/Manager, stage/designer/overdue filters, budget bar restricted to Owner & Manager, archived projects restorable, target date badge.
+- **C4 — Notifications:** Realtime <= 5s, unread badge, mark one/all read, exact deep-link, no duplicates for same event, per-type user preferences, digest respects daily email cap, new v2.1 event types.
+
+---
+
+## 15–25. Modules 1–6, Phases 7–14 & Free-Tier Guardrails
+
+- **Phase 7:** Corrections C1–C4, top-bar attendance, notifications upgrade, Lead-First proposals & Won handoff.
+- **Phase 8:** Rate library, assemblies, PDF.js drawing takeoff (`<= 10 MB` drawings, `<= 5,000` measurements JSON), estimates, BOQ & running bills.
+- **Phase 9:** Tenders & vendor RFQs (`/q/:token`, bid matrix, `award_rfq`).
+- **Phase 10:** Project scheduling (`recalc_schedule` CPM in PL/pgSQL `< 1s` for `<= 500` activities, 4 dependency types, baselines, Gantt + mobile swipe list, MS Project XML).
+- **Phase 11:** Site management (offline daily reports with `<= 10` photos, drawing snag pins + punch migration, RFIs, submittals, checklists, drawing register, meeting minutes, site stock/GRN, safety log).
+- **Phase 12:** Accounts core (Chart of Accounts, Tally-style balanced vouchers, `post_from_event()`, day/cash/bank books, ledgers, trial balance, bank CSV reconciliation, 3-way match vendor bills).
+- **Phase 13:** Period-end adjustments (accruals, depreciation, unearned advances, WIP unbilled revenue, weighted-avg stock valuation), P&L, Balance Sheet, Cash Flow, Month/Year-end close.
+- **Phase 14:** Sales targets, weighted forecast, `calc_client_health`, collections & promises, Client Status (`/s/:token`), Handover Survey (`/f/:token`), accounting-driven profitability, Lighthouse >= 90 & seed data.

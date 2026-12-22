@@ -13,6 +13,7 @@ describe('Role-based page & navigation permissions', () => {
     expect(canAccessPath('designer', '/orders')).toBe(true);
     expect(canAccessPath('designer', '/reports')).toBe(true);
     expect(canAccessPath('designer', '/projects/p1/proposals/pr1')).toBe(true);
+    expect(canAccessPath('designer', '/proposals/pr1')).toBe(true);
 
     expect(canAccessPath('site_engineer', '/today')).toBe(true);
     expect(canAccessPath('site_engineer', '/projects')).toBe(true);

@@ -242,13 +242,24 @@ export function useBookSiteVisit() {
       }
 
       if (params.clientEmail) {
-        await supabase.from('activities').insert({
-          entity_type: 'lead',
-          entity_id: params.leadId,
-          kind: 'system',
-          body: `Site visit booked for ${new Date(params.scheduledAt).toLocaleString()} at ${params.address}`,
-          actor_id: user?.id ?? null,
-        });
+        const scheduledLabel = new Date(params.scheduledAt).toLocaleString();
+        await Promise.all([
+          supabase.from('activities').insert({
+            entity_type: 'lead',
+            entity_id: params.leadId,
+            kind: 'system',
+            body: `Site visit booked for ${scheduledLabel} at ${params.address}`,
+            actor_id: user?.id ?? null,
+          }),
+          supabase.from('email_queue').insert({
+            recipient_email: params.clientEmail,
+            subject: `Site Visit Confirmed — ${scheduledLabel}`,
+            body_text: `Hello ${params.clientName}, your site visit is confirmed for ${scheduledLabel} at ${params.address}.`,
+            body_html: `<p>Hello ${params.clientName},</p><p>Your site visit is confirmed for <strong>${scheduledLabel}</strong> at <strong>${params.address}</strong>.</p>`,
+            created_by: user?.id ?? null,
+          }),
+        ]);
+        void supabase.functions.invoke('send-email');
       }
 
       return data as SiteVisitRow;

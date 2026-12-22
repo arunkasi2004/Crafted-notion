@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpRight,
   CalendarClock,
@@ -22,9 +23,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
 import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
+import { humanizeDbError } from '@/lib/errors';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { DEFAULT_SIZE_THRESHOLDS, suggestProjectSize, type ProjectSize } from '@/lib/measurements';
 import { computeSnoozeFollowUp, type SnoozePreset } from '@/lib/studioHelpers';
+import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { buildWhatsAppUrl, renderWhatsAppMessage } from '@/lib/whatsapp';
 import {
@@ -43,6 +46,7 @@ import {
 } from './schemas';
 import {
   ConfirmDeleteLeadModal,
+  ConfirmWonConvertModal,
   ConvertedWonBlockedModal,
   PickProjectSizeModal,
   ReopenLeadReasonModal,
@@ -64,6 +68,8 @@ export function LeadQuickDrawer({
   leadId: string | null;
   onClose: () => void;
 }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { profile } = useAuth();
   const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
   const { data: settings } = useSettings();
@@ -79,6 +85,7 @@ export function LeadQuickDrawer({
   const [reopenTargetStage, setReopenTargetStage] = useState<LeadStage | null>(null);
   const [sizePromptMessage, setSizePromptMessage] = useState<string | null>(null);
   const [wonBlockedMessage, setWonBlockedMessage] = useState<string | null>(null);
+  const [wonConvertOpen, setWonConvertOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   useEffect(() => {
@@ -150,6 +157,10 @@ export function LeadQuickDrawer({
     }
     if (check.kind === 'needs_lost_reason') {
       setLostModalOpen(true);
+      return;
+    }
+    if (check.kind === 'needs_won_convert') {
+      setWonConvertOpen(true);
       return;
     }
     if (nextStage === lead.stage) return;
@@ -503,6 +514,35 @@ export function LeadQuickDrawer({
               onClose={() => setWonBlockedMessage(null)}
             />
           )}
+          <ConfirmWonConvertModal
+            open={wonConvertOpen}
+            leadName={lead.name}
+            onCancel={() => setWonConvertOpen(false)}
+            onMarkWonOnly={async () => {
+              await moveStage(lead.id, 'Won');
+              setWonConvertOpen(false);
+              toast.success('Marked Won');
+            }}
+            onCreateProjectAndWin={async () => {
+              try {
+                const { data: projectId, error } = await supabase.rpc('convert_lead', {
+                  p_lead_id: lead.id,
+                });
+                if (error) throw error;
+                setWonConvertOpen(false);
+                void queryClient.invalidateQueries({ queryKey: ['leads'] });
+                void queryClient.invalidateQueries({ queryKey: ['lead'] });
+                void queryClient.invalidateQueries({ queryKey: ['projects'] });
+                toast.success('Project created & lead marked Won');
+                if (projectId) {
+                  onClose();
+                  navigate(`/projects/${projectId}`);
+                }
+              } catch (err) {
+                toast.error(humanizeDbError(err));
+              }
+            }}
+          />
           <ConfirmDeleteLeadModal
             open={deleteConfirmOpen}
             leadName={lead.name}

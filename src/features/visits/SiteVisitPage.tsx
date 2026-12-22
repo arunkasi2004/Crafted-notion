@@ -31,6 +31,7 @@ import { compressImageForUpload } from '@/lib/imageCompression';
 import { computeRoomAreas, formatArea, parseFeetInches } from '@/lib/measurements';
 import { offlineDb } from '@/lib/offlineDb';
 import { supabase } from '@/lib/supabase';
+import { captureOptionalLocation } from '@/features/attendance/hooks';
 import { useOfflineSync, useVisitDetail } from './hooks';
 import { roomMeasurementSchema, type RoomMeasurementInput } from './schemas';
 
@@ -348,9 +349,23 @@ export function SiteVisitPage() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() =>
-                  void updateVisit({ check_in_at: new Date().toISOString() }, 'Checked in at site')
-                }
+                onClick={async () => {
+                  const nowIso = new Date().toISOString();
+                  await updateVisit({ check_in_at: nowIso }, 'Checked in at site');
+                  if (navigator.onLine) {
+                    const loc = await captureOptionalLocation();
+                    await supabase.rpc('check_in_attendance', {
+                      p_work_mode: 'Project site',
+                      p_project_id: visit.project_id ?? null,
+                      p_site_visit_id: visit.id,
+                      p_device_time: nowIso,
+                      p_latitude: loc.latitude,
+                      p_longitude: loc.longitude,
+                      p_notes: `Site visit at ${visit.address ?? ''}`,
+                    });
+                    void queryClient.invalidateQueries({ queryKey: ['attendance'] });
+                  }
+                }}
               >
                 <LogIn className="h-4 w-4" />
                 <span>Check in</span>

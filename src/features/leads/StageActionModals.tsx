@@ -258,3 +258,73 @@ export function PickProjectSizeModal({
     </Modal>
   );
 }
+
+export function ConfirmWonConvertModal({
+  open,
+  leadName,
+  onCancel,
+  onCreateProjectAndWin,
+  onMarkWonOnly,
+}: {
+  open: boolean;
+  leadName: string;
+  onCancel: () => void;
+  onCreateProjectAndWin: () => Promise<void> | void;
+  onMarkWonOnly: () => Promise<void> | void;
+}) {
+  const [busy, setBusy] = useState<'convert' | 'won' | null>(null);
+
+  return (
+    <Modal
+      open={open}
+      onClose={onCancel}
+      title="Mark Won & create project?"
+      description={`"${leadName}" is ready for active studio execution.`}
+    >
+      <div className="space-y-4">
+        <div className="flex items-start gap-3 rounded-lg border border-border bg-secondary/40 p-3.5 text-sm">
+          <Briefcase className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+          <p>
+            Creating the project automatically registers the Client, transfers any site visits, measured rooms, and draft/sent proposals, and opens the project under Projects.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="ghost" disabled={busy !== null} onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy !== null}
+            onClick={async () => {
+              setBusy('won');
+              try {
+                await onMarkWonOnly();
+              } finally {
+                setBusy(null);
+              }
+            }}
+          >
+            {busy === 'won' ? 'Saving…' : 'Mark Won only'}
+          </Button>
+          <Button
+            type="button"
+            disabled={busy !== null}
+            onClick={async () => {
+              setBusy('convert');
+              try {
+                await onCreateProjectAndWin();
+              } finally {
+                setBusy(null);
+              }
+            }}
+          >
+            <Briefcase className="h-4 w-4" />
+            <span>{busy === 'convert' ? 'Creating project…' : 'Create Project & Mark Won'}</span>
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

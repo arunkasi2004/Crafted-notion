@@ -31,7 +31,7 @@ Deno.serve(async (req: Request) => {
   const { data: proposal } = await admin
     .from('proposals')
     .select(
-      'id, project_id, version, status, title, sent_at, token_expires_at, token_revoked_at, deposit_type, deposit_value, payment_schedule, terms, subtotal, tax_amount, total_amount'
+      'id, project_id, lead_id, version, status, title, sent_at, token_expires_at, token_revoked_at, deposit_type, deposit_value, payment_schedule, terms, subtotal, tax_amount, total_amount'
     )
     .eq('secret_token', token)
     .is('archived_at', null)
@@ -43,12 +43,21 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: 'This link has expired' }, 410);
     }
 
-    const [projectRes, itemsRes, signaturesRes, settingsRes] = await Promise.all([
-      admin
-        .from('projects')
-        .select('id, name, site_address, project_type, size, client_id')
-        .eq('id', proposal.project_id)
-        .maybeSingle(),
+    const [projectRes, leadRes, itemsRes, signaturesRes, settingsRes] = await Promise.all([
+      proposal.project_id
+        ? admin
+            .from('projects')
+            .select('id, name, site_address, project_type, size, client_id')
+            .eq('id', proposal.project_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      proposal.lead_id
+        ? admin
+            .from('leads')
+            .select('id, name, city, project_type, project_size')
+            .eq('id', proposal.lead_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
       admin
         .from('proposal_items')
         .select('id, kind, room_id, description, quantity, unit, unit_price, markup_percent, taxable, line_total, sort_order')
@@ -70,14 +79,14 @@ Deno.serve(async (req: Request) => {
         .maybeSingle(),
     ]);
 
-    let clientName: string | null = null;
+    let clientName: string | null = leadRes.data?.name ?? null;
     if (projectRes.data?.client_id) {
       const { data: client } = await admin
         .from('clients')
         .select('name')
         .eq('id', projectRes.data.client_id)
         .maybeSingle();
-      clientName = client?.name ?? null;
+      clientName = client?.name ?? clientName;
     }
 
     return jsonResponse({
@@ -91,7 +100,15 @@ Deno.serve(async (req: Request) => {
             size: projectRes.data.size,
             client_name: clientName,
           }
-        : null,
+        : leadRes.data
+          ? {
+              name: `${leadRes.data.name} — ${leadRes.data.project_type}`,
+              site_address: leadRes.data.city,
+              project_type: leadRes.data.project_type,
+              size: leadRes.data.project_size,
+              client_name: leadRes.data.name,
+            }
+          : null,
       items: itemsRes.data ?? [],
       signature: signaturesRes.data?.[0] ?? null,
       company: settingsRes.data ?? {

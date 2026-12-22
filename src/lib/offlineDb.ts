@@ -38,10 +38,25 @@ export interface QueuedPhotoUpload {
   createdAt: string;
 }
 
+export interface QueuedAttendanceEvent {
+  id?: number;
+  localId: string;
+  action: 'check_in' | 'check_out';
+  userId: string;
+  workMode: 'Office' | 'Project site' | 'Client meeting';
+  projectId: string | null;
+  siteVisitId: string | null;
+  deviceTime: string;
+  latitude: number | null;
+  longitude: number | null;
+  notes: string | null;
+}
+
 class CraftedNotionOfflineDB extends Dexie {
   queuedVisits!: Table<QueuedVisitUpdate, number>;
   queuedRooms!: Table<QueuedRoomCreate, number>;
   queuedPhotos!: Table<QueuedPhotoUpload, number>;
+  queuedAttendance!: Table<QueuedAttendanceEvent, number>;
 
   constructor() {
     super('CraftedNotionOfflineDB');
@@ -49,6 +64,12 @@ class CraftedNotionOfflineDB extends Dexie {
       queuedVisits: '++id, visitId, clientUpdatedAt',
       queuedRooms: '++id, localId, siteVisitId, leadId, projectId',
       queuedPhotos: '++id, localId, entityType, entityId',
+    });
+    this.version(2).stores({
+      queuedVisits: '++id, visitId, clientUpdatedAt',
+      queuedRooms: '++id, localId, siteVisitId, leadId, projectId',
+      queuedPhotos: '++id, localId, entityType, entityId',
+      queuedAttendance: '++id, localId, userId, action, deviceTime',
     });
   }
 }

@@ -382,8 +382,73 @@ export function useUpdateProject() {
     },
     onSettled: (_data, _err, params) => {
       void queryClient.invalidateQueries({ queryKey: ['project', profile?.role, params.id] });
+      void queryClient.invalidateQueries({ queryKey: ['project_stage_history', params.id] });
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
     },
+  });
+}
+
+export function useProjectStageHistory(projectId: string | undefined) {
+  return useQuery({
+    queryKey: ['project_stage_history', projectId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('project_stage_history')
+        .select('*')
+        .eq('project_id', projectId!)
+        .order('entered_at', { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as Array<{
+        id: string;
+        project_id: string;
+        from_stage: string | null;
+        to_stage: string;
+        entered_at: string;
+        left_at: string | null;
+        changed_by: string | null;
+        duration_seconds: number | null;
+      }>;
+    },
+    enabled: Boolean(projectId && isSupabaseConfigured),
+  });
+}
+
+export function useArchivedProjects(enabled: boolean) {
+  const { profile } = useAuth();
+  const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+
+  return useQuery({
+    queryKey: ['projects', 'archived', profile?.role],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('projects')
+        .select('*')
+        .not('archived_at', 'is', null)
+        .order('archived_at', { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      return (data ?? []) as ProjectRow[];
+    },
+    enabled: Boolean(enabled && canSeeMoney && isSupabaseConfigured),
+  });
+}
+
+export function useRestoreProject() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('projects')
+        .update({ archived_at: null })
+        .eq('id', id);
+      if (error) throw error;
+      return id;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      toast.success('Project restored');
+    },
+    onError: (err: Error) => toast.error(err.message),
   });
 }
 

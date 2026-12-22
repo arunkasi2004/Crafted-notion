@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Briefcase,
   CalendarPlus,
   Clock,
+  ExternalLink,
+  FileText,
   Mail,
   MessageCircle,
   Phone,
+  Plus,
   Ruler,
   Send,
   Trash2,
@@ -54,6 +58,7 @@ import {
 } from './schemas';
 import {
   ConfirmDeleteLeadModal,
+  ConfirmWonConvertModal,
   ConvertedWonBlockedModal,
   PickProjectSizeModal,
   ReopenLeadReasonModal,
@@ -71,7 +76,8 @@ function toLocalDateTimeValue(iso: string | null): string {
 export function LeadDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { profile } = useAuth();
+  const queryClient = useQueryClient();
+  const { user, profile } = useAuth();
   const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
   const canReassignOwner = profile?.role === 'owner' || profile?.role === 'manager';
 
@@ -79,6 +85,29 @@ export function LeadDetailPage() {
   const { data: team = [] } = useTeamProfiles();
   const { leadQuery, historyQuery, activitiesQuery } = useLeadDetail(id);
   const { data: visits = [] } = useLeadVisits(id);
+  const leadProposalsQuery = useQuery({
+    queryKey: ['proposals', 'lead', id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('proposals')
+        .select('id, project_id, version, status, title, secret_token, total_amount')
+        .eq('lead_id', id!)
+        .is('archived_at', null)
+        .order('version', { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as Array<{
+        id: string;
+        project_id: string | null;
+        version: number;
+        status: string;
+        title: string;
+        secret_token: string;
+        total_amount: number;
+      }>;
+    },
+    enabled: Boolean(id && canSeeMoney),
+  });
+  const leadProposals = leadProposalsQuery.data ?? [];
   const updateLead = useUpdateLead();
   const { moveStage } = useMoveLeadStage();
   const logActivity = useLogActivity();
@@ -89,6 +118,8 @@ export function LeadDetailPage() {
   const [reopenTargetStage, setReopenTargetStage] = useState<LeadStage | null>(null);
   const [sizePromptMessage, setSizePromptMessage] = useState<string | null>(null);
   const [wonBlockedMessage, setWonBlockedMessage] = useState<string | null>(null);
+  const [wonConvertOpen, setWonConvertOpen] = useState(false);
+  const [creatingProposal, setCreatingProposal] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [visitModalOpen, setVisitModalOpen] = useState(false);
   const [converting, setConverting] = useState(false);
@@ -154,9 +185,88 @@ export function LeadDetailPage() {
       setLostModalOpen(true);
       return;
     }
+    if (check.kind === 'needs_won_convert') {
+      setWonConvertOpen(true);
+      return;
+    }
     if (nextStage === lead.stage) return;
     await moveStage(lead.id, nextStage);
     toast.success(`Stage moved to ${nextStage}`);
+  };
+
+  const handleCreateLeadProposal = async () => {
+    if (!lead.project_size) {
+      setSizePromptMessage(
+        'Choose a project size (Small, Medium, or Large) first so Crafted Notion loads the matching proposal template.'
+      );
+      return;
+    }
+    setCreatingProposal(true);
+    try {
+      const nextVersion =
+        leadProposals.length > 0 ? Math.max(...leadProposals.map((p) => p.version)) + 1 : 1;
+
+      const { data: tpl } = await supabase
+        .from('proposal_templates')
+        .select('*')
+        .eq('project_size', lead.project_size)
+        .eq('is_default', true)
+        .limit(1)
+        .maybeSingle();
+
+      const { data: created, error } = await supabase
+        .from('proposals')
+        .insert({
+          project_id: lead.project_id ?? null,
+          lead_id: lead.id,
+          version: nextVersion,
+          title: `${lead.name} — ${lead.project_type} Proposal`,
+          template_id: tpl?.id ?? null,
+          terms: tpl?.default_terms ?? '50% booking deposit to begin.',
+          payment_schedule: tpl?.default_payment_schedule ?? [],
+          created_by: user?.id ?? null,
+        })
+        .select('*')
+        .single();
+      if (error) throw error;
+
+      const defaultItems = (tpl?.default_items ?? []) as Array<{
+        kind: string;
+        description: string;
+        quantity: number;
+        unit: string;
+        unit_price: number;
+        markup_percent: number;
+        taxable: boolean;
+      }>;
+      if (defaultItems.length > 0) {
+        await supabase.from('proposal_items').insert(
+          defaultItems.map((it, idx) => ({
+            proposal_id: created.id,
+            kind: it.kind,
+            description: it.description,
+            quantity: it.quantity,
+            unit: it.unit,
+            unit_price: it.unit_price,
+            markup_percent: it.markup_percent ?? 0,
+            taxable: it.taxable ?? true,
+            sort_order: idx,
+            created_by: user?.id ?? null,
+          }))
+        );
+      }
+
+      void queryClient.invalidateQueries({ queryKey: ['proposals', 'lead', lead.id] });
+      navigate(
+        lead.project_id
+          ? `/projects/${lead.project_id}/proposals/${created.id}`
+          : `/proposals/${created.id}`
+      );
+    } catch (err) {
+      toast.error(humanizeDbError(err));
+    } finally {
+      setCreatingProposal(false);
+    }
   };
 
   const handleConvertToProject = async () => {
@@ -566,6 +676,72 @@ export function LeadDetailPage() {
             </CardContent>
           </Card>
 
+          {canSeeMoney && (
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <FileText className="h-5 w-5 text-primary" />
+                    <span>Proposals</span>
+                  </CardTitle>
+                  <CardDescription>
+                    Sending advances this lead to Proposal sent; client signing creates the Project.
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={creatingProposal}
+                  onClick={() => void handleCreateLeadProposal()}
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>{creatingProposal ? 'Creating…' : 'New proposal'}</span>
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {leadProposals.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No proposals yet. Set Project size above, then click New proposal.
+                  </p>
+                ) : (
+                  leadProposals.map((prop) => (
+                    <div
+                      key={prop.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm"
+                    >
+                      <div>
+                        <p className="font-semibold text-foreground">
+                          {prop.title} · v{prop.version}
+                        </p>
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                          {prop.status} · {formatCurrency(prop.total_amount, currency)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Link
+                          to={
+                            prop.project_id
+                              ? `/projects/${prop.project_id}/proposals/${prop.id}`
+                              : `/proposals/${prop.id}`
+                          }
+                        >
+                          <Button type="button" size="sm" variant="outline">
+                            Open
+                          </Button>
+                        </Link>
+                        <a href={`/p/${prop.secret_token}`} target="_blank" rel="noreferrer">
+                          <Button type="button" size="sm" variant="ghost" aria-label="Preview client link">
+                            <ExternalLink className="h-4 w-4" />
+                          </Button>
+                        </a>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -668,6 +844,21 @@ export function LeadDetailPage() {
           onClose={() => setWonBlockedMessage(null)}
         />
       )}
+
+      <ConfirmWonConvertModal
+        open={wonConvertOpen}
+        leadName={lead.name}
+        onCancel={() => setWonConvertOpen(false)}
+        onMarkWonOnly={async () => {
+          await moveStage(lead.id, 'Won');
+          setWonConvertOpen(false);
+          toast.success('Marked Won');
+        }}
+        onCreateProjectAndWin={async () => {
+          await handleConvertToProject();
+          setWonConvertOpen(false);
+        }}
+      />
 
       <ConfirmDeleteLeadModal
         open={deleteConfirmOpen}

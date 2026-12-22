@@ -23,6 +23,12 @@ const NOTIFICATION_EVENTS = [
   { key: 'delivery_alert', label: 'Delivery due in 2 days or arrived' },
   { key: 'invoice_overdue', label: 'Invoice overdue' },
   { key: 'budget_over_90', label: 'Project budget over 90%' },
+  { key: 'snag_assigned', label: 'Snag assigned or overdue' },
+  { key: 'rfi_due', label: 'RFI due or answered' },
+  { key: 'activity_slipping', label: 'Schedule activity slipping' },
+  { key: 'vendor_bill_due', label: 'Vendor bill due or awaiting approval' },
+  { key: 'collection_promise_due', label: 'Collection promise due' },
+  { key: 'period_close_reminder', label: 'Accounting period close reminder' },
 ] as const;
 
 interface StudioMeters {
@@ -43,6 +49,7 @@ export function StudioOpsSection() {
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
 
   const [exportingTable, setExportingTable] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const { data: prefs = [] } = useQuery({
     queryKey: ['notification_prefs', user?.id],
@@ -169,6 +176,52 @@ export function StudioOpsSection() {
     }
   };
 
+  const exportStudioPdf = async () => {
+    setExportingPdf(true);
+    try {
+      const [leadsCnt, clientsCnt, projectsCnt, propsCnt, invCnt, poCnt, recentProjRes] =
+        await Promise.all([
+          supabase.from('leads').select('*', { count: 'exact', head: true }).is('archived_at', null),
+          supabase.from('clients').select('*', { count: 'exact', head: true }).is('archived_at', null),
+          supabase.from('projects').select('*', { count: 'exact', head: true }).is('archived_at', null),
+          supabase.from('proposals').select('*', { count: 'exact', head: true }).is('archived_at', null),
+          supabase.from('invoices').select('*', { count: 'exact', head: true }).is('archived_at', null),
+          supabase.from('purchase_orders').select('*', { count: 'exact', head: true }).is('archived_at', null),
+          supabase
+            .from('projects')
+            .select('name, stage, budget')
+            .is('archived_at', null)
+            .order('updated_at', { ascending: false })
+            .limit(25),
+        ]);
+      const { downloadStudioSummaryPdf } = await import('./StudioBackupPdf');
+      await downloadStudioSummaryPdf({
+        companyName: settings?.company_name ?? DEFAULT_SETTINGS.company_name,
+        timezone: tz,
+        currency: settings?.currency ?? DEFAULT_SETTINGS.currency,
+        exportedAtIso: new Date().toISOString(),
+        counts: {
+          leads: leadsCnt.count ?? 0,
+          clients: clientsCnt.count ?? 0,
+          projects: projectsCnt.count ?? 0,
+          proposals: propsCnt.count ?? 0,
+          invoices: invCnt.count ?? 0,
+          purchaseOrders: poCnt.count ?? 0,
+        },
+        recentProjects: (recentProjRes.data ?? []) as Array<{
+          name: string;
+          stage: string;
+          budget: number;
+        }>,
+      });
+      toast.success('Studio summary PDF downloaded');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'PDF export failed');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Notification Preferences */}
@@ -286,31 +339,48 @@ export function StudioOpsSection() {
                 </div>
               )}
 
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">
-                  One-Click CSV Backup Export
-                </p>
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-muted-foreground">
+                    One-Click CSV &amp; PDF Backup Export
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={exportingPdf}
+                    onClick={() => void exportStudioPdf()}
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>{exportingPdf ? 'Building PDF…' : 'Export Studio Summary PDF'}</span>
+                  </Button>
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {(
                     [
                       'leads',
                       'clients',
                       'projects',
+                      'project_stage_history',
                       'site_visits',
                       'rooms',
+                      'attendance',
                       'proposals',
+                      'proposal_items',
                       'boards',
                       'selections',
                       'vendors',
                       'products',
                       'purchase_orders',
+                      'po_lines',
                       'deliveries',
+                      'contractors',
                       'tasks',
                       'time_entries',
                       'punch_items',
                       'change_orders',
                       'invoices',
                       'payments',
+                      'enquiry_forms',
                       'audit_log',
                     ] as const
                   ).map((tbl) => (

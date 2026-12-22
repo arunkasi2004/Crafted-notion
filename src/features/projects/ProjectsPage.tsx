@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Download, Plus, Search } from 'lucide-react';
+import { Download, Plus, RotateCcw, Search } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -14,14 +14,15 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
 import { useClients } from '@/features/clients/hooks';
-import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
+import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
 import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { prefetchProjectDetail } from '@/lib/prefetch';
+import { daysUntilTarget } from '@/lib/studioHelpers';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { navigateWithTransition } from '@/lib/viewTransition';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCreateProject, useProjects } from './hooks';
+import { useArchivedProjects, useCreateProject, useProjects, useRestoreProject } from './hooks';
 import { ProjectMiniProgress, ProjectTargetBadge } from './ProjectStageStepper';
 import { PROJECT_STAGES, projectFormSchema, type ProjectFormInput, type ProjectStage } from './schemas';
 
@@ -33,21 +34,37 @@ export function ProjectsPage() {
   const isSiteEngineer = profile?.role === 'site_engineer';
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 150);
-  const [stageFilter, setStageFilter] = useState<'all' | ProjectStage>('all');
+  const [stageFilter, setStageFilter] = useState<'all' | 'overdue' | 'archived' | ProjectStage>('all');
+  const [ownerFilter, setOwnerFilter] = useState<string>('all');
   const [modalOpen, setModalOpen] = useState(false);
 
   const { data: settings } = useSettings();
   const { data: projects = [], isLoading } = useProjects(debouncedSearch);
+  const { data: archivedProjects = [], isLoading: archivedLoading } = useArchivedProjects(
+    stageFilter === 'archived'
+  );
   const { data: clients = [] } = useClients('');
+  const { data: team = [] } = useTeamProfiles();
   const createProject = useCreateProject();
+  const restoreProject = useRestoreProject();
 
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
 
   const filtered = useMemo(() => {
-    if (stageFilter === 'all') return projects;
-    return projects.filter((p) => p.stage === stageFilter);
-  }, [projects, stageFilter]);
+    const base = stageFilter === 'archived' ? archivedProjects : projects;
+    return base.filter((p) => {
+      if (ownerFilter !== 'all' && p.owner_id !== ownerFilter && !p.member_ids?.includes(ownerFilter)) {
+        return false;
+      }
+      if (stageFilter === 'all' || stageFilter === 'archived') return true;
+      if (stageFilter === 'overdue') {
+        const days = daysUntilTarget(p.target_date);
+        return days !== null && days < 0 && p.stage !== 'Closed';
+      }
+      return p.stage === stageFilter;
+    });
+  }, [projects, archivedProjects, stageFilter, ownerFilter]);
 
   const clientMap = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients]);
 
@@ -122,14 +139,31 @@ export function ProjectsPage() {
       </div>
 
       <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
-        <div className="relative flex-1 min-w-0 sm:min-w-[240px] max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-3.5 h-5 w-5 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search projects..."
-            className="pl-10"
-          />
+        <div className="flex flex-1 flex-wrap items-center gap-2 min-w-0">
+          <div className="relative flex-1 min-w-[200px] max-w-md">
+            <Search className="pointer-events-none absolute left-3 top-3.5 h-5 w-5 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search projects..."
+              className="pl-10"
+            />
+          </div>
+          {canSeeMoney && team.length > 0 && (
+            <Select
+              aria-label="Filter by designer"
+              value={ownerFilter}
+              onChange={(e) => setOwnerFilter(e.target.value)}
+              className="w-full sm:w-48"
+            >
+              <option value="all">All team members</option>
+              {team.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.full_name}
+                </option>
+              ))}
+            </Select>
+          )}
         </div>
 
         <div className="no-scrollbar flex w-full flex-nowrap gap-2 overflow-x-auto pb-1 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0">
@@ -141,6 +175,15 @@ export function ProjectsPage() {
             onClick={() => setStageFilter('all')}
           >
             All
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="shrink-0"
+            variant={stageFilter === 'overdue' ? 'default' : 'outline'}
+            onClick={() => setStageFilter('overdue')}
+          >
+            Overdue
           </Button>
           {PROJECT_STAGES.map((stage) => (
             <Button
@@ -154,10 +197,21 @@ export function ProjectsPage() {
               {stage}
             </Button>
           ))}
+          {canSeeMoney && (
+            <Button
+              type="button"
+              size="sm"
+              className="shrink-0"
+              variant={stageFilter === 'archived' ? 'default' : 'outline'}
+              onClick={() => setStageFilter('archived')}
+            >
+              Archived
+            </Button>
+          )}
         </div>
       </div>
 
-      {isLoading ? (
+      {(stageFilter === 'archived' ? archivedLoading : isLoading) ? (
         <div className="grid gap-4 md:grid-cols-2">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-[132px] w-full rounded-lg" />
@@ -226,6 +280,25 @@ export function ProjectsPage() {
                       </span>
                     )}
                   </div>
+
+                  {stageFilter === 'archived' && canSeeMoney && (
+                    <div className="pt-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={restoreProject.isPending}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          restoreProject.mutate(p.id);
+                        }}
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                        <span>Restore project</span>
+                      </Button>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             </Link>

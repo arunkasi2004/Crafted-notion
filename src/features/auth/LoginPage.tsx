@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PasswordInput } from '@/components/ui/password-input';
 import { isSupabaseConfigured } from '@/lib/env';
 import { canAccessPath } from '@/lib/permissions';
 import { supabase } from '@/lib/supabase';
@@ -19,6 +20,9 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [mfaChallenge, setMfaChallenge] = useState<{ factorId: string } | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaBusy, setMfaBusy] = useState(false);
 
   const requestedFrom = (location.state as { from?: string } | null)?.from ?? '/today';
   const from = profile?.role
@@ -35,7 +39,7 @@ export function LoginPage() {
     resolver: zodResolver(loginSchema),
   });
 
-  if (user) {
+  if (user && !mfaChallenge) {
     return <Navigate to={from} replace />;
   }
 
@@ -56,8 +60,39 @@ export function LoginPage() {
       return;
     }
 
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+      const { data: factorData } = await supabase.auth.mfa.listFactors();
+      const verified = factorData?.totp?.find((f) => f.status === 'verified');
+      if (verified) {
+        setMfaChallenge({ factorId: verified.id });
+        return;
+      }
+    }
+
     toast.success('Signed in to Crafted Notion - Studio CRM');
     navigate(from, { replace: true });
+  };
+
+  const handleMfaVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mfaChallenge || !mfaCode.trim()) return;
+    setServerError(null);
+    setMfaBusy(true);
+    try {
+      const { error } = await supabase.auth.mfa.challengeAndVerify({
+        factorId: mfaChallenge.factorId,
+        code: mfaCode.trim(),
+      });
+      if (error) throw error;
+      setMfaChallenge(null);
+      toast.success('Signed in to Crafted Notion - Studio CRM');
+      navigate(from, { replace: true });
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : 'Invalid verification code');
+    } finally {
+      setMfaBusy(false);
+    }
   };
 
   return (
@@ -84,45 +119,76 @@ export function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-            <div>
-              <Label htmlFor="login-email">Email</Label>
-              <Input
-                id="login-email"
-                type="email"
-                autoComplete="email"
-                placeholder="you@craftednotion.com"
-                {...register('email')}
-              />
-              {errors.email && (
-                <p className="mt-1 text-sm text-destructive">{errors.email.message}</p>
+          {mfaChallenge ? (
+            <form onSubmit={handleMfaVerify} className="space-y-4">
+              <div>
+                <Label htmlFor="login-mfa">Authenticator code (6 digits)</Label>
+                <Input
+                  id="login-mfa"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="123456"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value)}
+                />
+              </div>
+              {serverError && (
+                <p role="alert" className="text-sm font-medium text-destructive">
+                  {serverError}
+                </p>
               )}
-            </div>
+              <Button type="submit" className="w-full" disabled={mfaBusy || mfaCode.trim().length < 6}>
+                {mfaBusy ? 'Verifying…' : 'Verify code'}
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+              <div>
+                <Label htmlFor="login-email">Email</Label>
+                <Input
+                  id="login-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@craftednotion.com"
+                  {...register('email')}
+                />
+                {errors.email && (
+                  <p className="mt-1 text-sm text-destructive">{errors.email.message}</p>
+                )}
+              </div>
 
-            <div>
-              <Label htmlFor="login-password">Password</Label>
-              <Input
-                id="login-password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="Enter your password"
-                {...register('password')}
-              />
-              {errors.password && (
-                <p className="mt-1 text-sm text-destructive">{errors.password.message}</p>
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="login-password">Password</Label>
+                  <Link
+                    to="/reset-password"
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
+                <PasswordInput
+                  id="login-password"
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  {...register('password')}
+                />
+                {errors.password && (
+                  <p className="mt-1 text-sm text-destructive">{errors.password.message}</p>
+                )}
+              </div>
+
+              {serverError && (
+                <p role="alert" className="text-sm font-medium text-destructive">
+                  {serverError}
+                </p>
               )}
-            </div>
 
-            {serverError && (
-              <p role="alert" className="text-sm font-medium text-destructive">
-                {serverError}
-              </p>
-            )}
-
-            <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? 'Signing in...' : 'Sign in'}
-            </Button>
-          </form>
+              <Button type="submit" className="w-full" disabled={isSubmitting}>
+                {isSubmitting ? 'Signing in...' : 'Sign in'}
+              </Button>
+            </form>
+          )}
 
           <p className="mt-5 text-center text-sm text-muted-foreground">
             Setting up a new studio?{' '}

@@ -5,6 +5,7 @@ export type StageTransitionCheck =
   | { kind: 'allow' }
   | { kind: 'needs_lost_reason' }
   | { kind: 'needs_size'; message: string }
+  | { kind: 'needs_won_convert' }
   | { kind: 'converted_won'; message: string; projectId: string }
   | { kind: 'needs_reopen_reason'; fromStage: LeadStage; toStage: LeadStage };
 
@@ -48,6 +49,10 @@ export function evaluateLeadStageTransition(
 
   if (nextStage === 'Lost') {
     return { kind: 'needs_lost_reason' };
+  }
+
+  if (nextStage === 'Won' && !lead.project_id) {
+    return { kind: 'needs_won_convert' };
   }
 
   return { kind: 'allow' };

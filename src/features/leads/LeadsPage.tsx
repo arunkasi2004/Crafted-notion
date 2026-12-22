@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useCallback, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import {
   DndContext,
   DragOverlay,
@@ -26,9 +26,12 @@ import { VirtualList } from '@/components/ui/virtual-list';
 import { useAuth } from '@/features/auth/authContext';
 import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
 import { downloadCsvFile } from '@/lib/csv';
+import { humanizeDbError } from '@/lib/errors';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { DEFAULT_SIZE_THRESHOLDS, suggestProjectSize } from '@/lib/measurements';
 import { prefetchLeadDetail } from '@/lib/prefetch';
+import { supabase } from '@/lib/supabase';
+import { toast } from 'sonner';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { cn } from '@/lib/utils';
 import {
@@ -58,6 +61,9 @@ const ConvertedWonBlockedModal = lazy(() =>
 );
 const PickProjectSizeModal = lazy(() =>
   import('./StageActionModals').then((m) => ({ default: m.PickProjectSizeModal }))
+);
+const ConfirmWonConvertModal = lazy(() =>
+  import('./StageActionModals').then((m) => ({ default: m.ConfirmWonConvertModal }))
 );
 const ReopenLeadReasonModal = lazy(() =>
   import('./StageActionModals').then((m) => ({ default: m.ReopenLeadReasonModal }))
@@ -158,6 +164,14 @@ function LeadCardBody({
         {overdue && <Badge>Follow-up overdue</Badge>}
         {lead.total_sq_ft > 0 && <Badge variant="neutral">{lead.total_sq_ft} sq ft</Badge>}
         {lead.project_size && <Badge variant="outline">{lead.project_size}</Badge>}
+        {lead.stage === 'Won' &&
+          (lead.project_id ? (
+            <Link to={`/projects/${lead.project_id}`}>
+              <Badge variant="success">Open Project →</Badge>
+            </Link>
+          ) : (
+            <Badge variant="warning">Needs project</Badge>
+          ))}
       </div>
 
       <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 border-t border-border/70">
@@ -312,6 +326,7 @@ const StageColumn = memo(function StageColumn({
 });
 
 export function LeadsPage() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, profile } = useAuth();
   const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
@@ -326,6 +341,7 @@ export function LeadsPage() {
     null
   );
   const [pendingSize, setPendingSize] = useState<{ lead: LeadRow; message: string } | null>(null);
+  const [pendingWonConvert, setPendingWonConvert] = useState<LeadRow | null>(null);
   const [blockedWon, setBlockedWon] = useState<{
     lead: LeadRow;
     message: string;
@@ -395,6 +411,10 @@ export function LeadsPage() {
       }
       if (check.kind === 'needs_lost_reason') {
         setPendingLost({ lead });
+        return;
+      }
+      if (check.kind === 'needs_won_convert') {
+        setPendingWonConvert(lead);
         return;
       }
       if (lead.stage === nextStage) return;
@@ -788,6 +808,43 @@ export function LeadsPage() {
               await updateLead.mutateAsync({ id: target.id, patch: { project_size: size } });
               await moveStage(target.id, 'Proposal sent');
               setPendingSize(null);
+            }}
+          />
+        </Suspense>
+      )}
+      {pendingWonConvert && (
+        <Suspense fallback={null}>
+          <ConfirmWonConvertModal
+            open={Boolean(pendingWonConvert)}
+            leadName={pendingWonConvert.name}
+            onCancel={() => setPendingWonConvert(null)}
+            onMarkWonOnly={async () => {
+              const target = pendingWonConvert;
+              await moveStage(target.id, 'Won');
+              setPendingWonConvert(null);
+            }}
+            onCreateProjectAndWin={async () => {
+              const target = pendingWonConvert;
+              try {
+                const { data: projectId, error } = await supabase.rpc('convert_lead', {
+                  p_lead_id: target.id,
+                });
+                if (error) throw error;
+                setPendingWonConvert(null);
+                void queryClient.invalidateQueries({ queryKey: ['leads'] });
+                void queryClient.invalidateQueries({ queryKey: ['projects'] });
+                void queryClient.invalidateQueries({ queryKey: ['clients'] });
+                toast.success('Project created & lead marked Won', {
+                  action: projectId
+                    ? {
+                        label: 'Open Project',
+                        onClick: () => navigate(`/projects/${projectId}`),
+                      }
+                    : undefined,
+                });
+              } catch (err) {
+                toast.error(humanizeDbError(err));
+              }
             }}
           />
         </Suspense>

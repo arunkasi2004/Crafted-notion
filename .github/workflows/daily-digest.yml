@@ -1,0 +1,27 @@
+name: Daily Digest & Email Queue
+
+on:
+  schedule:
+    # Daily morning digest at 04:30 UTC (10:00 AM IST)
+    - cron: '30 4 * * *'
+  workflow_dispatch:
+
+jobs:
+  run-daily-jobs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run daily-job Edge Function (auto-close checkouts, overdue invoices, budget alerts, digest)
+        run: |
+          curl -fsS -X POST "${{ secrets.VITE_SUPABASE_URL }}/functions/v1/daily-job" \
+            -H "Authorization: Bearer ${{ secrets.VITE_SUPABASE_ANON_KEY }}" \
+            -H "apikey: ${{ secrets.VITE_SUPABASE_ANON_KEY }}" \
+            -H "Content-Type: application/json" \
+            -d '{}'
+
+      - name: Flush queued studio emails via send-email Edge Function
+        run: |
+          curl -fsS -X POST "${{ secrets.VITE_SUPABASE_URL }}/functions/v1/send-email" \
+            -H "Authorization: Bearer ${{ secrets.VITE_SUPABASE_ANON_KEY }}" \
+            -H "apikey: ${{ secrets.VITE_SUPABASE_ANON_KEY }}" \
+            -H "Content-Type: application/json" \
+            -d '{}'

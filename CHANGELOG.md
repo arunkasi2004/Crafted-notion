@@ -2,6 +2,16 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.11.0] - Phase 7: PRD v2.1 Corrections C1–C4, Attendance & Lead-First Proposals
+
+### Added
+- **PRD v2.1 Specification (`docs/PRD.md`) & Phase 7 Migration (`20261222000021`)**: Updated `docs/PRD.md` with Sections 13–25, added `attendance` table + `check_in_attendance` / `check_out_attendance` / `edit_attendance_times` / `auto_close_forgotten_checkouts`, notification deduplication (`emit_notification` + `dedupe_key`), nullable `proposals.project_id` for lead-first proposals, and daily digest role alignment (`owner`, `manager`, `designer`, `site_engineer`).
+- **C1 Password Reveal, Reset & Optional TOTP 2FA** (`PasswordInput`, `ResetPasswordPage.tsx`, `MfaEnrollCard.tsx`, `LoginPage.tsx`, `SignupPage.tsx`): Show/hide eye toggles on every password field, `/reset-password` recovery flow, and optional TOTP MFA setup & verification.
+- **C2 Top-Bar Workday Check-In / Check-Out** (`TopBarAttendanceControl.tsx`, `AttendanceReportModal.tsx`, `offlineDb.ts`): Always-accessible Check-in/Check-out timer across desktop and mobile headers for every role, work-location selector (`Office`, `Project site`, `Client meeting`), Dexie offline queueing, site-visit check-in reuse, Owner/Manager Who's In + edited-time audit + CSV export.
+- **C3 Project Management & C4 Notifications Polish** (`ProjectsPage.tsx`, `ProjectDetailPage.tsx`, `StudioOpsSection.tsx`): Stage/designer/overdue/archived project filters + 1-click restore, team member assignment, to-the-second project stage timeline, v2.1 notification preferences, complete CSV exports, and lazy Studio Summary PDF export.
+- **Lead-First Proposals & Kanban `Won` Auto-Convert** (`LeadDetailPage.tsx`, `ProposalBuilderPage.tsx`, `StageActionModals.tsx`, `LeadsPage.tsx`, `LeadQuickDrawer.tsx`, `get-public-doc`): Create/send proposals directly from a Lead before `Won`, Design Fee helper (`flat`/`hourly`/`%`), `"Mark Won & Create Project"` modal on `Won` stage moves, and site-visit client confirmation emails (`email_queue`).
+- **Scheduled Daily Digest Workflow** (`.github/workflows/daily-digest.yml`): Daily cron running `daily-job` and `send-email` Edge Functions.
+
 ## [0.10.1] - Paged Cache Optimistic Update Fix
 
 ### Fixed

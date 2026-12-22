@@ -45,6 +45,20 @@ describe('evaluateLeadStageTransition', () => {
     expect(res.kind).toBe('needs_size');
   });
 
+  it('prompts to convert into a Project when moving an unconverted lead to Won', () => {
+    const res = evaluateLeadStageTransition(
+      { stage: 'Proposal sent', project_size: 'Medium', project_id: null },
+      'Won'
+    );
+    expect(res.kind).toBe('needs_won_convert');
+
+    const alreadyLinked = evaluateLeadStageTransition(
+      { stage: 'Proposal sent', project_size: 'Medium', project_id: 'proj-1' },
+      'Won'
+    );
+    expect(alreadyLinked.kind).toBe('allow');
+  });
+
   it('translates Postgres errors into friendly English', () => {
     expect(
       humanizeDbError(new Error('Every open lead requires a next follow-up date'))

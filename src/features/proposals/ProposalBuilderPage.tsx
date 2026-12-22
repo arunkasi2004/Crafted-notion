@@ -22,15 +22,17 @@ import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
+import { useLeadDetail } from '@/features/leads/hooks';
 import { useProjectDetail } from '@/features/projects/hooks';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
+import type { RoomRow } from '@/features/visits/schemas';
 import { formatCurrency } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 
 interface ProposalRow {
   id: string;
-  project_id: string;
+  project_id: string | null;
   lead_id: string | null;
   version: number;
   status: 'Draft' | 'Sent' | 'Accepted' | 'Declined' | 'Superseded';
@@ -67,11 +69,6 @@ export function ProposalBuilderPage() {
   const isOwner = profile?.role === 'owner' || profile?.role === 'manager';
 
   const { data: settings } = useSettings();
-  const { projectQuery, clientQuery, roomsQuery } = useProjectDetail(projectId);
-  const project = projectQuery.data;
-  const client = clientQuery.data;
-  const rooms = roomsQuery.data ?? [];
-
   const proposalQuery = useQuery({
     queryKey: ['proposal', proposalId],
     queryFn: async () => {
@@ -85,6 +82,31 @@ export function ProposalBuilderPage() {
     },
     enabled: Boolean(proposalId),
   });
+
+  const resolvedProjectId = projectId ?? proposalQuery.data?.project_id ?? undefined;
+  const resolvedLeadId = proposalQuery.data?.lead_id ?? undefined;
+
+  const { projectQuery, clientQuery, roomsQuery } = useProjectDetail(resolvedProjectId);
+  const { leadQuery } = useLeadDetail(resolvedLeadId);
+  const leadRoomsQuery = useQuery({
+    queryKey: ['rooms', 'lead', resolvedLeadId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('rooms')
+        .select('*')
+        .eq('lead_id', resolvedLeadId!)
+        .is('archived_at', null)
+        .order('created_at', { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as RoomRow[];
+    },
+    enabled: Boolean(resolvedLeadId && !resolvedProjectId),
+  });
+
+  const project = projectQuery.data;
+  const lead = leadQuery.data;
+  const client = clientQuery.data;
+  const rooms = (resolvedProjectId ? roomsQuery.data : leadRoomsQuery.data) ?? [];
 
   const itemsQuery = useQuery({
     queryKey: ['proposal_items', proposalId],
@@ -135,6 +157,9 @@ export function ProposalBuilderPage() {
     waste_percent: '10',
   });
 
+  const [designFeeMode, setDesignFeeMode] = useState<'flat' | 'hourly' | 'percent'>('flat');
+  const [designFeePercent, setDesignFeePercent] = useState('12');
+
   const proposal = proposalQuery.data;
   const items = useMemo(() => itemsQuery.data ?? [], [itemsQuery.data]);
   const costMap = useMemo(() => costsQuery.data ?? {}, [costsQuery.data]);
@@ -145,7 +170,15 @@ export function ProposalBuilderPage() {
     void queryClient.invalidateQueries({ queryKey: ['proposal', proposalId] });
     void queryClient.invalidateQueries({ queryKey: ['proposal_items', proposalId] });
     void queryClient.invalidateQueries({ queryKey: ['proposal_item_costs', proposalId] });
-    void queryClient.invalidateQueries({ queryKey: ['proposals', 'project', projectId] });
+    if (resolvedProjectId) {
+      void queryClient.invalidateQueries({ queryKey: ['proposals', 'project', resolvedProjectId] });
+    }
+    if (resolvedLeadId) {
+      void queryClient.invalidateQueries({ queryKey: ['proposals', 'lead', resolvedLeadId] });
+      void queryClient.invalidateQueries({ queryKey: ['lead'] });
+      void queryClient.invalidateQueries({ queryKey: ['leads'] });
+      void queryClient.invalidateQueries({ queryKey: ['lead_stage_history', resolvedLeadId] });
+    }
   };
 
   const handleRoomPrefill = (roomId: string) => {
@@ -242,9 +275,10 @@ export function ProposalBuilderPage() {
   };
 
   const handleSendProposal = async () => {
-    if (!proposal || !project) return;
-    if (!project.size) {
-      toast.error('Set project size (Small, Medium, or Large) on the project before sending.');
+    if (!proposal) return;
+    const activeSize = project?.size ?? lead?.project_size;
+    if (!activeSize) {
+      toast.error('Set project size (Small, Medium, or Large) before sending.');
       return;
     }
     if (items.length === 0) {
@@ -261,13 +295,15 @@ export function ProposalBuilderPage() {
       return;
     }
 
-    if (client?.email) {
+    const recipientEmail = client?.email ?? lead?.email;
+    const recipientName = client?.name ?? lead?.name ?? 'Client';
+    if (recipientEmail) {
       const link = `${window.location.origin}/p/${proposal.secret_token}`;
       await supabase.from('email_queue').insert({
-        recipient_email: client.email,
+        recipient_email: recipientEmail,
         subject: `${settings?.company_name ?? 'Crafted Notion'} Proposal: ${proposal.title}`,
-        body_text: `Hello ${client.name}, please review and sign your proposal here: ${link}`,
-        body_html: `<p>Hello ${client.name},</p><p>Please review and sign your proposal here: <a href="${link}">${link}</a></p>`,
+        body_text: `Hello ${recipientName}, please review and sign your proposal here: ${link}`,
+        body_html: `<p>Hello ${recipientName},</p><p>Please review and sign your proposal here: <a href="${link}">${link}</a></p>`,
         created_by: user?.id ?? null,
       });
       void supabase.functions.invoke('send-email');
@@ -287,7 +323,11 @@ export function ProposalBuilderPage() {
       return;
     }
     toast.success('Created new draft version');
-    navigate(`/projects/${projectId}/proposals/${newId}`);
+    navigate(
+      resolvedProjectId
+        ? `/projects/${resolvedProjectId}/proposals/${newId}`
+        : `/proposals/${newId}`
+    );
   };
 
   const totalCost = useMemo(() => {
@@ -309,7 +349,7 @@ export function ProposalBuilderPage() {
     return <Skeleton className="h-64 w-full" />;
   }
 
-  if (!proposal || !project) {
+  if (!proposal || (!project && !lead)) {
     return (
       <Card>
         <CardContent className="py-12 text-center">Proposal not found.</CardContent>
@@ -317,10 +357,16 @@ export function ProposalBuilderPage() {
     );
   }
 
+  const displayEntityName = project?.name ?? `${lead!.name} — ${lead!.project_type}`;
+  const displaySiteAddress = project?.site_address ?? lead?.city;
+  const displayClientName = client?.name ?? lead?.name;
+  const displayPhone = client?.phone ?? lead?.phone;
+  const displayEmail = client?.email ?? lead?.email;
+
   const publicUrl = `${window.location.origin}/p/${proposal.secret_token}`;
   const waShareUrl = buildWhatsAppUrl(
-    client?.phone,
-    `Hi ${client?.name ?? 'there'}, here is your ${settings?.company_name ?? 'Crafted Notion'} proposal (${proposal.title} v${proposal.version}): ${publicUrl}`
+    displayPhone,
+    `Hi ${displayClientName ?? 'there'}, here is your ${settings?.company_name ?? 'Crafted Notion'} proposal (${proposal.title} v${proposal.version}): ${publicUrl}`
   );
 
   return (
@@ -328,11 +374,11 @@ export function ProposalBuilderPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <Link
-            to={`/projects/${project.id}`}
+            to={project ? `/projects/${project.id}` : `/leads/${lead!.id}`}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Back to {project.name}</span>
+            <span>Back to {displayEntityName}</span>
           </Link>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
@@ -357,9 +403,9 @@ export function ProposalBuilderPage() {
                 title: proposal.title,
                 version: proposal.version,
                 status: proposal.status,
-                projectName: project.name,
-                clientName: client?.name,
-                siteAddress: project.site_address,
+                projectName: displayEntityName,
+                clientName: displayClientName,
+                siteAddress: displaySiteAddress,
                 items,
                 subtotal: Number(proposal.subtotal),
                 taxAmount: Number(proposal.tax_amount),
@@ -478,12 +524,14 @@ export function ProposalBuilderPage() {
                   <Select
                     id="pi-kind"
                     value={newItem.kind}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const nextKind = e.target.value as ProposalItemRow['kind'];
                       setNewItem((n) => ({
                         ...n,
-                        kind: e.target.value as ProposalItemRow['kind'],
-                      }))
-                    }
+                        kind: nextKind,
+                        unit: nextKind === 'design_fee' && designFeeMode === 'hourly' ? 'hr' : n.unit,
+                      }));
+                    }}
                   >
                     <option value="design_fee">Design fee</option>
                     <option value="product">Product</option>
@@ -492,6 +540,77 @@ export function ProposalBuilderPage() {
                     <option value="delivery">Delivery</option>
                   </Select>
                 </div>
+                {newItem.kind === 'design_fee' && (
+                  <div className="sm:col-span-3 flex flex-wrap items-end gap-2 rounded-lg border border-border bg-card p-2.5">
+                    <div className="min-w-[140px]">
+                      <Label htmlFor="pi-fee-mode" className="text-xs">
+                        Fee mode
+                      </Label>
+                      <Select
+                        id="pi-fee-mode"
+                        value={designFeeMode}
+                        onChange={(e) => {
+                          const m = e.target.value as 'flat' | 'hourly' | 'percent';
+                          setDesignFeeMode(m);
+                          if (m === 'flat') {
+                            setNewItem((n) => ({ ...n, unit: 'set', quantity: '1' }));
+                          } else if (m === 'hourly') {
+                            setNewItem((n) => ({
+                              ...n,
+                              unit: 'hr',
+                              description: n.description || 'Design consultation hours',
+                            }));
+                          } else {
+                            const nonFeeSum = items
+                              .filter((it) => it.kind !== 'design_fee')
+                              .reduce((acc, it) => acc + Number(it.line_total), 0);
+                            const pct = Number(designFeePercent || 12);
+                            const fee = Number(((nonFeeSum * pct) / 100).toFixed(2));
+                            setNewItem((n) => ({
+                              ...n,
+                              unit: 'set',
+                              quantity: '1',
+                              unit_price: String(fee),
+                              description: n.description || `Design fee (${pct}% of project scope)`,
+                            }));
+                          }
+                        }}
+                      >
+                        <option value="flat">Flat fee</option>
+                        <option value="hourly">Hourly</option>
+                        <option value="percent">% of project cost</option>
+                      </Select>
+                    </div>
+                    {designFeeMode === 'percent' && (
+                      <div className="w-28">
+                        <Label htmlFor="pi-fee-pct" className="text-xs">
+                          Percent (%)
+                        </Label>
+                        <Input
+                          id="pi-fee-pct"
+                          type="number"
+                          min="0"
+                          step="0.5"
+                          value={designFeePercent}
+                          onChange={(e) => {
+                            const pctStr = e.target.value;
+                            setDesignFeePercent(pctStr);
+                            const nonFeeSum = items
+                              .filter((it) => it.kind !== 'design_fee')
+                              .reduce((acc, it) => acc + Number(it.line_total), 0);
+                            const fee = Number(((nonFeeSum * (Number(pctStr) || 0)) / 100).toFixed(2));
+                            setNewItem((n) => ({
+                              ...n,
+                              quantity: '1',
+                              unit: 'set',
+                              unit_price: String(fee),
+                            }));
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div>
                   <Label htmlFor="pi-room">Auto-fill from room</Label>
                   <Select
@@ -692,8 +811,8 @@ export function ProposalBuilderPage() {
                 <Copy className="h-4 w-4" />
                 <span>Copy signing link</span>
               </Button>
-              {client?.email && (
-                <a href={`mailto:${client.email}?subject=${encodeURIComponent(proposal.title)}&body=${encodeURIComponent(publicUrl)}`}>
+              {displayEmail && (
+                <a href={`mailto:${displayEmail}?subject=${encodeURIComponent(proposal.title)}&body=${encodeURIComponent(publicUrl)}`}>
                   <Button type="button" variant="outline">
                     <Mail className="h-4 w-4" />
                     <span>Email link</span>

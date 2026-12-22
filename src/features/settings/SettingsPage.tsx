@@ -12,6 +12,7 @@ import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
+import { MfaEnrollCard } from '@/features/auth/MfaEnrollCard';
 import { supabase, type UserRole } from '@/lib/supabase';
 import {
   DEFAULT_SETTINGS,
@@ -21,6 +22,7 @@ import {
   useUpdateSettings,
   useUpdateTeamProfile,
 } from './hooks';
+import { ProposalTemplatesCard } from './ProposalTemplatesCard';
 import { StudioOpsSection } from './StudioOpsSection';
 import { TradesSection } from './TradesSection';
 import { inviteMemberSchema, type LookupKind } from './schemas';
@@ -624,6 +626,20 @@ export function SettingsPage() {
       </Card>
 
       <TradesSection />
+
+      <ProposalTemplatesCard />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Account Security (2FA)</CardTitle>
+          <CardDescription>
+            Optional authenticator app verification (TOTP) for studio logins.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <MfaEnrollCard />
+        </CardContent>
+      </Card>
 
       <StudioOpsSection />
 

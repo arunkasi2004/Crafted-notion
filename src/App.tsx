@@ -22,6 +22,9 @@ const LoginPage = lazy(() =>
 const SignupPage = lazy(() =>
   import('@/features/auth/SignupPage').then((m) => ({ default: m.SignupPage }))
 );
+const ResetPasswordPage = lazy(() =>
+  import('@/features/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage }))
+);
 
 const TodayPage = lazy(() =>
   import('@/features/today/TodayPage').then((m) => ({ default: m.TodayPage }))
@@ -96,6 +99,7 @@ function AppShellRoutes() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/enquiry/:formId" element={<PublicEnquiryPage />} />
           <Route path="/p/:token" element={<PublicProposalPage />} />
           <Route path="/a/:token" element={<PublicApprovalPage />} />
@@ -154,6 +158,14 @@ function AppShellRoutes() {
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
             <Route
               path="/projects/:projectId/proposals/:proposalId"
+              element={
+                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                  <ProposalBuilderPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/proposals/:proposalId"
               element={
                 <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
                   <ProposalBuilderPage />

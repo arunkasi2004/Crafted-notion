@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { PageTransition } from '@/components/ui/motion';
 import { useAuth } from '@/features/auth/authContext';
+import { TopBarAttendanceControl } from '@/features/attendance/TopBarAttendanceControl';
 import { NotificationsBell } from '@/features/today/NotificationsBell';
 import { formatRoleLabel } from '@/lib/supabase';
 import { SIDEBAR_NAV_RULES } from '@/lib/permissions';
@@ -34,6 +35,9 @@ import { navigateWithTransition } from '@/lib/viewTransition';
 const loadGlobalSearchModal = () =>
   import('@/features/today/GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal }));
 const GlobalSearchModal = lazy(loadGlobalSearchModal);
+const MfaEnrollCard = lazy(() =>
+  import('@/features/auth/MfaEnrollCard').then((m) => ({ default: m.MfaEnrollCard }))
+);
 
 const NAV_ITEMS = [
   { to: '/today', label: 'Today', icon: CalendarCheck },
@@ -259,79 +263,88 @@ export function AppShell() {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky Top App Bar (Native Mobile Header on <md, Global Search Bar on md+) */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border bg-nav/95 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2.5 backdrop-blur-lg md:gap-4 md:px-8 md:py-3">
-          <div className="flex min-w-0 items-center gap-2.5 md:hidden">
-            <button
+        {/* Sticky Top App Bar (Native Mobile Header + Attendance Bar on <md, Global Search + Attendance on md+) */}
+        <header className="sticky top-0 z-30 border-b border-border bg-nav/95 backdrop-blur-lg">
+          <div className="flex items-center justify-between gap-2 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 md:gap-4 md:px-8 md:py-3">
+            <div className="flex min-w-0 items-center gap-2.5 md:hidden">
+              <button
+                type="button"
+                onClick={() => navigateWithTransition(navigate, '/today')}
+                aria-label="Go to Today"
+                className="shrink-0"
+              >
+                <CraftedNotionMark className="h-9 w-9 text-xs" />
+              </button>
+              <span className="truncate font-headline text-lg font-semibold tracking-tight text-foreground">
+                {getMobileHeaderTitle(location.pathname)}
+              </span>
+            </div>
+
+            <Button
               type="button"
-              onClick={() => navigateWithTransition(navigate, '/today')}
-              aria-label="Go to Today"
-              className="shrink-0"
+              variant="outline"
+              onClick={() => setSearchOpen(true)}
+              onMouseEnter={() => void loadGlobalSearchModal()}
+              onFocus={() => void loadGlobalSearchModal()}
+              className="hidden md:inline-flex min-w-0 flex-1 max-w-md justify-between rounded-full bg-card px-4 text-base text-muted-foreground font-normal"
             >
-              <CraftedNotionMark className="h-9 w-9 text-xs" />
-            </button>
-            <span className="truncate font-headline text-lg font-semibold tracking-tight text-foreground">
-              {getMobileHeaderTitle(location.pathname)}
-            </span>
+              <span className="flex min-w-0 items-center gap-2 truncate">
+                <Search className="h-4 w-4 shrink-0" />
+                <span className="truncate">Search…</span>
+              </span>
+              <kbd className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                /
+              </kbd>
+            </Button>
+
+            <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
+              <div className="hidden md:flex items-center">
+                <TopBarAttendanceControl />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="md:hidden bg-card"
+                aria-label="Global search"
+                onClick={() => setSearchOpen(true)}
+                onTouchStart={() => void loadGlobalSearchModal()}
+              >
+                <Search className="h-4 w-4" aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="hidden md:inline-flex"
+                onClick={toggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+              >
+                {theme === 'dark' ? (
+                  <Sun className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-4 w-4" aria-hidden="true" />
+                )}
+              </Button>
+              <NotificationsBell />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="md:hidden bg-secondary font-semibold"
+                aria-label="Studio account menu"
+                onClick={() => setAccountOpen(true)}
+              >
+                <span className="text-sm font-semibold">
+                  {(profile?.full_name ?? user?.email ?? 'S').charAt(0).toUpperCase()}
+                </span>
+              </Button>
+            </div>
           </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setSearchOpen(true)}
-            onMouseEnter={() => void loadGlobalSearchModal()}
-            onFocus={() => void loadGlobalSearchModal()}
-            className="hidden md:inline-flex min-w-0 flex-1 max-w-md justify-between rounded-full bg-card px-4 text-base text-muted-foreground font-normal"
-          >
-            <span className="flex min-w-0 items-center gap-2 truncate">
-              <Search className="h-4 w-4 shrink-0" />
-              <span className="truncate">Search…</span>
-            </span>
-            <kbd className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
-              /
-            </kbd>
-          </Button>
-
-          <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="md:hidden bg-card"
-              aria-label="Global search"
-              onClick={() => setSearchOpen(true)}
-              onTouchStart={() => void loadGlobalSearchModal()}
-            >
-              <Search className="h-4 w-4" aria-hidden="true" />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="hidden md:inline-flex"
-              onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
-            >
-              {theme === 'dark' ? (
-                <Sun className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Moon className="h-4 w-4" aria-hidden="true" />
-              )}
-            </Button>
-            <NotificationsBell />
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="md:hidden bg-secondary font-semibold"
-              aria-label="Studio account menu"
-              onClick={() => setAccountOpen(true)}
-            >
-              <span className="text-sm font-semibold">
-                {(profile?.full_name ?? user?.email ?? 'S').charAt(0).toUpperCase()}
-              </span>
-            </Button>
+          <div className="border-t border-border/60 px-3 py-1.5 md:hidden">
+            <TopBarAttendanceControl compact />
           </div>
         </header>
 
@@ -436,6 +449,10 @@ export function AppShell() {
               {theme === 'dark' ? 'Dark mode' : 'Light mode'}
             </span>
           </Button>
+
+          <Suspense fallback={null}>
+            <MfaEnrollCard />
+          </Suspense>
 
           <Button
             type="button"

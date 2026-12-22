@@ -31,6 +31,9 @@ export function canAccessPath(role: UserRole | null | undefined, pathname: strin
   if (!role) return false;
   if (pathname === '/' || pathname.startsWith('/today')) return true;
   if (pathname.startsWith('/visits/')) return true;
+  if (pathname.startsWith('/proposals/')) {
+    return DESIGN_TEAM_ROLES.includes(role);
+  }
   if (pathname.startsWith('/projects/') && pathname.includes('/proposals/')) {
     return DESIGN_TEAM_ROLES.includes(role);
   }

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Archive, ArrowLeft, Copy, Download, ExternalLink, FileText, Plus, Upload } from 'lucide-react';
+import { Archive, ArrowLeft, Clock, Copy, Download, ExternalLink, FileText, Plus, Upload, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,8 +17,9 @@ import { StorageImage } from '@/components/ui/storage-image';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
 import { useProjectFinancials } from '@/features/finance/hooks';
+import { formatDuration } from '@/features/leads/schemas';
 import { useProjectOrderSummaries } from '@/features/orders/hooks';
-import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
+import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
 import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
 import { compressImageForUpload } from '@/lib/imageCompression';
@@ -26,7 +27,12 @@ import { formatArea, parseFeetInches } from '@/lib/measurements';
 import { prefetchProposal } from '@/lib/prefetch';
 import { supabase } from '@/lib/supabase';
 import { useDebouncedSave } from '@/lib/useDebouncedSave';
-import { useArchiveProject, useProjectDetail, useUpdateProject } from './hooks';
+import {
+  useArchiveProject,
+  useProjectDetail,
+  useProjectStageHistory,
+  useUpdateProject,
+} from './hooks';
 import {
   ProjectBudgetBar,
   ProjectStageStepper,
@@ -80,6 +86,8 @@ export function ProjectDetailPage() {
   const [newRoom, setNewRoom] = useState({ name: '', length: '', width: '', height: '10 ft' });
 
   const { data: settings } = useSettings();
+  const { data: team = [] } = useTeamProfiles();
+  const teamMap = useMemo(() => new Map(team.map((m) => [m.id, m.full_name])), [team]);
   const {
     projectQuery,
     clientQuery,
@@ -87,6 +95,7 @@ export function ProjectDetailPage() {
     proposalsQuery,
     attachmentsQuery,
   } = useProjectDetail(id);
+  const { data: stageHistory = [] } = useProjectStageHistory(id);
   const { data: financials } = useProjectFinancials(id);
   const { data: projectOrders = [] } = useProjectOrderSummaries(id);
   const updateProject = useUpdateProject();
@@ -421,95 +430,203 @@ export function ProjectDetailPage() {
 
       {/* Tab Content */}
       {activeTab === 'Overview' && (
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-            <div>
-              <CardTitle>Project Details</CardTitle>
-              <CardDescription>Changes save automatically without blocking typing.</CardDescription>
-            </div>
-            <SaveIndicator status={autosaveProject.status} />
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-6">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
               <div>
-                <Label htmlFor="p-stage">Stage</Label>
-                <Select
-                  id="p-stage"
-                  value={project.stage}
-                  onChange={(e) =>
-                    void updateProject.mutate({
-                      id: project.id,
-                      patch: { stage: e.target.value as ProjectStage },
-                    })
-                  }
-                >
-                  {PROJECT_STAGES.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </Select>
+                <CardTitle>Project Details</CardTitle>
+                <CardDescription>Changes save automatically without blocking typing.</CardDescription>
+              </div>
+              <SaveIndicator status={autosaveProject.status} />
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="p-stage">Stage</Label>
+                  <Select
+                    id="p-stage"
+                    value={project.stage}
+                    onChange={(e) =>
+                      void updateProject.mutate({
+                        id: project.id,
+                        patch: { stage: e.target.value as ProjectStage },
+                      })
+                    }
+                  >
+                    {PROJECT_STAGES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="p-size">Project size</Label>
+                  <Select
+                    id="p-size"
+                    value={project.size ?? 'Medium'}
+                    onChange={(e) =>
+                      void updateProject.mutate({
+                        id: project.id,
+                        patch: { size: e.target.value as 'Small' | 'Medium' | 'Large' },
+                      })
+                    }
+                  >
+                    <option value="Small">Small</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Large">Large</option>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="p-start">Start date</Label>
+                  <Input
+                    id="p-start"
+                    type="date"
+                    defaultValue={project.start_date ?? ''}
+                    onBlur={(e) =>
+                      void updateProject.mutate({
+                        id: project.id,
+                        patch: { start_date: e.target.value || null },
+                      })
+                    }
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="p-target">Target handover</Label>
+                  <Input
+                    id="p-target"
+                    type="date"
+                    defaultValue={project.target_date ?? ''}
+                    onBlur={(e) =>
+                      void updateProject.mutate({
+                        id: project.id,
+                        patch: { target_date: e.target.value || null },
+                      })
+                    }
+                  />
+                </div>
               </div>
               <div>
-                <Label htmlFor="p-size">Project size</Label>
-                <Select
-                  id="p-size"
-                  value={project.size ?? 'Medium'}
+                <Label htmlFor="p-notes">Notes</Label>
+                <Textarea
+                  id="p-notes"
+                  key={`pnotes-${project.id}`}
+                  defaultValue={project.notes ?? ''}
                   onChange={(e) =>
-                    void updateProject.mutate({
-                      id: project.id,
-                      patch: { size: e.target.value as 'Small' | 'Medium' | 'Large' },
-                    })
+                    autosaveProject.scheduleSave({ notes: e.target.value.trim() || null })
                   }
-                >
-                  <option value="Small">Small</option>
-                  <option value="Medium">Medium</option>
-                  <option value="Large">Large</option>
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="p-start">Start date</Label>
-                <Input
-                  id="p-start"
-                  type="date"
-                  defaultValue={project.start_date ?? ''}
-                  onBlur={(e) =>
-                    void updateProject.mutate({
-                      id: project.id,
-                      patch: { start_date: e.target.value || null },
-                    })
-                  }
+                  onBlur={() => void autosaveProject.flushNow()}
                 />
               </div>
-              <div>
-                <Label htmlFor="p-target">Target handover</Label>
-                <Input
-                  id="p-target"
-                  type="date"
-                  defaultValue={project.target_date ?? ''}
-                  onBlur={(e) =>
-                    void updateProject.mutate({
-                      id: project.id,
-                      patch: { target_date: e.target.value || null },
-                    })
-                  }
-                />
-              </div>
-            </div>
-            <div>
-              <Label htmlFor="p-notes">Notes</Label>
-              <Textarea
-                id="p-notes"
-                key={`pnotes-${project.id}`}
-                defaultValue={project.notes ?? ''}
-                onChange={(e) =>
-                  autosaveProject.scheduleSave({ notes: e.target.value.trim() || null })
-                }
-                onBlur={() => void autosaveProject.flushNow()}
-              />
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+
+          {canSeeMoney && team.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Users className="h-5 w-5 text-primary" />
+                  <span>Project Team &amp; Members</span>
+                </CardTitle>
+                <CardDescription>
+                  Assign project owner and members (Designers / Site Engineers see assigned projects only).
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="max-w-xs">
+                  <Label htmlFor="p-owner">Project lead</Label>
+                  <Select
+                    id="p-owner"
+                    value={project.owner_id ?? ''}
+                    onChange={(e) =>
+                      void updateProject.mutate({
+                        id: project.id,
+                        patch: { owner_id: e.target.value || null },
+                      })
+                    }
+                  >
+                    <option value="">Unassigned</option>
+                    {team
+                      .filter((m) => m.active)
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.full_name} ({m.role})
+                        </option>
+                      ))}
+                  </Select>
+                </div>
+
+                <div>
+                  <Label>Assigned members</Label>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {team
+                      .filter((m) => m.active && m.id !== project.owner_id)
+                      .map((m) => {
+                        const isMember = project.member_ids?.includes(m.id) ?? false;
+                        return (
+                          <Button
+                            key={m.id}
+                            type="button"
+                            size="sm"
+                            variant={isMember ? 'default' : 'outline'}
+                            onClick={() => {
+                              const current = project.member_ids ?? [];
+                              const next = isMember
+                                ? current.filter((x) => x !== m.id)
+                                : [...current, m.id];
+                              void updateProject.mutate({
+                                id: project.id,
+                                patch: { member_ids: next },
+                              });
+                            }}
+                          >
+                            {m.full_name} ({m.role})
+                          </Button>
+                        );
+                      })}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {stageHistory.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Clock className="h-5 w-5 text-primary" />
+                  <span>Stage Timeline</span>
+                </CardTitle>
+                <CardDescription>
+                  Every stage change recorded to the second in {tz}.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {stageHistory.map((h) => (
+                  <div
+                    key={h.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-secondary/30 p-3 text-sm"
+                  >
+                    <div className="space-y-0.5">
+                      <p className="font-semibold text-foreground">
+                        {h.from_stage ? `${h.from_stage} → ${h.to_stage}` : h.to_stage}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Entered {formatDateTimeToSecond(h.entered_at, tz)}
+                        {h.left_at ? ` · Left ${formatDateTimeToSecond(h.left_at, tz)}` : ''}
+                        {' · By '}
+                        {teamMap.get(h.changed_by ?? '') ?? 'System'}
+                      </p>
+                    </div>
+                    <Badge variant={h.left_at ? 'neutral' : 'default'}>
+                      {formatDuration(h.duration_seconds)}
+                    </Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
       )}
 
       {activeTab === 'Rooms' && (
