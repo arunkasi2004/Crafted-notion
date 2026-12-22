@@ -130,17 +130,16 @@ begin
   values ('P10 500-Task Stress', v_client_id, v_owner_id, '2026-12-07', 'Large', v_owner_id)
   returning id into v_stress_proj_id;
 
-  v_prev_id := null;
-  for v_i in 1..500 loop
+  with inserted_acts as (
     insert into public.schedule_activities (project_id, code, name, duration_days, sort_order, created_by)
-    values (v_stress_proj_id, 'S-' || v_i, 'Task ' || v_i, 1, v_i, v_owner_id)
-    returning id into v_cur_id;
-    if v_prev_id is not null then
-      insert into public.activity_links (project_id, predecessor_id, successor_id, link_type, lag_days, created_by)
-      values (v_stress_proj_id, v_prev_id, v_cur_id, 'FS', 0, v_owner_id);
-    end if;
-    v_prev_id := v_cur_id;
-  end loop;
+    select v_stress_proj_id, 'S-' || g, 'Task ' || g, 1, g, v_owner_id
+    from generate_series(1, 500) g
+    returning id, sort_order
+  )
+  insert into public.activity_links (project_id, predecessor_id, successor_id, link_type, lag_days, created_by)
+  select v_stress_proj_id, a1.id, a2.id, 'FS', 0, v_owner_id
+  from inserted_acts a1
+  join inserted_acts a2 on a2.sort_order = a1.sort_order + 1;
 
   v_t0 := clock_timestamp();
   perform public.recalc_schedule(v_stress_proj_id);

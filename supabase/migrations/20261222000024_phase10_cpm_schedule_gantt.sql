@@ -345,6 +345,7 @@ create table if not exists public.activity_links (
 );
 
 create index if not exists idx_activity_links_project on public.activity_links (project_id) where archived_at is null;
+create index if not exists idx_activity_links_pred on public.activity_links (predecessor_id) where archived_at is null;
 
 alter table public.activity_links enable row level security;
 
@@ -699,6 +700,8 @@ declare
   v_succ_i integer[];
   v_ltype text[];
   v_llag integer[];
+  v_edge_start integer[];
+  v_edge_end integer[];
   v_m integer := 0;
 
   v_i integer;
@@ -795,23 +798,39 @@ begin
   v_indeg := array_fill(0, array[v_n]);
   v_topo := array_fill(0, array[v_n]);
 
-  -- Load active dependency edges mapped to 1..v_n indices
+  -- Load active dependency edges sorted by predecessor index for O(V + E) CSR traversal
+  with edge_rows as (
+    select
+      (v_id_to_i ->> predecessor_id::text)::integer as p_i,
+      (v_id_to_i ->> successor_id::text)::integer as s_i,
+      link_type,
+      lag_days
+    from public.activity_links
+    where project_id = p_project_id
+      and archived_at is null
+      and (v_id_to_i ? predecessor_id::text)
+      and (v_id_to_i ? successor_id::text)
+    order by 1, 2
+  )
   select
-    coalesce(array_agg((v_id_to_i ->> predecessor_id::text)::integer), '{}'),
-    coalesce(array_agg((v_id_to_i ->> successor_id::text)::integer), '{}'),
+    coalesce(array_agg(p_i), '{}'),
+    coalesce(array_agg(s_i), '{}'),
     coalesce(array_agg(link_type), '{}'),
     coalesce(array_agg(lag_days), '{}')
   into v_pred_i, v_succ_i, v_ltype, v_llag
-  from public.activity_links
-  where project_id = p_project_id
-    and archived_at is null
-    and (v_id_to_i ? predecessor_id::text)
-    and (v_id_to_i ? successor_id::text);
+  from edge_rows;
 
   v_m := coalesce(array_length(v_pred_i, 1), 0);
+  v_edge_start := array_fill(1, array[v_n]);
+  v_edge_end := array_fill(0, array[v_n]);
 
   if v_m > 0 then
     for v_e in 1..v_m loop
+      v_u := v_pred_i[v_e];
+      if v_edge_end[v_u] = 0 then
+        v_edge_start[v_u] := v_e;
+      end if;
+      v_edge_end[v_u] := v_e;
       v_indeg[v_succ_i[v_e]] := v_indeg[v_succ_i[v_e]] + 1;
     end loop;
   end if;
@@ -831,7 +850,7 @@ begin
     end if;
   end loop;
 
-  -- Kahn's topological sort + Forward Pass
+  -- Kahn's topological sort + Forward Pass O(V + E)
   while v_head <= v_tail loop
     v_u := v_topo[v_head];
     v_head := v_head + 1;
@@ -840,35 +859,33 @@ begin
       v_proj_end := v_ef[v_u];
     end if;
 
-    if v_m > 0 then
-      for v_e in 1..v_m loop
-        if v_pred_i[v_e] = v_u then
-          v_v := v_succ_i[v_e];
-          if v_ltype[v_e] = 'FS' then
-            v_req_es := v_ef[v_u] + v_llag[v_e];
-          elsif v_ltype[v_e] = 'SS' then
-            v_req_es := v_es[v_u] + v_llag[v_e];
-          elsif v_ltype[v_e] = 'FF' then
-            v_req_es := v_ef[v_u] + v_llag[v_e] - v_dur[v_v];
-          else -- SF
-            v_req_es := v_es[v_u] + v_llag[v_e] - v_dur[v_v];
-          end if;
+    if v_edge_end[v_u] >= v_edge_start[v_u] then
+      for v_e in v_edge_start[v_u]..v_edge_end[v_u] loop
+        v_v := v_succ_i[v_e];
+        if v_ltype[v_e] = 'FS' then
+          v_req_es := v_ef[v_u] + v_llag[v_e];
+        elsif v_ltype[v_e] = 'SS' then
+          v_req_es := v_es[v_u] + v_llag[v_e];
+        elsif v_ltype[v_e] = 'FF' then
+          v_req_es := v_ef[v_u] + v_llag[v_e] - v_dur[v_v];
+        else -- SF
+          v_req_es := v_es[v_u] + v_llag[v_e] - v_dur[v_v];
+        end if;
 
-          if v_req_es > v_es[v_v] then
-            v_es[v_v] := v_req_es;
-          end if;
+        if v_req_es > v_es[v_v] then
+          v_es[v_v] := v_req_es;
+        end if;
 
-          v_indeg[v_v] := v_indeg[v_v] - 1;
-          if v_indeg[v_v] = 0 then
-            v_tail := v_tail + 1;
-            v_topo[v_tail] := v_v;
-          end if;
+        v_indeg[v_v] := v_indeg[v_v] - 1;
+        if v_indeg[v_v] = 0 then
+          v_tail := v_tail + 1;
+          v_topo[v_tail] := v_v;
         end if;
       end loop;
     end if;
   end loop;
 
-  -- Backward Pass (initialize LF to project end or FNLT ceiling)
+  -- Backward Pass (initialize LF to project end or FNLT ceiling) O(V + E)
   for v_i in 1..v_n loop
     v_lf[v_i] := v_proj_end;
     if v_ctype[v_i] = 'FNLT' and v_cdate[v_i] is not null then
@@ -884,23 +901,21 @@ begin
 
   for v_head in reverse v_tail..1 loop
     v_u := v_topo[v_head];
-    if v_m > 0 then
-      for v_e in 1..v_m loop
-        if v_pred_i[v_e] = v_u then
-          v_v := v_succ_i[v_e];
-          if v_ltype[v_e] = 'FS' then
-            v_req_lf := v_ls[v_v] - v_llag[v_e];
-          elsif v_ltype[v_e] = 'SS' then
-            v_req_lf := v_ls[v_v] - v_llag[v_e] + v_dur[v_u];
-          elsif v_ltype[v_e] = 'FF' then
-            v_req_lf := v_lf[v_v] - v_llag[v_e];
-          else -- SF
-            v_req_lf := v_lf[v_v] - v_llag[v_e] + v_dur[v_u];
-          end if;
+    if v_edge_end[v_u] >= v_edge_start[v_u] then
+      for v_e in v_edge_start[v_u]..v_edge_end[v_u] loop
+        v_v := v_succ_i[v_e];
+        if v_ltype[v_e] = 'FS' then
+          v_req_lf := v_ls[v_v] - v_llag[v_e];
+        elsif v_ltype[v_e] = 'SS' then
+          v_req_lf := v_ls[v_v] - v_llag[v_e] + v_dur[v_u];
+        elsif v_ltype[v_e] = 'FF' then
+          v_req_lf := v_lf[v_v] - v_llag[v_e];
+        else -- SF
+          v_req_lf := v_lf[v_v] - v_llag[v_e] + v_dur[v_u];
+        end if;
 
-          if v_req_lf < v_lf[v_u] then
-            v_lf[v_u] := v_req_lf;
-          end if;
+        if v_req_lf < v_lf[v_u] then
+          v_lf[v_u] := v_req_lf;
         end if;
       end loop;
     end if;
@@ -908,27 +923,25 @@ begin
     v_tf[v_u] := v_ls[v_u] - v_es[v_u];
   end loop;
 
-  -- Compute Free Float per activity
+  -- Compute Free Float per activity O(V + E)
   for v_u in 1..v_n loop
     v_has_succ := false;
     v_min_slack := v_tf[v_u];
-    if v_m > 0 then
-      for v_e in 1..v_m loop
-        if v_pred_i[v_e] = v_u then
-          v_v := v_succ_i[v_e];
-          if v_ltype[v_e] = 'FS' then
-            v_slack := v_es[v_v] - (v_ef[v_u] + v_llag[v_e]);
-          elsif v_ltype[v_e] = 'SS' then
-            v_slack := v_es[v_v] - (v_es[v_u] + v_llag[v_e]);
-          elsif v_ltype[v_e] = 'FF' then
-            v_slack := v_ef[v_v] - (v_ef[v_u] + v_llag[v_e]);
-          else -- SF
-            v_slack := v_ef[v_v] - (v_es[v_u] + v_llag[v_e]);
-          end if;
-          if not v_has_succ or v_slack < v_min_slack then
-            v_min_slack := v_slack;
-            v_has_succ := true;
-          end if;
+    if v_edge_end[v_u] >= v_edge_start[v_u] then
+      for v_e in v_edge_start[v_u]..v_edge_end[v_u] loop
+        v_v := v_succ_i[v_e];
+        if v_ltype[v_e] = 'FS' then
+          v_slack := v_es[v_v] - (v_ef[v_u] + v_llag[v_e]);
+        elsif v_ltype[v_e] = 'SS' then
+          v_slack := v_es[v_v] - (v_es[v_u] + v_llag[v_e]);
+        elsif v_ltype[v_e] = 'FF' then
+          v_slack := v_ef[v_v] - (v_ef[v_u] + v_llag[v_e]);
+        else -- SF
+          v_slack := v_ef[v_v] - (v_es[v_u] + v_llag[v_e]);
+        end if;
+        if not v_has_succ or v_slack < v_min_slack then
+          v_min_slack := v_slack;
+          v_has_succ := true;
         end if;
       end loop;
     end if;
