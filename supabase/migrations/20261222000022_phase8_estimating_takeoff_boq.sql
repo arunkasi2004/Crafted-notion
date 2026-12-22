@@ -45,11 +45,13 @@ create policy "rate_items_write_admin"
   using (public.is_owner_or_manager())
   with check (public.is_owner_or_manager());
 
+drop trigger if exists trg_rate_items_set_updated_at on public.rate_items;
 create trigger trg_rate_items_set_updated_at
   before update on public.rate_items
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_rate_items_audit on public.rate_items;
 create trigger trg_rate_items_audit
   after insert or update or delete on public.rate_items
   for each row
@@ -83,11 +85,13 @@ create policy "rate_item_costs_admin_only"
   using (public.is_owner_or_manager())
   with check (public.is_owner_or_manager());
 
+drop trigger if exists trg_rate_item_costs_set_updated_at on public.rate_item_costs;
 create trigger trg_rate_item_costs_set_updated_at
   before update on public.rate_item_costs
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_rate_item_costs_audit on public.rate_item_costs;
 create trigger trg_rate_item_costs_audit
   after insert or update or delete on public.rate_item_costs
   for each row
@@ -130,11 +134,13 @@ create policy "assemblies_write_admin"
   using (public.is_owner_or_manager())
   with check (public.is_owner_or_manager());
 
+drop trigger if exists trg_assemblies_set_updated_at on public.assemblies;
 create trigger trg_assemblies_set_updated_at
   before update on public.assemblies
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_assemblies_audit on public.assemblies;
 create trigger trg_assemblies_audit
   after insert or update or delete on public.assemblies
   for each row
@@ -175,11 +181,13 @@ create policy "assembly_lines_write_admin"
   using (public.is_owner_or_manager())
   with check (public.is_owner_or_manager());
 
+drop trigger if exists trg_assembly_lines_set_updated_at on public.assembly_lines;
 create trigger trg_assembly_lines_set_updated_at
   before update on public.assembly_lines
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_assembly_lines_audit on public.assembly_lines;
 create trigger trg_assembly_lines_audit
   after insert or update or delete on public.assembly_lines
   for each row
@@ -237,11 +245,13 @@ create policy "drawings_write_studio"
     or (public.is_designer() and public.is_assigned_to_project(project_id))
   );
 
+drop trigger if exists trg_drawings_set_updated_at on public.drawings;
 create trigger trg_drawings_set_updated_at
   before update on public.drawings
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_drawings_audit on public.drawings;
 create trigger trg_drawings_audit
   after insert or update or delete on public.drawings
   for each row
@@ -296,11 +306,13 @@ create policy "takeoff_write_studio"
     or (public.is_designer() and public.is_assigned_to_project(project_id))
   );
 
+drop trigger if exists trg_takeoff_set_updated_at on public.takeoff_measurements;
 create trigger trg_takeoff_set_updated_at
   before update on public.takeoff_measurements
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_takeoff_audit on public.takeoff_measurements;
 create trigger trg_takeoff_audit
   after insert or update or delete on public.takeoff_measurements
   for each row
@@ -355,11 +367,13 @@ create policy "estimates_write_studio"
     or (public.is_designer() and public.is_assigned_to_project(project_id))
   );
 
+drop trigger if exists trg_estimates_set_updated_at on public.estimates;
 create trigger trg_estimates_set_updated_at
   before update on public.estimates
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_estimates_audit on public.estimates;
 create trigger trg_estimates_audit
   after insert or update or delete on public.estimates
   for each row
@@ -433,11 +447,13 @@ create policy "estimate_lines_write_studio"
     )
   );
 
+drop trigger if exists trg_estimate_lines_set_updated_at on public.estimate_lines;
 create trigger trg_estimate_lines_set_updated_at
   before update on public.estimate_lines
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_estimate_lines_audit on public.estimate_lines;
 create trigger trg_estimate_lines_audit
   after insert or update or delete on public.estimate_lines
   for each row
@@ -464,11 +480,13 @@ create policy "estimate_line_costs_admin_only"
   using (public.is_owner_or_manager())
   with check (public.is_owner_or_manager());
 
+drop trigger if exists trg_estimate_line_costs_set_updated_at on public.estimate_line_costs;
 create trigger trg_estimate_line_costs_set_updated_at
   before update on public.estimate_line_costs
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_estimate_line_costs_audit on public.estimate_line_costs;
 create trigger trg_estimate_line_costs_audit
   after insert or update or delete on public.estimate_line_costs
   for each row
@@ -520,11 +538,13 @@ create policy "boqs_write_studio"
     or (public.is_designer() and public.is_assigned_to_project(project_id))
   );
 
+drop trigger if exists trg_boqs_set_updated_at on public.boqs;
 create trigger trg_boqs_set_updated_at
   before update on public.boqs
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_boqs_audit on public.boqs;
 create trigger trg_boqs_audit
   after insert or update or delete on public.boqs
   for each row
@@ -585,11 +605,13 @@ create policy "boq_items_write_studio"
     or (public.is_designer() and public.is_assigned_to_project(project_id))
   );
 
+drop trigger if exists trg_boq_items_set_updated_at on public.boq_items;
 create trigger trg_boq_items_set_updated_at
   before update on public.boq_items
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_boq_items_audit on public.boq_items;
 create trigger trg_boq_items_audit
   after insert or update or delete on public.boq_items
   for each row
@@ -638,11 +660,13 @@ create policy "running_bills_write_admin"
   using (public.is_owner_or_manager())
   with check (public.is_owner_or_manager());
 
+drop trigger if exists trg_running_bills_set_updated_at on public.running_bills;
 create trigger trg_running_bills_set_updated_at
   before update on public.running_bills
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_running_bills_audit on public.running_bills;
 create trigger trg_running_bills_audit
   after insert or update or delete on public.running_bills
   for each row
@@ -717,11 +741,13 @@ create policy "boq_progress_update_admin_or_pending_submitter"
     )
   );
 
+drop trigger if exists trg_boq_progress_set_updated_at on public.boq_progress;
 create trigger trg_boq_progress_set_updated_at
   before update on public.boq_progress
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_boq_progress_audit on public.boq_progress;
 create trigger trg_boq_progress_audit
   after insert or update or delete on public.boq_progress
   for each row

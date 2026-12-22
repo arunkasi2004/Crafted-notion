@@ -41,11 +41,13 @@ create policy "tenders_admin_only"
   using (public.is_owner_or_manager())
   with check (public.is_owner_or_manager());
 
+drop trigger if exists trg_tenders_set_updated_at on public.tenders;
 create trigger trg_tenders_set_updated_at
   before update on public.tenders
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_tenders_audit on public.tenders;
 create trigger trg_tenders_audit
   after insert or update or delete on public.tenders
   for each row
@@ -76,11 +78,13 @@ create policy "tender_addenda_admin_only"
   using (public.is_owner_or_manager())
   with check (public.is_owner_or_manager());
 
+drop trigger if exists trg_tender_addenda_set_updated_at on public.tender_addenda;
 create trigger trg_tender_addenda_set_updated_at
   before update on public.tender_addenda
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_tender_addenda_audit on public.tender_addenda;
 create trigger trg_tender_addenda_audit
   after insert or update or delete on public.tender_addenda
   for each row
@@ -125,11 +129,13 @@ create policy "rfq_packages_admin_only"
   using (public.is_owner_or_manager())
   with check (public.is_owner_or_manager());
 
+drop trigger if exists trg_rfq_packages_set_updated_at on public.rfq_packages;
 create trigger trg_rfq_packages_set_updated_at
   before update on public.rfq_packages
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_rfq_packages_audit on public.rfq_packages;
 create trigger trg_rfq_packages_audit
   after insert or update or delete on public.rfq_packages
   for each row
@@ -162,11 +168,13 @@ create policy "rfq_items_admin_only"
   using (public.is_owner_or_manager())
   with check (public.is_owner_or_manager());
 
+drop trigger if exists trg_rfq_items_set_updated_at on public.rfq_items;
 create trigger trg_rfq_items_set_updated_at
   before update on public.rfq_items
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_rfq_items_audit on public.rfq_items;
 create trigger trg_rfq_items_audit
   after insert or update or delete on public.rfq_items
   for each row
@@ -203,11 +211,13 @@ create policy "rfq_invites_admin_only"
   using (public.is_owner_or_manager())
   with check (public.is_owner_or_manager());
 
+drop trigger if exists trg_rfq_invites_set_updated_at on public.rfq_invites;
 create trigger trg_rfq_invites_set_updated_at
   before update on public.rfq_invites
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_rfq_invites_audit on public.rfq_invites;
 create trigger trg_rfq_invites_audit
   after insert or update or delete on public.rfq_invites
   for each row
@@ -243,11 +253,13 @@ create policy "rfq_bids_admin_only"
   using (public.is_owner_or_manager())
   with check (public.is_owner_or_manager());
 
+drop trigger if exists trg_rfq_bids_set_updated_at on public.rfq_bids;
 create trigger trg_rfq_bids_set_updated_at
   before update on public.rfq_bids
   for each row
   execute function public.set_updated_at();
 
+drop trigger if exists trg_rfq_bids_audit on public.rfq_bids;
 create trigger trg_rfq_bids_audit
   after insert or update or delete on public.rfq_bids
   for each row
