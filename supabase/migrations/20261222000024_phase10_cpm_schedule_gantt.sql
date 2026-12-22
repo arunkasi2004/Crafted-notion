@@ -321,6 +321,7 @@ drop trigger if exists trg_schedule_activities_audit on public.schedule_activiti
 create trigger trg_schedule_activities_audit
   after insert or update or delete on public.schedule_activities
   for each row
+  when (current_setting('app.in_recalc_schedule', true) is distinct from 'on')
   execute function public.log_audit();
 
 -- Optional link from existing To-Do tasks to Schedule Activities
@@ -744,6 +745,8 @@ begin
   order by project_id nulls last
   limit 1;
 
+  v_working_days := coalesce(nullif(v_working_days, '{}'), '{1,2,3,4,5,6}');
+
   if v_cal_id is not null then
     select coalesce(array_agg(exception_date), '{}')
     into v_holidays
@@ -784,10 +787,10 @@ begin
     v_d := v_d + 1;
   end loop;
 
-  -- Map activity UUID -> 1..v_n index
-  for v_i in 1..v_n loop
-    v_id_to_i := v_id_to_i || jsonb_build_object(v_ids[v_i]::text, v_i);
-  end loop;
+  -- Map activity UUID -> 1..v_n index in one SQL pass
+  select coalesce(jsonb_object_agg(x.id::text, x.ord), '{}'::jsonb)
+  into v_id_to_i
+  from unnest(v_ids) with ordinality as x(id, ord);
 
   v_es := array_fill(0, array[v_n]);
   v_ef := array_fill(0, array[v_n]);
@@ -948,7 +951,8 @@ begin
     v_ff[v_u] := greatest(v_min_slack, 0);
   end loop;
 
-  -- Persist calculated dates & floats in a single bulk UPDATE using unnest()
+  -- Persist calculated dates & floats in a single bulk UPDATE (skipping audit spam for derived dates)
+  perform set_config('app.in_recalc_schedule', 'on', true);
   update public.schedule_activities sa
   set
     early_start = v_cal_dates[least(greatest(u.es, 0), v_max_idx) + 1],
@@ -971,6 +975,7 @@ begin
       unnest(v_ff) as ff
   ) u
   where sa.id = u.id;
+  perform set_config('app.in_recalc_schedule', 'off', true);
 
   -- Check critical slippage against Baseline 1 if saved
   select id into v_b_id
