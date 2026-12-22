@@ -64,6 +64,10 @@ const loadBoqTab = () =>
   import('@/features/estimating/ProjectBoqTab').then((m) => ({
     default: m.ProjectBoqTab,
   }));
+const loadSiteOpsTab = () =>
+  import('@/features/site/ProjectSiteOpsTab').then((m) => ({
+    default: m.ProjectSiteOpsTab,
+  }));
 
 const ProjectBoardsTab = lazy(loadBoardsTab);
 const ProjectChangesTab = lazy(loadChangesTab);
@@ -73,6 +77,7 @@ const MaterialEstimatorModal = lazy(loadEstimatorModal);
 const ProjectDrawingsTab = lazy(loadDrawingsTab);
 const ProjectEstimatesTab = lazy(loadEstimatesTab);
 const ProjectBoqTab = lazy(loadBoqTab);
+const ProjectSiteOpsTab = lazy(loadSiteOpsTab);
 
 const TABS = [
   'Overview',
@@ -84,6 +89,7 @@ const TABS = [
   'Boards',
   'Orders',
   'Schedule',
+  'Site Ops',
   'Changes',
   'Invoices',
   'Files',
@@ -965,6 +971,12 @@ export function ProjectDetailPage() {
       {activeTab === 'Schedule' && (
         <Suspense fallback={<Skeleton className="h-64 w-full rounded-lg" />}>
           <ProjectScheduleTab projectId={project.id} projectName={project.name} rooms={rooms} />
+        </Suspense>
+      )}
+
+      {activeTab === 'Site Ops' && (
+        <Suspense fallback={<Skeleton className="h-64 w-full rounded-lg" />}>
+          <ProjectSiteOpsTab projectId={project.id} projectName={project.name} />
         </Suspense>
       )}
 

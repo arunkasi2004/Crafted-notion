@@ -2,6 +2,12 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.15.0] - Phase 11: Site Management, Offline Daily Reports & Snag Pins
+
+### Added
+- **Phase 11 Migration & RLS Tests (`20261222000025`, `rls_phase11_site.sql`)**: Added `daily_reports` (10-photo check & `lock_approved_daily_report` trigger), `report_manpower`, `report_equipment`, `snags` (drawing `(pin_x, pin_y)` coords, `punch_items` backfill, `guard_snag_role_transition` blocking Site Engineer verify/archive), `rfis` (+ `rfi_to_change_order`), `submittals` (`sync_submittal_to_selection`), `inspection_templates`, `inspections`, `inspection_results` (`auto_snag_on_failed_inspection`), `meeting_minutes`, `action_items` (`auto_task_from_action_item`), `grn`, `grn_lines`, `stock_movements`, quantity-only `project_site_stock` view, and `safety_incidents`.
+- **Site Ops Tab, Drawing Snag Pins & PDF Export** (`ProjectSiteOpsTab.tsx`, `DrawingSnagPinViewer.tsx`, `SiteReportPdfDocument.tsx`, `offlineDb.ts`): Offline-queued Daily Reports (Dexie v3 + WebP `<= 1600px` photo compression), interactive normalized snag pin viewer, RFIs & Submittals workflow, Site Inspections & Meeting Minutes, GRN/Site Stock quantities ledger, Safety Log, and lazy `@react-pdf/renderer` Site Report export.
+
 ## [0.14.0] - Phase 10: Critical-Path Project Scheduling & Gantt
 
 ### Added
