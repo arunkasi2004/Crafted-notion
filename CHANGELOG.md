@@ -2,6 +2,13 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.13.0] - Phase 9: Tenders & Vendor Quote Requests (`/q/:token`)
+
+### Added
+- **Phase 9 Migration & RLS Tests (`20261222000023`)**: Added `tenders`, `tender_addenda`, `rfq_packages`, `rfq_items`, `rfq_invites` (`>= 32`-char `secret_token`), `rfq_bids` (all locked to Owner/Manager only), `get_rfq_by_token`, `submit_rfq_bid_by_token` (due-date locking + notifications), `award_rfq` (creates Draft Purchase Order & `po_lines`), and `convert_won_tender`.
+- **RFQ Edge Functions**: Added `get-rfq` and `submit-rfq-bid` (`--no-verify-jwt`, IP rate-limited).
+- **Tenders, Bid Matrix & Vendor Portal** (`src/features/tenders/`, `OrdersPage.tsx`, `App.tsx`): Added lazy-loaded **Tenders & RFQs** workspace in Orders (Vendor invites, Bid Comparison Matrix highlighting `Lowest` line rates + exclusions + lead times, 1-click **Award Package**, and Won Tender -> Project conversion) plus mobile-first public `/q/:token` quote entry (`PublicRfqPage`).
+
 ## [0.12.0] - Phase 8: Rate Library, PDF.js Drawing Takeoff, Estimates & BOQ
 
 ### Added

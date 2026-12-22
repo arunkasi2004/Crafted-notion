@@ -86,6 +86,11 @@ const DrawingTakeoffPage = lazy(() =>
     default: m.DrawingTakeoffPage,
   }))
 );
+const PublicRfqPage = lazy(() =>
+  import('@/features/tenders/PublicRfqPage').then((m) => ({
+    default: m.PublicRfqPage,
+  }))
+);
 
 function RouteFallback() {
   return (
@@ -108,6 +113,7 @@ function AppShellRoutes() {
           <Route path="/enquiry/:formId" element={<PublicEnquiryPage />} />
           <Route path="/p/:token" element={<PublicProposalPage />} />
           <Route path="/a/:token" element={<PublicApprovalPage />} />
+          <Route path="/q/:token" element={<PublicRfqPage />} />
 
           <Route
             element={

@@ -45,6 +45,9 @@ const MaterialEstimatorModal = lazy(() =>
 const RateLibraryTab = lazy(() =>
   import('@/features/estimating/RateLibraryTab').then((m) => ({ default: m.RateLibraryTab }))
 );
+const TendersRfqsTab = lazy(() =>
+  import('@/features/tenders/TendersRfqsTab').then((m) => ({ default: m.TendersRfqsTab }))
+);
 import {
   useArchivePoLine,
   useArchiveProduct,
@@ -69,7 +72,7 @@ import {
   type VendorFormInput,
 } from './schemas';
 
-type OrdersTab = 'orders' | 'deliveries' | 'products' | 'vendors' | 'rates';
+type OrdersTab = 'orders' | 'deliveries' | 'products' | 'vendors' | 'rates' | 'tenders';
 
 export function OrdersPage() {
   const { profile, user } = useAuth();
@@ -492,7 +495,11 @@ export function OrdersPage() {
 
       {/* Underlined Tabs with GPU Sliding Indicator */}
       <SlidingTabs
-        tabs={['orders', 'products', 'vendors', 'deliveries', 'rates'] as const}
+        tabs={
+          canManageOrders
+            ? (['orders', 'products', 'vendors', 'deliveries', 'rates', 'tenders'] as const)
+            : (['orders', 'products', 'vendors', 'deliveries', 'rates'] as const)
+        }
         activeTab={tab}
         onChange={setTab}
         ariaLabel="Orders tabs"
@@ -503,6 +510,7 @@ export function OrdersPage() {
           if (key === 'products') return `Products (${products.length})`;
           if (key === 'vendors') return `Vendors (${vendors.length})`;
           if (key === 'rates') return 'Rates & Assemblies';
+          if (key === 'tenders') return 'Tenders & RFQs';
           return `Deliveries (${deliveries.length})`;
         }}
       />
@@ -1130,6 +1138,12 @@ export function OrdersPage() {
       {tab === 'rates' && (
         <Suspense fallback={<Skeleton className="h-64 w-full rounded-lg" />}>
           <RateLibraryTab />
+        </Suspense>
+      )}
+
+      {tab === 'tenders' && canManageOrders && (
+        <Suspense fallback={<Skeleton className="h-64 w-full rounded-lg" />}>
+          <TendersRfqsTab />
         </Suspense>
       )}
 
