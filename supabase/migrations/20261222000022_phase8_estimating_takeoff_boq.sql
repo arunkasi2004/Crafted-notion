@@ -4,7 +4,7 @@
 -- ============================================================================
 -- 1. Rate Library & Cost Breakdown (Cost table strictly Owner & Manager only)
 -- ============================================================================
-create table public.rate_items (
+create table if not exists public.rate_items (
   id uuid primary key default gen_random_uuid(),
   code text not null check (char_length(trim(code)) > 0),
   name text not null check (char_length(trim(name)) > 0),
@@ -23,19 +23,21 @@ create table public.rate_items (
   archived_at timestamptz
 );
 
-create unique index uniq_rate_items_code_active
+create unique index if not exists uniq_rate_items_code_active
   on public.rate_items (lower(code))
   where archived_at is null;
-create index idx_rate_items_category on public.rate_items (category) where archived_at is null;
+create index if not exists idx_rate_items_category on public.rate_items (category) where archived_at is null;
 
 alter table public.rate_items enable row level security;
 
+drop policy if exists "rate_items_select_staff" on public.rate_items;
 create policy "rate_items_select_staff"
   on public.rate_items
   for select
   to authenticated
   using (public.is_studio_staff());
 
+drop policy if exists "rate_items_write_admin" on public.rate_items;
 create policy "rate_items_write_admin"
   on public.rate_items
   for all
@@ -53,7 +55,7 @@ create trigger trg_rate_items_audit
   for each row
   execute function public.log_audit();
 
-create table public.rate_item_costs (
+create table if not exists public.rate_item_costs (
   id uuid primary key default gen_random_uuid(),
   rate_item_id uuid not null references public.rate_items(id) on delete cascade,
   material_cost numeric(12,2) not null default 0.00 check (material_cost >= 0),
@@ -68,11 +70,12 @@ create table public.rate_item_costs (
   archived_at timestamptz
 );
 
-create index idx_rate_item_costs_item on public.rate_item_costs (rate_item_id, effective_from desc) where archived_at is null;
+create index if not exists idx_rate_item_costs_item on public.rate_item_costs (rate_item_id, effective_from desc) where archived_at is null;
 
 alter table public.rate_item_costs enable row level security;
 
 -- STRICT COST ISOLATION: Designer & Site Engineer cannot read or write rate costs
+drop policy if exists "rate_item_costs_admin_only" on public.rate_item_costs;
 create policy "rate_item_costs_admin_only"
   on public.rate_item_costs
   for all
@@ -93,7 +96,7 @@ create trigger trg_rate_item_costs_audit
 -- ============================================================================
 -- 2. Assemblies (Reusable Composite Recipes)
 -- ============================================================================
-create table public.assemblies (
+create table if not exists public.assemblies (
   id uuid primary key default gen_random_uuid(),
   code text not null check (char_length(trim(code)) > 0),
   name text not null check (char_length(trim(name)) > 0),
@@ -106,18 +109,20 @@ create table public.assemblies (
   archived_at timestamptz
 );
 
-create unique index uniq_assemblies_code_active
+create unique index if not exists uniq_assemblies_code_active
   on public.assemblies (lower(code))
   where archived_at is null;
 
 alter table public.assemblies enable row level security;
 
+drop policy if exists "assemblies_select_staff" on public.assemblies;
 create policy "assemblies_select_staff"
   on public.assemblies
   for select
   to authenticated
   using (public.is_studio_staff());
 
+drop policy if exists "assemblies_write_admin" on public.assemblies;
 create policy "assemblies_write_admin"
   on public.assemblies
   for all
@@ -135,7 +140,7 @@ create trigger trg_assemblies_audit
   for each row
   execute function public.log_audit();
 
-create table public.assembly_lines (
+create table if not exists public.assembly_lines (
   id uuid primary key default gen_random_uuid(),
   assembly_id uuid not null references public.assemblies(id) on delete cascade,
   rate_item_id uuid references public.rate_items(id) on delete set null,
@@ -151,16 +156,18 @@ create table public.assembly_lines (
   archived_at timestamptz
 );
 
-create index idx_assembly_lines_parent on public.assembly_lines (assembly_id, sort_order) where archived_at is null;
+create index if not exists idx_assembly_lines_parent on public.assembly_lines (assembly_id, sort_order) where archived_at is null;
 
 alter table public.assembly_lines enable row level security;
 
+drop policy if exists "assembly_lines_select_staff" on public.assembly_lines;
 create policy "assembly_lines_select_staff"
   on public.assembly_lines
   for select
   to authenticated
   using (public.is_studio_staff());
 
+drop policy if exists "assembly_lines_write_admin" on public.assembly_lines;
 create policy "assembly_lines_write_admin"
   on public.assembly_lines
   for all
@@ -181,7 +188,7 @@ create trigger trg_assembly_lines_audit
 -- ============================================================================
 -- 3. Drawings & PDF.js Browser Takeoff Measurements
 -- ============================================================================
-create table public.drawings (
+create table if not exists public.drawings (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references public.projects(id) on delete cascade,
   drawing_number text not null check (char_length(trim(drawing_number)) > 0),
@@ -205,16 +212,18 @@ create table public.drawings (
   archived_at timestamptz
 );
 
-create index idx_drawings_project on public.drawings (project_id, drawing_number, revision) where archived_at is null;
+create index if not exists idx_drawings_project on public.drawings (project_id, drawing_number, revision) where archived_at is null;
 
 alter table public.drawings enable row level security;
 
+drop policy if exists "drawings_select_assigned" on public.drawings;
 create policy "drawings_select_assigned"
   on public.drawings
   for select
   to authenticated
   using (public.is_assigned_to_project(project_id));
 
+drop policy if exists "drawings_write_studio" on public.drawings;
 create policy "drawings_write_studio"
   on public.drawings
   for all
@@ -238,7 +247,7 @@ create trigger trg_drawings_audit
   for each row
   execute function public.log_audit();
 
-create table public.takeoff_measurements (
+create table if not exists public.takeoff_measurements (
   id uuid primary key default gen_random_uuid(),
   drawing_id uuid not null references public.drawings(id) on delete cascade,
   project_id uuid not null references public.projects(id) on delete cascade,
@@ -261,17 +270,19 @@ create table public.takeoff_measurements (
   archived_at timestamptz
 );
 
-create index idx_takeoff_drawing_page on public.takeoff_measurements (drawing_id, page_number) where archived_at is null;
-create index idx_takeoff_project on public.takeoff_measurements (project_id) where archived_at is null;
+create index if not exists idx_takeoff_drawing_page on public.takeoff_measurements (drawing_id, page_number) where archived_at is null;
+create index if not exists idx_takeoff_project on public.takeoff_measurements (project_id) where archived_at is null;
 
 alter table public.takeoff_measurements enable row level security;
 
+drop policy if exists "takeoff_select_assigned" on public.takeoff_measurements;
 create policy "takeoff_select_assigned"
   on public.takeoff_measurements
   for select
   to authenticated
   using (public.is_assigned_to_project(project_id));
 
+drop policy if exists "takeoff_write_studio" on public.takeoff_measurements;
 create policy "takeoff_write_studio"
   on public.takeoff_measurements
   for all
@@ -298,7 +309,7 @@ create trigger trg_takeoff_audit
 -- ============================================================================
 -- 4. Versioned Estimates & Line Costs (Cost table strictly Owner & Manager only)
 -- ============================================================================
-create table public.estimates (
+create table if not exists public.estimates (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references public.projects(id) on delete cascade,
   version integer not null default 1 check (version >= 1),
@@ -316,10 +327,11 @@ create table public.estimates (
   archived_at timestamptz
 );
 
-create index idx_estimates_project on public.estimates (project_id, version desc) where archived_at is null;
+create index if not exists idx_estimates_project on public.estimates (project_id, version desc) where archived_at is null;
 
 alter table public.estimates enable row level security;
 
+drop policy if exists "estimates_select_studio" on public.estimates;
 create policy "estimates_select_studio"
   on public.estimates
   for select
@@ -329,6 +341,7 @@ create policy "estimates_select_studio"
     or (public.is_designer() and public.is_assigned_to_project(project_id))
   );
 
+drop policy if exists "estimates_write_studio" on public.estimates;
 create policy "estimates_write_studio"
   on public.estimates
   for all
@@ -352,7 +365,7 @@ create trigger trg_estimates_audit
   for each row
   execute function public.log_audit();
 
-create table public.estimate_lines (
+create table if not exists public.estimate_lines (
   id uuid primary key default gen_random_uuid(),
   estimate_id uuid not null references public.estimates(id) on delete cascade,
   section_name text not null default 'General',
@@ -374,10 +387,11 @@ create table public.estimate_lines (
   archived_at timestamptz
 );
 
-create index idx_estimate_lines_parent on public.estimate_lines (estimate_id, sort_order) where archived_at is null;
+create index if not exists idx_estimate_lines_parent on public.estimate_lines (estimate_id, sort_order) where archived_at is null;
 
 alter table public.estimate_lines enable row level security;
 
+drop policy if exists "estimate_lines_select_studio" on public.estimate_lines;
 create policy "estimate_lines_select_studio"
   on public.estimate_lines
   for select
@@ -393,6 +407,7 @@ create policy "estimate_lines_select_studio"
     )
   );
 
+drop policy if exists "estimate_lines_write_studio" on public.estimate_lines;
 create policy "estimate_lines_write_studio"
   on public.estimate_lines
   for all
@@ -428,7 +443,7 @@ create trigger trg_estimate_lines_audit
   for each row
   execute function public.log_audit();
 
-create table public.estimate_line_costs (
+create table if not exists public.estimate_line_costs (
   id uuid primary key default gen_random_uuid(),
   estimate_line_id uuid not null unique references public.estimate_lines(id) on delete cascade,
   unit_cost numeric(12,2) not null default 0.00 check (unit_cost >= 0),
@@ -441,6 +456,7 @@ create table public.estimate_line_costs (
 alter table public.estimate_line_costs enable row level security;
 
 -- STRICT COST ISOLATION: Only Owner & Manager can read or write estimate line costs
+drop policy if exists "estimate_line_costs_admin_only" on public.estimate_line_costs;
 create policy "estimate_line_costs_admin_only"
   on public.estimate_line_costs
   for all
@@ -461,7 +477,7 @@ create trigger trg_estimate_line_costs_audit
 -- ============================================================================
 -- 5. Hierarchical Bill of Quantities (BOQ), Progress & Running Bills
 -- ============================================================================
-create table public.boqs (
+create table if not exists public.boqs (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references public.projects(id) on delete cascade,
   estimate_id uuid references public.estimates(id) on delete set null,
@@ -476,10 +492,11 @@ create table public.boqs (
   archived_at timestamptz
 );
 
-create index idx_boqs_project on public.boqs (project_id, version desc) where archived_at is null;
+create index if not exists idx_boqs_project on public.boqs (project_id, version desc) where archived_at is null;
 
 alter table public.boqs enable row level security;
 
+drop policy if exists "boqs_select_studio" on public.boqs;
 create policy "boqs_select_studio"
   on public.boqs
   for select
@@ -489,6 +506,7 @@ create policy "boqs_select_studio"
     or (public.is_designer() and public.is_assigned_to_project(project_id))
   );
 
+drop policy if exists "boqs_write_studio" on public.boqs;
 create policy "boqs_write_studio"
   on public.boqs
   for all
@@ -512,7 +530,7 @@ create trigger trg_boqs_audit
   for each row
   execute function public.log_audit();
 
-create table public.boq_items (
+create table if not exists public.boq_items (
   id uuid primary key default gen_random_uuid(),
   boq_id uuid not null references public.boqs(id) on delete cascade,
   project_id uuid not null references public.projects(id) on delete cascade,
@@ -537,12 +555,13 @@ create table public.boq_items (
   archived_at timestamptz
 );
 
-create index idx_boq_items_parent on public.boq_items (boq_id, section_code, sort_order) where archived_at is null;
-create index idx_boq_items_takeoff on public.boq_items (takeoff_id) where takeoff_id is not null and archived_at is null;
+create index if not exists idx_boq_items_parent on public.boq_items (boq_id, section_code, sort_order) where archived_at is null;
+create index if not exists idx_boq_items_takeoff on public.boq_items (takeoff_id) where takeoff_id is not null and archived_at is null;
 
 alter table public.boq_items enable row level security;
 
 -- Site Engineer cannot read boq_items directly (uses zero-money site_engineer_boq_items view)
+drop policy if exists "boq_items_select_studio" on public.boq_items;
 create policy "boq_items_select_studio"
   on public.boq_items
   for select
@@ -552,6 +571,7 @@ create policy "boq_items_select_studio"
     or (public.is_designer() and public.is_assigned_to_project(project_id))
   );
 
+drop policy if exists "boq_items_write_studio" on public.boq_items;
 create policy "boq_items_write_studio"
   on public.boq_items
   for all
@@ -575,7 +595,7 @@ create trigger trg_boq_items_audit
   for each row
   execute function public.log_audit();
 
-create table public.running_bills (
+create table if not exists public.running_bills (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references public.projects(id) on delete cascade,
   boq_id uuid not null references public.boqs(id) on delete cascade,
@@ -596,10 +616,11 @@ create table public.running_bills (
   archived_at timestamptz
 );
 
-create index idx_running_bills_project on public.running_bills (project_id, created_at desc) where archived_at is null;
+create index if not exists idx_running_bills_project on public.running_bills (project_id, created_at desc) where archived_at is null;
 
 alter table public.running_bills enable row level security;
 
+drop policy if exists "running_bills_select_studio" on public.running_bills;
 create policy "running_bills_select_studio"
   on public.running_bills
   for select
@@ -609,6 +630,7 @@ create policy "running_bills_select_studio"
     or (public.is_designer() and public.is_assigned_to_project(project_id))
   );
 
+drop policy if exists "running_bills_write_admin" on public.running_bills;
 create policy "running_bills_write_admin"
   on public.running_bills
   for all
@@ -626,7 +648,7 @@ create trigger trg_running_bills_audit
   for each row
   execute function public.log_audit();
 
-create table public.boq_progress (
+create table if not exists public.boq_progress (
   id uuid primary key default gen_random_uuid(),
   boq_item_id uuid not null references public.boq_items(id) on delete cascade,
   project_id uuid not null references public.projects(id) on delete cascade,
@@ -645,17 +667,19 @@ create table public.boq_progress (
   archived_at timestamptz
 );
 
-create index idx_boq_progress_item on public.boq_progress (boq_item_id, period_date desc) where archived_at is null;
-create index idx_boq_progress_project on public.boq_progress (project_id, status) where archived_at is null;
+create index if not exists idx_boq_progress_item on public.boq_progress (boq_item_id, period_date desc) where archived_at is null;
+create index if not exists idx_boq_progress_project on public.boq_progress (project_id, status) where archived_at is null;
 
 alter table public.boq_progress enable row level security;
 
+drop policy if exists "boq_progress_select_assigned" on public.boq_progress;
 create policy "boq_progress_select_assigned"
   on public.boq_progress
   for select
   to authenticated
   using (public.is_assigned_to_project(project_id));
 
+drop policy if exists "boq_progress_insert_site_or_admin" on public.boq_progress;
 create policy "boq_progress_insert_site_or_admin"
   on public.boq_progress
   for insert
@@ -670,6 +694,7 @@ create policy "boq_progress_insert_site_or_admin"
     )
   );
 
+drop policy if exists "boq_progress_update_admin_or_pending_submitter" on public.boq_progress;
 create policy "boq_progress_update_admin_or_pending_submitter"
   on public.boq_progress
   for update
@@ -862,16 +887,19 @@ begin
 end;
 $$;
 
+drop trigger if exists trg_estimates_freeze on public.estimates;
 create trigger trg_estimates_freeze
   before update on public.estimates
   for each row
   execute function public.freeze_issued_estimate();
 
+drop trigger if exists trg_estimate_lines_freeze on public.estimate_lines;
 create trigger trg_estimate_lines_freeze
   before insert or update or delete on public.estimate_lines
   for each row
   execute function public.freeze_issued_estimate();
 
+drop trigger if exists trg_estimate_line_costs_freeze on public.estimate_line_costs;
 create trigger trg_estimate_line_costs_freeze
   before insert or update or delete on public.estimate_line_costs
   for each row
@@ -922,11 +950,13 @@ begin
 end;
 $$;
 
+drop trigger if exists trg_boqs_freeze on public.boqs;
 create trigger trg_boqs_freeze
   before update on public.boqs
   for each row
   execute function public.freeze_issued_boq();
 
+drop trigger if exists trg_boq_items_freeze on public.boq_items;
 create trigger trg_boq_items_freeze
   before insert or update or delete on public.boq_items
   for each row
@@ -960,6 +990,7 @@ begin
 end;
 $$;
 
+drop trigger if exists trg_drawings_propagate_revision on public.drawings;
 create trigger trg_drawings_propagate_revision
   after insert on public.drawings
   for each row

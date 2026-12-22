@@ -4,7 +4,7 @@
 -- ============================================================================
 -- 1. Tenders & Tender Addenda (Owner & Manager ONLY)
 -- ============================================================================
-create table public.tenders (
+create table if not exists public.tenders (
   id uuid primary key default gen_random_uuid(),
   project_id uuid references public.projects(id) on delete set null,
   lead_id uuid references public.leads(id) on delete set null,
@@ -25,14 +25,15 @@ create table public.tenders (
   archived_at timestamptz
 );
 
-create unique index uniq_tenders_number_active
+create unique index if not exists uniq_tenders_number_active
   on public.tenders (lower(tender_number))
   where archived_at is null;
-create index idx_tenders_status_due on public.tenders (status, due_at) where archived_at is null;
+create index if not exists idx_tenders_status_due on public.tenders (status, due_at) where archived_at is null;
 
 alter table public.tenders enable row level security;
 
 -- STRICT PERMISSIONS (Section 13.4): Owner & Manager ONLY; Designer & Site Engineer denied
+drop policy if exists "tenders_admin_only" on public.tenders;
 create policy "tenders_admin_only"
   on public.tenders
   for all
@@ -50,7 +51,7 @@ create trigger trg_tenders_audit
   for each row
   execute function public.log_audit();
 
-create table public.tender_addenda (
+create table if not exists public.tender_addenda (
   id uuid primary key default gen_random_uuid(),
   tender_id uuid not null references public.tenders(id) on delete cascade,
   addendum_number text not null check (char_length(trim(addendum_number)) > 0),
@@ -63,10 +64,11 @@ create table public.tender_addenda (
   archived_at timestamptz
 );
 
-create index idx_tender_addenda_parent on public.tender_addenda (tender_id, issued_at desc) where archived_at is null;
+create index if not exists idx_tender_addenda_parent on public.tender_addenda (tender_id, issued_at desc) where archived_at is null;
 
 alter table public.tender_addenda enable row level security;
 
+drop policy if exists "tender_addenda_admin_only" on public.tender_addenda;
 create policy "tender_addenda_admin_only"
   on public.tender_addenda
   for all
@@ -87,7 +89,7 @@ create trigger trg_tender_addenda_audit
 -- ============================================================================
 -- 2. RFQ Packages, Items, Tokenized Invites & Vendor Bids (Owner & Manager ONLY)
 -- ============================================================================
-create table public.rfq_packages (
+create table if not exists public.rfq_packages (
   id uuid primary key default gen_random_uuid(),
   project_id uuid references public.projects(id) on delete set null,
   tender_id uuid references public.tenders(id) on delete set null,
@@ -108,13 +110,14 @@ create table public.rfq_packages (
   archived_at timestamptz
 );
 
-create unique index uniq_rfq_packages_num_active
+create unique index if not exists uniq_rfq_packages_num_active
   on public.rfq_packages (lower(package_number))
   where archived_at is null;
-create index idx_rfq_packages_project on public.rfq_packages (project_id) where archived_at is null;
+create index if not exists idx_rfq_packages_project on public.rfq_packages (project_id) where archived_at is null;
 
 alter table public.rfq_packages enable row level security;
 
+drop policy if exists "rfq_packages_admin_only" on public.rfq_packages;
 create policy "rfq_packages_admin_only"
   on public.rfq_packages
   for all
@@ -132,7 +135,7 @@ create trigger trg_rfq_packages_audit
   for each row
   execute function public.log_audit();
 
-create table public.rfq_items (
+create table if not exists public.rfq_items (
   id uuid primary key default gen_random_uuid(),
   rfq_package_id uuid not null references public.rfq_packages(id) on delete cascade,
   boq_item_id uuid references public.boq_items(id) on delete set null,
@@ -147,10 +150,11 @@ create table public.rfq_items (
   archived_at timestamptz
 );
 
-create index idx_rfq_items_package on public.rfq_items (rfq_package_id, sort_order) where archived_at is null;
+create index if not exists idx_rfq_items_package on public.rfq_items (rfq_package_id, sort_order) where archived_at is null;
 
 alter table public.rfq_items enable row level security;
 
+drop policy if exists "rfq_items_admin_only" on public.rfq_items;
 create policy "rfq_items_admin_only"
   on public.rfq_items
   for all
@@ -168,7 +172,7 @@ create trigger trg_rfq_items_audit
   for each row
   execute function public.log_audit();
 
-create table public.rfq_invites (
+create table if not exists public.rfq_invites (
   id uuid primary key default gen_random_uuid(),
   rfq_package_id uuid not null references public.rfq_packages(id) on delete cascade,
   vendor_id uuid not null references public.vendors(id) on delete cascade,
@@ -187,10 +191,11 @@ create table public.rfq_invites (
   unique (rfq_package_id, vendor_id)
 );
 
-create index idx_rfq_invites_token on public.rfq_invites (secret_token) where archived_at is null;
+create index if not exists idx_rfq_invites_token on public.rfq_invites (secret_token) where archived_at is null;
 
 alter table public.rfq_invites enable row level security;
 
+drop policy if exists "rfq_invites_admin_only" on public.rfq_invites;
 create policy "rfq_invites_admin_only"
   on public.rfq_invites
   for all
@@ -208,7 +213,7 @@ create trigger trg_rfq_invites_audit
   for each row
   execute function public.log_audit();
 
-create table public.rfq_bids (
+create table if not exists public.rfq_bids (
   id uuid primary key default gen_random_uuid(),
   rfq_package_id uuid not null references public.rfq_packages(id) on delete cascade,
   rfq_invite_id uuid not null references public.rfq_invites(id) on delete cascade,
@@ -226,10 +231,11 @@ create table public.rfq_bids (
   unique (rfq_invite_id, rfq_item_id)
 );
 
-create index idx_rfq_bids_package on public.rfq_bids (rfq_package_id, vendor_id) where archived_at is null;
+create index if not exists idx_rfq_bids_package on public.rfq_bids (rfq_package_id, vendor_id) where archived_at is null;
 
 alter table public.rfq_bids enable row level security;
 
+drop policy if exists "rfq_bids_admin_only" on public.rfq_bids;
 create policy "rfq_bids_admin_only"
   on public.rfq_bids
   for all
