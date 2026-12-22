@@ -2,6 +2,12 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.16.0] - Phase 12: Double-Entry Accounting Core, Vouchers & Vendor Bills
+
+### Added
+- **Phase 12 Accounting Migration & RLS Tests (`20261222000026`, `rls_phase12_accounts.sql`)**: Added `fin_years`, `periods` (`Open` | `Locked`), `accounts` (Indian Interior & Fit-Out Chart of Accounts seeded via `seed_chart_of_accounts()` with `guard_system_account_delete()`), `parties`, `vouchers`, `voucher_lines` (deferred `enforce_voucher_balance()` trigger, `block_posted_edit()` period-lock & immutability guard), `save_balanced_voucher()`, `post_voucher()`, `reverse_voucher()`, `post_from_event()` (invoices, client payments, approved vendor bills, petty cash), `bank_accounts`, `bank_statement_lines`, 3-way match `vendor_bills` + `vendor_bill_lines` + `bill_approvals` (`guard_vendor_bill_approval()` enforcing Creator != Approver & Manager limit), `petty_cash_entries`, and views `trial_balance`, `account_ledger`, `party_ageing`, and `gst_summary` — strictly restricted to `Owner` & `Manager`.
+- **Accounts Workspace & Voucher Grid** (`AccountsWorkspace.tsx`, `VoucherEntryGrid.tsx`, `VendorBillsPanel.tsx`, `AccountsPage.tsx`): Tally-style keyboard-first double-entry voucher entry, Day/Cash/Bank books, Trial Balance, GST Input/Output summary, Party Ageing (0–30 / 31–60 / 61–90 / 90+ days), 3-Way Match Vendor Bills, Bank CSV Reconciliation, Petty Cash, and Tally/Zoho CSV export, wired to `/accounts` (`STUDIO_ADMIN_ROLES`) and `Reports` (`Owner`/`Manager` only).
+
 ## [0.15.0] - Phase 11: Site Management, Offline Daily Reports & Snag Pins
 
 ### Added

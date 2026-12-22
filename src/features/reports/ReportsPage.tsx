@@ -27,6 +27,11 @@ import { supabase } from '@/lib/supabase';
 const ReportsCharts = lazy(() =>
   import('./ReportsCharts').then((m) => ({ default: m.ReportsCharts }))
 );
+const AccountsWorkspace = lazy(() =>
+  import('@/features/accounts/AccountsWorkspace').then((m) => ({
+    default: m.AccountsWorkspace,
+  }))
+);
 
 export function ReportsPage() {
   const { profile } = useAuth();
@@ -34,6 +39,7 @@ export function ReportsPage() {
   const { data: settings } = useSettings();
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
 
+  const [section, setSection] = useState<'studio' | 'accounts'>('studio');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
@@ -153,13 +159,42 @@ export function ReportsPage() {
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Reports</h1>
-          <p className="text-base text-muted-foreground">
-            Conversion performance, studio response times, monthly revenue, and budget health.
-          </p>
+        <div className="space-y-2">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Reports</h1>
+            <p className="text-base text-muted-foreground">
+              Conversion performance, studio response times, monthly revenue, and budget health.
+            </p>
+          </div>
+          {canSeeMoney && (
+            <div className="inline-flex gap-2">
+              <button
+                type="button"
+                onClick={() => setSection('studio')}
+                className={`min-h-[40px] rounded-full px-4 text-sm font-medium transition-colors ${
+                  section === 'studio'
+                    ? 'bg-[#D9232A] text-white'
+                    : 'border border-border bg-card text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Studio Reports
+              </button>
+              <button
+                type="button"
+                onClick={() => setSection('accounts')}
+                className={`min-h-[40px] rounded-full px-4 text-sm font-medium transition-colors ${
+                  section === 'accounts'
+                    ? 'bg-[#D9232A] text-white'
+                    : 'border border-border bg-card text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Accounts &amp; Ledgers
+              </button>
+            </div>
+          )}
         </div>
 
+        {section === 'studio' && (
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-end">
           <div>
             <Label htmlFor="rep-from" className="text-xs">
@@ -197,8 +232,15 @@ export function ReportsPage() {
             </Button>
           </div>
         </div>
+        )}
       </div>
 
+      {canSeeMoney && section === 'accounts' ? (
+        <Suspense fallback={<Skeleton className="h-96 w-full rounded-xl" />}>
+          <AccountsWorkspace />
+        </Suspense>
+      ) : (
+      <>
       {/* Executive KPI Strip */}
       <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${canSeeMoney ? 'lg:grid-cols-4' : 'lg:grid-cols-2'}`}>
         <Card>
@@ -593,6 +635,8 @@ export function ReportsPage() {
             </Card>
           )}
         </div>
+      )}
+      </>
       )}
     </div>
   );

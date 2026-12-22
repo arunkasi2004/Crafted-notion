@@ -5,7 +5,7 @@ import { Toaster } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AuthProvider } from '@/features/auth/AuthProvider';
 import { ProtectedRoute, RoleRoute } from '@/features/auth/ProtectedRoute';
-import { DESIGN_TEAM_ROLES, OWNER_ONLY_ROLES } from '@/lib/permissions';
+import { DESIGN_TEAM_ROLES, OWNER_ONLY_ROLES, STUDIO_ADMIN_ROLES } from '@/lib/permissions';
 import { queryClient } from '@/lib/queryClient';
 import { ThemeProvider } from '@/lib/theme';
 import { useTheme } from '@/lib/themeContext';
@@ -89,6 +89,11 @@ const DrawingTakeoffPage = lazy(() =>
 const PublicRfqPage = lazy(() =>
   import('@/features/tenders/PublicRfqPage').then((m) => ({
     default: m.PublicRfqPage,
+  }))
+);
+const AccountsPage = lazy(() =>
+  import('@/features/accounts/AccountsPage').then((m) => ({
+    default: m.AccountsPage,
   }))
 );
 
@@ -197,6 +202,14 @@ function AppShellRoutes() {
               element={
                 <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
                   <ReportsPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/accounts"
+              element={
+                <RoleRoute allowedRoles={STUDIO_ADMIN_ROLES}>
+                  <AccountsPage />
                 </RoleRoute>
               }
             />

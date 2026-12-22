@@ -42,6 +42,7 @@ export function canAccessPath(role: UserRole | null | undefined, pathname: strin
   if (pathname.startsWith('/clients')) return DESIGN_TEAM_ROLES.includes(role);
   if (pathname.startsWith('/orders')) return DESIGN_TEAM_ROLES.includes(role);
   if (pathname.startsWith('/reports')) return DESIGN_TEAM_ROLES.includes(role);
+  if (pathname.startsWith('/accounts')) return STUDIO_ADMIN_ROLES.includes(role);
   if (pathname.startsWith('/settings')) return role === 'owner';
   return false;
 }

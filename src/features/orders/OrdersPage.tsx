@@ -1,4 +1,5 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -481,14 +482,21 @@ export function OrdersPage() {
             </Button>
           )}
           {canManageOrders && (
-            <Button
-              type="button"
-              className="col-span-2 sm:col-span-1"
-              onClick={() => setPoModalOpen(true)}
-            >
-              <Plus className="h-4 w-4 shrink-0" />
-              <span>New PO</span>
-            </Button>
+            <>
+              <Link to="/accounts">
+                <Button type="button" variant="outline">
+                  Vendor Bills
+                </Button>
+              </Link>
+              <Button
+                type="button"
+                className="col-span-2 sm:col-span-1"
+                onClick={() => setPoModalOpen(true)}
+              >
+                <Plus className="h-4 w-4 shrink-0" />
+                <span>New PO</span>
+              </Button>
+            </>
           )}
         </div>
       </div>
