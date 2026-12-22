@@ -964,7 +964,7 @@ export function ProjectDetailPage() {
 
       {activeTab === 'Schedule' && (
         <Suspense fallback={<Skeleton className="h-64 w-full rounded-lg" />}>
-          <ProjectScheduleTab projectId={project.id} rooms={rooms} />
+          <ProjectScheduleTab projectId={project.id} projectName={project.name} rooms={rooms} />
         </Suspense>
       )}
 

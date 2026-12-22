@@ -2,6 +2,12 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.14.0] - Phase 10: Critical-Path Project Scheduling & Gantt
+
+### Added
+- **Phase 10 CPM Engine & Migration (`20261222000024`)**: Added `work_calendars`, `calendar_exceptions`, `wbs_nodes`, `schedule_activities` (`<= 500`/project), `activity_links` (`FS`, `SS`, `FF`, `SF` + lag), `schedule_baselines` (max `3`), `baseline_activities`, `activity_resources`, `delay_log`, `block_link_cycle()` trigger, `recalc_schedule()` topological forward/backward pass (`< 1s` for 500 activities), `save_baseline()`, and `rls_phase10_schedule.sql` stress & RLS tests.
+- **Lazy Gantt, Mobile Swipe Cards & Analytics** (`ScheduleGanttView.tsx`, `ScheduleAnalyticsPanel.tsx`, `cpm.ts`, `cpmHooks.ts`, `ProjectScheduleTab.tsx`): Desktop SVG-linked Gantt (Day/Week/Month, baseline ghost bars, Crafted Red `Critical` highlighting), mobile progress cards, 2/6-week trade Look-Ahead with `order_by_date` alerts, weekly resource overload warnings, S-Curve chart, Delay Log, and MS Project XML + CSV import/export.
+
 ## [0.13.0] - Phase 9: Tenders & Vendor Quote Requests (`/q/:token`)
 
 ### Added

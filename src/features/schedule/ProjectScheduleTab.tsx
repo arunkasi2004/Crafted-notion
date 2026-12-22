@@ -46,12 +46,20 @@ import {
 const ScheduleCalendar = lazy(() =>
   import('./ScheduleCalendar').then((m) => ({ default: m.ScheduleCalendar }))
 );
+const ScheduleGanttView = lazy(() =>
+  import('./ScheduleGanttView').then((m) => ({ default: m.ScheduleGanttView }))
+);
+const ScheduleAnalyticsPanel = lazy(() =>
+  import('./ScheduleAnalyticsPanel').then((m) => ({ default: m.ScheduleAnalyticsPanel }))
+);
 
 export function ProjectScheduleTab({
   projectId,
+  projectName = 'Studio Project',
   rooms,
 }: {
   projectId: string;
+  projectName?: string;
   rooms: RoomRow[];
 }) {
   const { user, profile } = useAuth();
@@ -66,6 +74,7 @@ export function ProjectScheduleTab({
   const updatePunchStatus = useUpdatePunchStatus();
   const toggleTaskTimer = useToggleTaskTimer();
 
+  const [viewMode, setViewMode] = useState<'tasks' | 'gantt' | 'analytics'>('tasks');
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [punchModalOpen, setPunchModalOpen] = useState(false);
   const [tick, setTick] = useState(Date.now());
@@ -194,9 +203,46 @@ export function ProjectScheduleTab({
 
   return (
     <div className="space-y-6">
-      <Suspense fallback={<Skeleton className="h-72 w-full" />}>
-        <ScheduleCalendar projectId={projectId} />
-      </Suspense>
+      <div className="inline-flex flex-wrap rounded-full border border-border bg-card p-1 gap-1">
+        <Button
+          type="button"
+          size="sm"
+          variant={viewMode === 'tasks' ? 'default' : 'ghost'}
+          onClick={() => setViewMode('tasks')}
+        >
+          Calendar, Tasks &amp; Punch
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={viewMode === 'gantt' ? 'default' : 'ghost'}
+          onClick={() => setViewMode('gantt')}
+        >
+          Gantt &amp; Critical Path
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={viewMode === 'analytics' ? 'default' : 'ghost'}
+          onClick={() => setViewMode('analytics')}
+        >
+          Look-Ahead &amp; S-Curve
+        </Button>
+      </div>
+
+      {viewMode === 'gantt' ? (
+        <Suspense fallback={<Skeleton className="h-72 w-full" />}>
+          <ScheduleGanttView projectId={projectId} />
+        </Suspense>
+      ) : viewMode === 'analytics' ? (
+        <Suspense fallback={<Skeleton className="h-72 w-full" />}>
+          <ScheduleAnalyticsPanel projectId={projectId} projectName={projectName} />
+        </Suspense>
+      ) : (
+        <>
+          <Suspense fallback={<Skeleton className="h-72 w-full" />}>
+            <ScheduleCalendar projectId={projectId} />
+          </Suspense>
 
       {/* Tasks & Timers */}
       <Card>
@@ -556,6 +602,8 @@ export function ProjectScheduleTab({
           </div>
         </form>
       </Modal>
+        </>
+      )}
     </div>
   );
 }
