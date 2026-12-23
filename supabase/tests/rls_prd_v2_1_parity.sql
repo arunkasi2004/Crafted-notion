@@ -62,10 +62,10 @@ begin
 
   insert into public.leads (
     name, phone, source, project_type, rough_budget, owner_id,
-    stage, next_follow_up, referrer_name, expected_close_date, created_by
+    stage, project_size, next_follow_up, referrer_name, expected_close_date, created_by
   ) values (
     'Parity Forecast Lead', '+91 90000 11122', 'Referral', 'Full Home Interior', 1200000.00, v_owner_id,
-    'Proposal sent', current_date + 2, 'Ar. Kavita Rao', current_date + 14, v_owner_id
+    'Proposal sent', 'Large', current_date + 2, 'Ar. Kavita Rao', current_date + 14, v_owner_id
   ) returning id into v_lead_id;
 
   select sf.referrer_name, sf.expected_close_date
