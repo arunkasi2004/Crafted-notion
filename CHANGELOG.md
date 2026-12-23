@@ -2,6 +2,12 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.21.0] - Phase 17: Salary Structures, Protected Bank Details, Statutory Rules & Payroll Runs
+
+### Added
+- **Phase 17 Payroll & Statutory Migration (`20261223000033`, `rls_phase17_payroll.sql`)**: Added control accounts (`1150 Employee Advances`, `2060 Accrued Labour Clearing`, `2065 Salaries & Wages Payable`, `2140 Statutory Payables (PF/ESI/PT/TDS)`), `has_sensitive_hr_flag()`, `my_employee_id()`, protected tables (`salary_structures`, `employee_bank` storing only `pan_last4`, effective-dated `statutory_settings` defaulting all deductions off until accountant confirmation, `advances`, `payroll_runs`, `payroll_lines`), `guard_payroll_run_lifecycle()`, `guard_payroll_line_lock()`, `calculate_payroll_run()`, and extended `post_from_event()` for `salary_advance`, `payroll_run` (clearing `2060` for absorbed project `time_entries`), and `payroll_payment`.
+- **Payroll Workspace & Payslip PDF** (`src/features/payroll/`, `HrPage.tsx`): Added lazy-loaded **Payroll** tab under `/hr` gated behind `settings.v22_features.payroll_module` (off by default) with monthly run calculation, Maker-Checker status transitions (`Draft -> Reviewed -> Approved -> Locked`), Bank Payment Sheet CSV export, individual `@react-pdf/renderer` Payslip PDFs, salary structures, masked bank details, advances, and effective-dated statutory rules.
+
 ## [0.20.0] - Phase 16: People, Onboarding/Exit, Leave & Expense Claims
 
 ### Added

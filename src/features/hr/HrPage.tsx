@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import {
   CalendarDays,
   Check,
@@ -11,6 +11,7 @@ import {
   Settings as SettingsIcon,
   ShieldAlert,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -45,11 +46,16 @@ import {
   type EmploymentStatus,
 } from './schemas';
 
+const PayrollPanel = lazy(() =>
+  import('@/features/payroll/PayrollPanel').then((m) => ({ default: m.PayrollPanel }))
+);
+
 const HR_TABS = [
   { id: 'people', label: 'People & Checklists', icon: Users },
   { id: 'attendance', label: 'Attendance & Shifts', icon: Clock },
   { id: 'leave', label: 'Leave & Holidays', icon: CalendarDays },
   { id: 'claims', label: 'Expense Claims', icon: Receipt },
+  { id: 'payroll', label: 'Payroll', icon: Wallet },
 ] as const;
 
 type HrTab = (typeof HR_TABS)[number]['id'];
@@ -60,7 +66,9 @@ export function HrPage() {
   const { data: settings, isLoading: settingsLoading } = useSettings();
   const { data: projects = [] } = useProjects('');
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
-  const hrEnabled = Boolean(settings?.v22_features?.hr_module);
+  const hrEnabled = Boolean(
+    settings?.v22_features?.hr_module || settings?.v22_features?.payroll_module
+  );
 
   const {
     shiftsQuery,
@@ -1056,6 +1064,17 @@ export function HrPage() {
             </CardContent>
           </Card>
         </div>
+      )}
+
+      {/* TAB 5: PAYROLL (FEATURE-FLAGGED) */}
+      {tab === 'payroll' && (
+        <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+          <PayrollPanel
+            employees={employees}
+            currency={currency}
+            companyName={settings?.company_name ?? DEFAULT_SETTINGS.company_name}
+          />
+        </Suspense>
       )}
     </div>
   );
