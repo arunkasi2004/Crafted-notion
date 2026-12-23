@@ -1,4 +1,5 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Banknote,
@@ -15,6 +16,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Modal } from '@/components/ui/modal';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/features/auth/authContext';
@@ -28,6 +31,7 @@ import { VendorBillsPanel } from './VendorBillsPanel';
 import { VoucherEntryGrid } from './VoucherEntryGrid';
 import {
   useAccountsCoreData,
+  useImportOpeningBalances,
   usePostFromEvent,
   useReverseVoucher,
 } from './hooks';
@@ -35,6 +39,12 @@ import {
   buildTallyVoucherCsv,
   computeTrialBalanceTotals,
 } from './schemas';
+import {
+  buildTallyEnvelopeXml,
+  downloadXmlFile,
+  parseOpeningBalanceRows,
+  type OpeningBalanceUpdate,
+} from './tally';
 
 const StatementsAndClosePanel = lazy(() =>
   import('./StatementsAndClosePanel').then((m) => ({ default: m.StatementsAndClosePanel }))
@@ -76,8 +86,29 @@ export function AccountsWorkspace() {
 
   const reverseVoucher = useReverseVoucher();
   const postFromEvent = usePostFromEvent();
+  const importOpeningBalances = useImportOpeningBalances();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tallyMode = Boolean(settings?.v22_features?.tally_mode);
 
-  const [tab, setTab] = useState<AccountsTab>('vouchers');
+  const initialTab = (searchParams.get('tab') as AccountsTab | null) ?? 'vouchers';
+  const [tab, setTab] = useState<AccountsTab>(
+    ACCOUNTS_TABS.some((t) => t.id === initialTab) ? initialTab : 'vouchers'
+  );
+  useEffect(() => {
+    const paramTab = searchParams.get('tab') as AccountsTab | null;
+    if (paramTab && ACCOUNTS_TABS.some((t) => t.id === paramTab)) {
+      setTab(paramTab);
+    }
+  }, [searchParams]);
+
+  const [openingImportOpen, setOpeningImportOpen] = useState(false);
+  const [openingPreview, setOpeningPreview] = useState<{
+    updates: OpeningBalanceUpdate[];
+    unmatchedCodes: string[];
+    totalDebit: number;
+    totalCredit: number;
+    diff: number;
+  } | null>(null);
   const [bookFilter, setBookFilter] = useState<'all' | 'cash' | 'bank'>('all');
   const [ledgerAccountFilter, setLedgerAccountFilter] = useState('');
   const [syncingEvents, setSyncingEvents] = useState(false);
@@ -314,7 +345,14 @@ export function AccountsWorkspace() {
             <button
               key={t.id}
               type="button"
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                setTab(t.id);
+                setSearchParams((prev) => {
+                  const next = new URLSearchParams(prev);
+                  next.set('tab', t.id);
+                  return next;
+                });
+              }}
               className={`min-h-[44px] shrink-0 rounded-full px-4 text-sm font-medium transition-colors ${
                 tab === t.id
                   ? 'bg-[#D9232A] text-white'
@@ -340,6 +378,23 @@ export function AccountsWorkspace() {
           <Button type="button" variant="outline" size="sm" onClick={handleExportTallyCsv}>
             <Download className="mr-1.5 h-4 w-4" /> Tally/Zoho CSV
           </Button>
+          {tallyMode && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const xml = buildTallyEnvelopeXml(
+                  vouchers,
+                  settings?.company_name ?? DEFAULT_SETTINGS.company_name
+                );
+                downloadXmlFile(`crafted-notion-tally-${new Date().toISOString().slice(0, 10)}.xml`, xml);
+                toast.success('Tally ENVELOPE XML exported');
+              }}
+            >
+              <Download className="mr-1.5 h-4 w-4" /> Tally XML
+            </Button>
+          )}
         </div>
       </div>
 
@@ -350,6 +405,7 @@ export function AccountsWorkspace() {
             parties={parties}
             projects={projects.map((p) => ({ id: p.id, name: p.name }))}
             currency={currency}
+            tallyMode={tallyMode}
           />
 
           <Card>
@@ -509,28 +565,43 @@ export function AccountsWorkspace() {
                 <CardTitle>Trial Balance</CardTitle>
                 <CardDescription>Live SQL closing debit/credit balances across all accounts.</CardDescription>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  downloadCsvFile(
-                    'trial-balance',
-                    ['Code', 'Account', 'Group', 'Total Dr', 'Total Cr', 'Closing Dr', 'Closing Cr'],
-                    tbRows.map((r) => [
-                      r.code,
-                      r.name,
-                      r.account_group,
-                      r.total_debit,
-                      r.total_credit,
-                      r.closing_debit,
-                      r.closing_credit,
-                    ])
-                  )
-                }
-              >
-                <Download className="mr-1.5 h-4 w-4" /> CSV
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {tallyMode && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setOpeningPreview(null);
+                      setOpeningImportOpen(true);
+                    }}
+                  >
+                    <Upload className="mr-1.5 h-4 w-4" /> Import Opening Balances
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    downloadCsvFile(
+                      'trial-balance',
+                      ['Code', 'Account', 'Group', 'Total Dr', 'Total Cr', 'Closing Dr', 'Closing Cr'],
+                      tbRows.map((r) => [
+                        r.code,
+                        r.name,
+                        r.account_group,
+                        r.total_debit,
+                        r.total_credit,
+                        r.closing_debit,
+                        r.closing_credit,
+                      ])
+                    )
+                  }
+                >
+                  <Download className="mr-1.5 h-4 w-4" /> CSV
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -831,6 +902,79 @@ export function AccountsWorkspace() {
           />
         </Suspense>
       )}
+
+      <Modal
+        open={openingImportOpen}
+        onClose={() => setOpeningImportOpen(false)}
+        title="Import Opening Balances (CSV / Excel Export)"
+        description="Upload a CSV with columns: Code, Opening Balance, Side (Debit or Credit)."
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="ob-csv">Select CSV file</Label>
+            <Input
+              id="ob-csv"
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                void file.text().then((txt) => {
+                  const parsed = parseCsv(txt);
+                  const allRows = parsed.headers.length > 0 ? [parsed.headers, ...parsed.rows] : parsed.rows;
+                  setOpeningPreview(parseOpeningBalanceRows(allRows, accounts));
+                });
+              }}
+            />
+          </div>
+
+          {openingPreview && (
+            <div className="space-y-2 rounded-lg border border-border p-3 text-xs">
+              <div className="flex flex-wrap justify-between gap-2 font-medium">
+                <span>Matched accounts: {openingPreview.updates.length}</span>
+                <span>
+                  Dr {formatCurrency(openingPreview.totalDebit, currency)} · Cr{' '}
+                  {formatCurrency(openingPreview.totalCredit, currency)}
+                </span>
+              </div>
+              {Math.abs(openingPreview.diff) > 0.01 && (
+                <p className="font-medium text-amber-600 dark:text-amber-400">
+                  Warning: Opening Dr and Cr differ by{' '}
+                  {formatCurrency(Math.abs(openingPreview.diff), currency)}. Verify before closing.
+                </p>
+              )}
+              {openingPreview.unmatchedCodes.length > 0 && (
+                <p className="text-muted-foreground">
+                  Unmatched codes skipped: {openingPreview.unmatchedCodes.join(', ')}
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setOpeningImportOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={
+                !openingPreview || openingPreview.updates.length === 0 || importOpeningBalances.isPending
+              }
+              onClick={() => {
+                if (!openingPreview) return;
+                void importOpeningBalances
+                  .mutateAsync(openingPreview.updates)
+                  .then(() => {
+                    setOpeningImportOpen(false);
+                    setOpeningPreview(null);
+                  });
+              }}
+            >
+              {importOpeningBalances.isPending ? 'Importing…' : 'Apply Opening Balances'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

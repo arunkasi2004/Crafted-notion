@@ -25,6 +25,7 @@ import {
 import { CraftedNotionLogo, CraftedNotionMark } from '@/components/brand/CraftedNotionLogo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { PageTransition } from '@/components/ui/motion';
 import { useAuth } from '@/features/auth/authContext';
@@ -101,6 +102,8 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [goToOpen, setGoToOpen] = useState(false);
+  const [goToQuery, setGoToQuery] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -143,6 +146,7 @@ export function AppShell() {
   };
 
   const useGroupedNav = Boolean(settings?.v22_features?.grouped_nav);
+  const tallyMode = Boolean(settings?.v22_features?.tally_mode);
   const hrEnabled = Boolean(settings?.v22_features?.hr_module || settings?.v22_features?.payroll_module);
 
   const visibleNavItems = useGroupedNav
@@ -222,6 +226,12 @@ export function AppShell() {
         setSearchOpen(true);
         return;
       }
+      if (e.altKey && e.key.toLowerCase() === 'g' && (tallyMode || useGroupedNav)) {
+        e.preventDefault();
+        setGoToQuery('');
+        setGoToOpen(true);
+        return;
+      }
       if (e.key === '/') {
         const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
         if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
@@ -232,7 +242,27 @@ export function AppShell() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [tallyMode, useGroupedNav]);
+
+  const goToTargets = [
+    { label: 'Today Dashboard', path: '/today' },
+    { label: 'Leads Pipeline', path: '/leads' },
+    { label: 'Projects', path: '/projects' },
+    { label: 'Clients', path: '/clients' },
+    { label: 'Orders & Catalog', path: '/orders' },
+    ...(hrEnabled ? [{ label: 'HR, Payroll, Reviews & Hiring', path: '/hr' }] : []),
+    { label: 'Accounts — Day Book & Vouchers', path: '/accounts?tab=vouchers' },
+    { label: 'Accounts — Trial Balance & Ledgers', path: '/accounts?tab=tb' },
+    { label: 'Accounts — Vendor Bills', path: '/accounts?tab=bills' },
+    { label: 'Accounts — P&L & Balance Sheet', path: '/accounts?tab=statements' },
+    { label: 'Reports & Analytics', path: '/reports' },
+    { label: 'Settings & Roles', path: '/settings' },
+  ].filter((t) =>
+    goToQuery.trim()
+      ? t.label.toLowerCase().includes(goToQuery.trim().toLowerCase()) ||
+        t.path.toLowerCase().includes(goToQuery.trim().toLowerCase())
+      : true
+  );
 
   return (
     <div className="min-h-screen overflow-x-clip bg-background text-foreground flex flex-col md:flex-row">
@@ -573,6 +603,45 @@ export function AppShell() {
           <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
         </Suspense>
       )}
+
+      <Modal
+        open={goToOpen}
+        onClose={() => setGoToOpen(false)}
+        title="Go To Workspace (Alt+G)"
+        description="Jump straight to any module or Tally accounting report."
+      >
+        <div className="space-y-3">
+          <Input
+            autoFocus
+            value={goToQuery}
+            onChange={(e) => setGoToQuery(e.target.value)}
+            placeholder="Type destination (e.g. Trial Balance, Leads, HR)..."
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && goToTargets.length > 0) {
+                e.preventDefault();
+                setGoToOpen(false);
+                navigateSavingScroll(goToTargets[0].path);
+              }
+            }}
+          />
+          <div className="max-h-64 space-y-1 overflow-y-auto">
+            {goToTargets.map((item) => (
+              <button
+                key={item.path}
+                type="button"
+                onClick={() => {
+                  setGoToOpen(false);
+                  navigateSavingScroll(item.path);
+                }}
+                className="flex w-full items-center justify-between rounded-lg border border-border px-3 py-2 text-left text-sm hover:bg-muted"
+              >
+                <span className="font-medium">{item.label}</span>
+                <span className="text-xs text-muted-foreground">{item.path}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

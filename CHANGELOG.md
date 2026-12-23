@@ -2,6 +2,14 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.22.0] - Phase 18: Designer Room-First Workspace, Tally Prime Mode, Performance Reviews & Hiring
+
+### Added
+- **Phase 18 Database Migration & RLS Tests (`20261223000034`, `rls_phase18_tally_designer.sql`)**: Added `room_templates` (with 4 starter interior design palette presets), zero-retype SQL RPCs (`push_selections_to_boq`, `push_selections_to_proposal`, `push_selections_to_po`), `reviews` (with `guard_review_rules()` blocking self-reviews and shielding `Draft` reviews from employees), `job_openings`, `candidates`, and atomic `convert_candidate_to_employee()`.
+- **Tally Prime Experience** (`src/features/accounts/tally.ts`, `VoucherEntryGrid.tsx`, `AccountsWorkspace.tsx`, `AppShell.tsx`, `format.ts`): Added clickable & keyboard voucher shortcuts (`F2`, `F4`–`F9`, `Alt+F5`, `Alt+F6`, `Alt+C` inline ledger modal, `Alt+G` Go-To navigator, `Ctrl+A` post, `Esc` dirty draft guard), Tally `ENVELOPE` XML export, CSV/Excel opening-balance importer, and `formatIndianNumber()` (`12,34,567.00`), gated by `settings.v22_features.tally_mode`.
+- **Room-First Interior Designer Workspace** (`DesignerRoomWorkspace.tsx`, `ProjectDetailPage.tsx`, `ProjectBoardsTab.tsx`): Added lazy-loaded 4-button mobile site kit (`Photo`, `Measure`, `Snag`, `Note`), visual room cards & 1-click palette templates, and zero-retype **Push to Draft BOQ / Proposal / PO**, gated by `settings.v22_features.designer_workspace`.
+- **HR Performance Reviews & Hiring Pipeline** (`ReviewsAndHiringPanel.tsx`, `reviewsHiringSchemas.ts`, `HrPage.tsx`): Added lazy-loaded **Reviews** and **Hiring** tabs under `/hr` with self-review protection and 1-click **Hire → Onboard**, gated by `settings.v22_features.hr_module`.
+
 ## [0.21.0] - Phase 17: Salary Structures, Protected Bank Details, Statutory Rules & Payroll Runs
 
 ### Added

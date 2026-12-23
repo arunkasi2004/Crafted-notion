@@ -16,6 +16,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
 import { useProducts } from '@/features/orders/hooks';
 import { SELECTION_STATUSES, type SelectionStatus } from '@/features/orders/schemas';
+import { useRbac } from '@/features/rbac/rbacContextDef';
+import { hasAreaPermission } from '@/features/rbac/schemas';
+import { useSettings } from '@/features/settings/hooks';
 import type { AttachmentRow, RoomRow } from '@/features/visits/schemas';
 import { downloadCsvFile } from '@/lib/csv';
 import { humanizeDbError } from '@/lib/errors';
@@ -58,9 +61,15 @@ export function ProjectBoardsTab({
   rooms: RoomRow[];
 }) {
   const { user, profile } = useAuth();
+  const { effective } = useRbac();
+  const { data: settings } = useSettings();
   const canEditBoards = profile?.role !== 'site_engineer';
+  const designerWorkspaceEnabled = Boolean(settings?.v22_features?.designer_workspace);
+  const canCreatePo = hasAreaPermission(effective, profile?.role, 'purchase_orders', 'add');
   const queryClient = useQueryClient();
   const { data: products = [] } = useProducts('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [pushingAction, setPushingAction] = useState<null | 'boq' | 'proposal' | 'po'>(null);
 
   const [newBoardOpen, setNewBoardOpen] = useState(false);
   const [boardForm, setBoardForm] = useState({ title: '', room_id: '', notes: '' });
@@ -488,21 +497,130 @@ export function ProjectBoardsTab({
 
                 {/* Product Selections */}
                 <div className="space-y-3 border-t border-border pt-4">
-                  <p className="text-sm font-semibold">Selections</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold">Selections</p>
+                    {designerWorkspaceEnabled && boardSels.length > 0 && canEditBoards && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={pushingAction !== null}
+                          onClick={async () => {
+                            const ids = boardSels
+                              .map((s) => s.id)
+                              .filter((id) => selectedIds.length === 0 || selectedIds.includes(id));
+                            if (ids.length === 0) return;
+                            setPushingAction('boq');
+                            try {
+                              const { error } = await supabase.rpc('push_selections_to_boq', {
+                                p_project_id: projectId,
+                                p_selection_ids: ids,
+                              });
+                              if (error) throw error;
+                              void queryClient.invalidateQueries({ queryKey: ['boqs', projectId] });
+                              toast.success(`Pushed ${ids.length} selection(s) to Draft BOQ`);
+                            } catch (err) {
+                              toast.error(humanizeDbError(err));
+                            } finally {
+                              setPushingAction(null);
+                            }
+                          }}
+                        >
+                          Push to Draft BOQ
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={pushingAction !== null}
+                          onClick={async () => {
+                            const ids = boardSels
+                              .map((s) => s.id)
+                              .filter((id) => selectedIds.length === 0 || selectedIds.includes(id));
+                            if (ids.length === 0) return;
+                            setPushingAction('proposal');
+                            try {
+                              const { error } = await supabase.rpc('push_selections_to_proposal', {
+                                p_project_id: projectId,
+                                p_selection_ids: ids,
+                              });
+                              if (error) throw error;
+                              void queryClient.invalidateQueries({ queryKey: ['proposals', 'project', projectId] });
+                              toast.success(`Pushed ${ids.length} selection(s) to Draft Proposal`);
+                            } catch (err) {
+                              toast.error(humanizeDbError(err));
+                            } finally {
+                              setPushingAction(null);
+                            }
+                          }}
+                        >
+                          Push to Draft Proposal
+                        </Button>
+                        {canCreatePo && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={pushingAction !== null}
+                            onClick={async () => {
+                              const ids = boardSels
+                                .map((s) => s.id)
+                                .filter((id) => selectedIds.length === 0 || selectedIds.includes(id));
+                              if (ids.length === 0) return;
+                              setPushingAction('po');
+                              try {
+                                const { data, error } = await supabase.rpc('push_selections_to_po', {
+                                  p_project_id: projectId,
+                                  p_selection_ids: ids,
+                                });
+                                if (error) throw error;
+                                void queryClient.invalidateQueries({ queryKey: ['purchase_orders'] });
+                                toast.success(`Created ${data ?? 1} Draft PO(s) from selections`);
+                              } catch (err) {
+                                toast.error(humanizeDbError(err));
+                              } finally {
+                                setPushingAction(null);
+                              }
+                            }}
+                          >
+                            Create Draft PO
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   {boardSels.map((sel) => (
                     <div
                       key={sel.id}
                       className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3"
                     >
-                      <div>
-                        <p className="font-semibold">
-                          {sel.products?.name ?? 'Product'} ({sel.quantity}{' '}
-                          {sel.products?.price_unit ?? 'unit'})
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          SKU: {sel.products?.sku ?? '—'} · Change rounds: {sel.change_rounds}
-                          {sel.client_comment ? ` · Client note: "${sel.client_comment}"` : ''}
-                        </p>
+                      <div className="flex items-start gap-2.5">
+                        {designerWorkspaceEnabled && canEditBoards && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${sel.products?.name ?? 'product'}`}
+                            checked={selectedIds.includes(sel.id)}
+                            onChange={(e) =>
+                              setSelectedIds((prev) =>
+                                e.target.checked
+                                  ? [...prev, sel.id]
+                                  : prev.filter((id) => id !== sel.id)
+                              )
+                            }
+                            className="mt-1 h-4 w-4 accent-[#D9232A]"
+                          />
+                        )}
+                        <div>
+                          <p className="font-semibold">
+                            {sel.products?.name ?? 'Product'} ({sel.quantity}{' '}
+                            {sel.products?.price_unit ?? 'unit'})
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            SKU: {sel.products?.sku ?? '—'} · Change rounds: {sel.change_rounds}
+                            {sel.client_comment ? ` · Client note: "${sel.client_comment}"` : ''}
+                          </p>
+                        </div>
                       </div>
                       <div className="flex items-center gap-2">
                         {canEditBoards ? (

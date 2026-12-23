@@ -1,5 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import {
+  Award,
+  Briefcase,
   CalendarDays,
   Check,
   Clock,
@@ -49,6 +51,9 @@ import {
 const PayrollPanel = lazy(() =>
   import('@/features/payroll/PayrollPanel').then((m) => ({ default: m.PayrollPanel }))
 );
+const ReviewsAndHiringPanel = lazy(() =>
+  import('./ReviewsAndHiringPanel').then((m) => ({ default: m.ReviewsAndHiringPanel }))
+);
 
 const HR_TABS = [
   { id: 'people', label: 'People & Checklists', icon: Users },
@@ -56,6 +61,8 @@ const HR_TABS = [
   { id: 'leave', label: 'Leave & Holidays', icon: CalendarDays },
   { id: 'claims', label: 'Expense Claims', icon: Receipt },
   { id: 'payroll', label: 'Payroll', icon: Wallet },
+  { id: 'reviews', label: 'Reviews', icon: Award },
+  { id: 'hiring', label: 'Hiring', icon: Briefcase },
 ] as const;
 
 type HrTab = (typeof HR_TABS)[number]['id'];
@@ -1074,6 +1081,13 @@ export function HrPage() {
             currency={currency}
             companyName={settings?.company_name ?? DEFAULT_SETTINGS.company_name}
           />
+        </Suspense>
+      )}
+
+      {/* TAB 6 & 7: REVIEWS & HIRING */}
+      {(tab === 'reviews' || tab === 'hiring') && (
+        <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+          <ReviewsAndHiringPanel mode={tab} employees={employees} currency={currency} />
         </Suspense>
       )}
     </div>

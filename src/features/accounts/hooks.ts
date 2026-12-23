@@ -287,3 +287,65 @@ export function usePostFromEvent() {
     onError: (err) => toast.error(humanizeDbError(err)),
   });
 }
+
+export function useCreateAccount() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      code: string;
+      name: string;
+      account_group: 'Asset' | 'Liability' | 'Equity' | 'Income' | 'Expense';
+      normal_balance: 'Debit' | 'Credit';
+      opening_balance?: number;
+      opening_side?: 'Debit' | 'Credit';
+    }) => {
+      const { data, error } = await supabase
+        .from('accounts')
+        .insert({
+          code: input.code.trim(),
+          name: input.name.trim(),
+          account_group: input.account_group,
+          normal_balance: input.normal_balance,
+          opening_balance: input.opening_balance ?? 0,
+          opening_side: input.opening_side ?? input.normal_balance,
+        })
+        .select('*')
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['accounts'] });
+      void queryClient.invalidateQueries({ queryKey: ['trial_balance'] });
+      toast.success('Ledger account created');
+    },
+    onError: (err) => toast.error(humanizeDbError(err)),
+  });
+}
+
+export function useImportOpeningBalances() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      updates: Array<{ accountId: string; opening_balance: number; opening_side: 'Debit' | 'Credit' }>
+    ) => {
+      for (const u of updates) {
+        const { error } = await supabase
+          .from('accounts')
+          .update({
+            opening_balance: u.opening_balance,
+            opening_side: u.opening_side,
+          })
+          .eq('id', u.accountId);
+        if (error) throw error;
+      }
+      return updates.length;
+    },
+    onSuccess: (count) => {
+      void queryClient.invalidateQueries({ queryKey: ['accounts'] });
+      void queryClient.invalidateQueries({ queryKey: ['trial_balance'] });
+      toast.success(`Updated opening balances for ${count} accounts`);
+    },
+    onError: (err) => toast.error(humanizeDbError(err)),
+  });
+}

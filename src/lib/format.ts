@@ -33,3 +33,13 @@ export function formatCurrency(amount: number, currency = 'INR'): string {
     maximumFractionDigits: 2,
   }).format(amount);
 }
+
+/**
+ * Formats numbers using Indian lakh/crore comma grouping (e.g. 12,34,567.00).
+ */
+export function formatIndianNumber(amount: number): string {
+  return new Intl.NumberFormat('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
+}

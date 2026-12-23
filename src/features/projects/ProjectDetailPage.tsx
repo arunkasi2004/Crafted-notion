@@ -68,6 +68,10 @@ const loadSiteOpsTab = () =>
   import('@/features/site/ProjectSiteOpsTab').then((m) => ({
     default: m.ProjectSiteOpsTab,
   }));
+const loadDesignerWorkspace = () =>
+  import('./DesignerRoomWorkspace').then((m) => ({
+    default: m.DesignerRoomWorkspace,
+  }));
 
 const ProjectBoardsTab = lazy(loadBoardsTab);
 const ProjectChangesTab = lazy(loadChangesTab);
@@ -78,6 +82,7 @@ const ProjectDrawingsTab = lazy(loadDrawingsTab);
 const ProjectEstimatesTab = lazy(loadEstimatesTab);
 const ProjectBoqTab = lazy(loadBoqTab);
 const ProjectSiteOpsTab = lazy(loadSiteOpsTab);
+const DesignerRoomWorkspace = lazy(loadDesignerWorkspace);
 
 const TABS = [
   'Overview',
@@ -306,12 +311,14 @@ export function ProjectDetailPage() {
   const role = profile?.role;
   const canSeeMoney = role === 'owner' || role === 'manager';
   const isSiteEngineer = role === 'site_engineer';
+  const designerWorkspaceEnabled = Boolean(settings?.v22_features?.designer_workspace);
 
   const visibleTabs = TABS.filter((t) => {
     if (canSeeMoney) return true;
     if (isSiteEngineer) {
       return t !== 'Estimates' && t !== 'Proposals' && t !== 'Orders' && t !== 'Invoices';
     }
+    if (designerWorkspaceEnabled && t === 'Proposals') return true;
     return t !== 'Proposals' && t !== 'Invoices';
   });
 
@@ -436,6 +443,18 @@ export function ProjectDetailPage() {
           </div>
           <ProjectBudgetBar percentUsed={percentUsed} over90={over90} />
         </div>
+      )}
+
+      {designerWorkspaceEnabled && (
+        <Suspense fallback={<Skeleton className="h-36 w-full rounded-xl" />}>
+          <DesignerRoomWorkspace
+            projectId={project.id}
+            rooms={rooms}
+            unit={unit}
+            canEditBoards={!isSiteEngineer}
+            onOpenTab={(nextTab) => setActiveTab(nextTab)}
+          />
+        </Suspense>
       )}
 
       {/* Underlined Role-Scoped Tabs with GPU Sliding Indicator */}
