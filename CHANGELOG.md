@@ -5,7 +5,7 @@ All notable changes to **Crafted Notion - Studio CRM** are documented in this fi
 ## [0.18.1] - PRD v2.1 Final Parity Polish
 
 ### Added
-- **Parity Migration & SQL Verification (`20261223000029`, `rls_prd_v2_1_parity.sql`, `seed.sql`)**: Added system account `1115` (`Retention Receivable`), completed `post_from_event()` (`running_bill`, `grn`, `stock_issue`, `vendor_payment`), added `offset_client_advance()`, added `notify_snag_assigned` trigger (`snag_assigned`) + expanded daily digest bell alerts, added `leads.referrer_name`, `leads.expected_close_date`, and `clients.is_repeat_client` to `sales_forecast`, and seeded a balanced opening voucher pair.
+- **Parity Migration & SQL Verification (`20261223000029`, `20261223000030`, `rls_prd_v2_1_parity.sql`, `seed.sql`)**: Added system account `1115` (`Retention Receivable`), completed `post_from_event()` (`running_bill`, `grn`, `stock_issue`, `vendor_payment`), added `offset_client_advance()`, added `notify_snag_assigned` trigger (`snag_assigned`) + expanded daily digest bell alerts, fixed `enforce_voucher_balance()` trigger table-branching on commit, added `leads.referrer_name`, `leads.expected_close_date`, and `clients.is_repeat_client` to `sales_forecast`, and seeded a balanced opening voucher pair.
 - **Accounts & CRM Attribution UI** (`VendorBillsPanel.tsx`, `StatementsAndClosePanel.tsx`, `LeadDetailPage.tsx`, `ClientDetailPage.tsx`): Added **Mark Paid & Post Payment** on Approved vendor bills, **Offset Client Advance vs Invoice (2030 -> 1110)** under Period Close, `Expected close date` & `Referrer / Partner` on Leads, and `Repeat client` toggle/badge on Clients.
 
 ## [0.18.0] - Phase 14: Sales Targets, Client Health, Status Portal (/s/:token), Handover Survey (/f/:token) & Polish
