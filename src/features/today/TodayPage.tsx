@@ -58,6 +58,11 @@ const TodayGrowthStrip = lazy(() =>
     default: m.TodayGrowthStrip,
   }))
 );
+const TodayApprovalsInbox = lazy(() =>
+  import('@/features/hr/TodayApprovalsInbox').then((m) => ({
+    default: m.TodayApprovalsInbox,
+  }))
+);
 
 export function TodayPage() {
   const queryClient = useQueryClient();
@@ -749,6 +754,12 @@ export function TodayPage() {
           )}
         </div>
       )}
+      {profile && (
+        <Suspense fallback={null}>
+          <TodayApprovalsInbox currency={settings?.currency ?? DEFAULT_SETTINGS.currency} />
+        </Suspense>
+      )}
+
       {profile && (
         <Suspense fallback={null}>
           <TodayGrowthStrip currency={settings?.currency ?? DEFAULT_SETTINGS.currency} />

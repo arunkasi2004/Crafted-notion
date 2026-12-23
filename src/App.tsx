@@ -97,6 +97,11 @@ const AccountsPage = lazy(() =>
     default: m.AccountsPage,
   }))
 );
+const HrPage = lazy(() =>
+  import('@/features/hr/HrPage').then((m) => ({
+    default: m.HrPage,
+  }))
+);
 const PublicPortalPage = lazy(() =>
   import('@/features/growth/PublicPortalPage').then((m) => ({
     default: m.PublicPortalPage,
@@ -105,11 +110,6 @@ const PublicPortalPage = lazy(() =>
 const PublicSurveyPage = lazy(() =>
   import('@/features/growth/PublicSurveyPage').then((m) => ({
     default: m.PublicSurveyPage,
-  }))
-);
-const SectionPlaceholderPage = lazy(() =>
-  import('@/pages/SectionPlaceholderPage').then((m) => ({
-    default: m.SectionPlaceholderPage,
   }))
 );
 
@@ -233,18 +233,7 @@ function AppShellRoutes() {
                 </RoleRoute>
               }
             />
-            <Route
-              path="/hr"
-              element={
-                <SectionPlaceholderPage
-                  title="HR & People"
-                  phaseLabel="PRD v2.2 · Phase 16"
-                  description="Employee files, onboarding checklists, leave balances, and expense claims activate in Phase 16 behind your Settings feature switch."
-                  ctaLabel="Open Settings"
-                  ctaTo="/settings"
-                />
-              }
-            />
+            <Route path="/hr" element={<HrPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/today" replace />} />

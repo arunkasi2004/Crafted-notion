@@ -2,6 +2,12 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.20.0] - Phase 16: People, Onboarding/Exit, Leave & Expense Claims
+
+### Added
+- **Phase 16 HR Migration & RLS Tests (`20261223000032`, `rls_phase16_hr_leave.sql`)**: Added `shifts`, `employees` (backfilled & auto-synced from `profiles`, supporting non-login staff + onboarding/exit checklists & issued assets), `employee_documents` (Storage path + 4-digit Aadhaar constraint), `holidays`, `leave_types` (`CL`, `SL`, `EL`, `LOP`), `leave_balances`, `leave_requests`, `expense_claims`, `hr_attendance_register` view reusing top-bar `attendance`, self-approval blocks (`guard_leave_self_approval`, `guard_claim_self_approval`), `approval_limits` check on claims, and `post_from_event('expense_claim')` posting balanced reimbursement vouchers.
+- **HR Workspace & Today Approvals Inbox** (`src/features/hr/`, `HrPage.tsx`, `TodayApprovalsInbox.tsx`, `App.tsx`, `TodayPage.tsx`): Added lazy-loaded `/hr` tabs (**People & Checklists**, **Attendance & Shifts**, **Leave & Holidays**, **Expense Claims** with compressed receipt uploads and **Pay & Post Voucher**), gated behind `settings.v22_features.hr_module` (off by default), plus a unified **Approvals Inbox** on Today.
+
 ## [0.19.0] - Phase 15: Flexible Roles, Approval Limits, View As & Grouped Menu
 
 ### Added
