@@ -50,7 +50,7 @@ begin
   insert into public.clients (name, created_by) values ('P17 Client', v_owner_id) returning id into v_client_id;
   insert into public.projects (name, client_id, owner_id, size, created_by)
   values ('P17 Project', v_client_id, v_des_id, 'Medium', v_owner_id) returning id into v_proj_id;
-  insert into public.tasks (project_id, title, assigned_profile_id, created_by)
+  insert into public.tasks (project_id, title, assignee_profile_id, created_by)
   values (v_proj_id, 'Concept CAD', v_des_id, v_owner_id) returning id into v_task_id;
   insert into public.time_entries (task_id, project_id, user_id, started_at, stopped_at, hourly_rate, created_by)
   values (
