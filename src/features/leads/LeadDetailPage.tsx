@@ -519,6 +519,32 @@ export function LeadDetailPage() {
                     onBlur={() => void autosaveLead.flushNow()}
                   />
                 </div>
+                <div>
+                  <Label htmlFor="ld-expected-close">Expected close date</Label>
+                  <Input
+                    id="ld-expected-close"
+                    type="date"
+                    key={`exp-close-${lead.id}-${lead.expected_close_date ?? ''}`}
+                    defaultValue={lead.expected_close_date ?? ''}
+                    onChange={(e) =>
+                      autosaveLead.scheduleSave({ expected_close_date: e.target.value || null })
+                    }
+                    onBlur={() => void autosaveLead.flushNow()}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="ld-referrer">Referrer / Partner</Label>
+                  <Input
+                    id="ld-referrer"
+                    key={`referrer-${lead.id}-${lead.referrer_name ?? ''}`}
+                    placeholder="e.g. Ar. Kavita Rao"
+                    defaultValue={lead.referrer_name ?? ''}
+                    onChange={(e) =>
+                      autosaveLead.scheduleSave({ referrer_name: e.target.value.trim() || null })
+                    }
+                    onBlur={() => void autosaveLead.flushNow()}
+                  />
+                </div>
               </div>
 
               {canReassignOwner && (

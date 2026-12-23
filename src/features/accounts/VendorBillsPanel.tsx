@@ -200,6 +200,18 @@ export function VendorBillsPanel({
     }
   };
 
+  const handleMarkPaidAndPost = async (bill: VendorBillRow) => {
+    try {
+      await postFromEvent.mutateAsync({ sourceType: 'vendor_payment', sourceId: bill.id });
+      void queryClient.invalidateQueries({ queryKey: ['vendor_bills'] });
+      void queryClient.invalidateQueries({ queryKey: ['party_ageing'] });
+      void queryClient.invalidateQueries({ queryKey: ['trial_balance'] });
+      toast.success(`Recorded vendor payment for ${bill.bill_number} (Dr AP 2010 / Cr Bank 1030)`);
+    } catch (err) {
+      toast.error(humanizeDbError(err));
+    }
+  };
+
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
@@ -369,9 +381,26 @@ export function VendorBillsPanel({
                       )}
                     </div>
                   )}
-                  {b.status === 'Approved' && b.voucher_id && (
+                  {b.status === 'Approved' && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {b.voucher_id ? 'Posted to AP' : 'Approved'}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={postFromEvent.isPending}
+                        onClick={() => void handleMarkPaidAndPost(b)}
+                      >
+                        Mark Paid &amp; Post Payment
+                      </Button>
+                    </div>
+                  )}
+                  {b.status === 'Paid' && (
                     <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Voucher posted
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Settled &amp; Payment voucher posted
                     </span>
                   )}
                 </div>

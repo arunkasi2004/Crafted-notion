@@ -10,6 +10,7 @@ export const clientFormSchema = z.object({
   style_notes: z.string().trim().optional().or(z.literal('')),
   palette: z.string().trim().optional().or(z.literal('')),
   notes: z.string().trim().optional().or(z.literal('')),
+  is_repeat_client: z.boolean().optional(),
 });
 
 export type ClientFormInput = z.infer<typeof clientFormSchema>;
@@ -25,6 +26,7 @@ export interface ClientRow {
   style_notes: string | null;
   palette: string | null;
   notes: string | null;
+  is_repeat_client?: boolean;
   created_at: string;
   updated_at: string;
   archived_at: string | null;

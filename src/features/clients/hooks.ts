@@ -77,6 +77,9 @@ export function useSaveClient() {
         style_notes: params.values.style_notes?.trim() || null,
         palette: params.values.palette?.trim() || null,
         notes: params.values.notes?.trim() || null,
+        ...(params.values.is_repeat_client !== undefined
+          ? { is_repeat_client: params.values.is_repeat_client }
+          : {}),
       };
 
       if (params.id) {

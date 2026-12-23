@@ -211,3 +211,50 @@ values
   ('Won', 100, 60),
   ('Lost', 0, 70)
 on conflict (stage) do nothing;
+
+-- Balanced Demo Accounting Voucher Pair (Phase 12/13 Accounts Ledger)
+do $$
+declare
+  v_bank uuid;
+  v_capital uuid;
+  v_overhead uuid;
+  v_v1 uuid;
+  v_v2 uuid;
+begin
+  perform public.seed_chart_of_accounts();
+
+  if not exists (select 1 from public.vouchers where archived_at is null) then
+    select id into v_bank from public.accounts where code = '1030' limit 1;
+    select id into v_capital from public.accounts where code = '3010' limit 1;
+    select id into v_overhead from public.accounts where code = '5040' limit 1;
+
+    if v_bank is not null and v_capital is not null and v_overhead is not null then
+      insert into public.vouchers (voucher_number, voucher_type, voucher_date, status, narration)
+      values ('RCP-SEED-0001', 'Receipt', current_date, 'Draft', 'Initial studio working capital deposit')
+      returning id into v_v1;
+
+      insert into public.voucher_lines (voucher_id, account_id, debit, credit, line_narration)
+      values
+        (v_v1, v_bank, 500000.00, 0.00, 'Opening capital banked'),
+        (v_v1, v_capital, 0.00, 500000.00, 'Owner capital contribution');
+
+      update public.vouchers
+      set status = 'Posted', posted_at = timezone('utc', now())
+      where id = v_v1;
+
+      insert into public.vouchers (voucher_number, voucher_type, voucher_date, status, narration)
+      values ('PAY-SEED-0002', 'Payment', current_date, 'Draft', 'Studio workspace lease & software utilities')
+      returning id into v_v2;
+
+      insert into public.voucher_lines (voucher_id, account_id, debit, credit, line_narration)
+      values
+        (v_v2, v_overhead, 25000.00, 0.00, 'Monthly studio overhead'),
+        (v_v2, v_bank, 0.00, 25000.00, 'Bank payment for studio overhead');
+
+      update public.vouchers
+      set status = 'Posted', posted_at = timezone('utc', now())
+      where id = v_v2;
+    end if;
+  end if;
+end $$;
+

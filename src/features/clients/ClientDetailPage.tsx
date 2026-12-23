@@ -69,6 +69,7 @@ export function ClientDetailPage() {
         style_notes: patch.style_notes ?? client.style_notes ?? '',
         palette: patch.palette ?? client.palette ?? '',
         notes: patch.notes ?? client.notes ?? '',
+        is_repeat_client: patch.is_repeat_client ?? Boolean(client.is_repeat_client),
       },
     });
   }, 400);
@@ -116,6 +117,7 @@ export function ClientDetailPage() {
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{client.name}</h1>
             {client.state && <Badge variant="outline">{client.state}</Badge>}
+            {client.is_repeat_client && <Badge variant="success">Repeat client</Badge>}
             <SaveIndicator status={autosave.status} />
           </div>
           <p className="text-sm text-muted-foreground">
@@ -310,6 +312,18 @@ export function ClientDetailPage() {
                   defaultValue={client.notes ?? ''}
                   onChange={(e) => autosave.scheduleSave({ notes: e.target.value })}
                 />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    defaultChecked={Boolean(client.is_repeat_client)}
+                    onChange={(e) =>
+                      autosave.scheduleSave({ is_repeat_client: e.target.checked })
+                    }
+                  />
+                  <span>Repeat client (returning studio client)</span>
+                </label>
               </div>
             </CardContent>
           </Card>

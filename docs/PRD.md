@@ -434,13 +434,59 @@ Full = create, read, update, archive. Own = records on projects the user belongs
 
 ---
 
-## 15–25. Modules 1–6, Phases 7–14 & Free-Tier Guardrails
+## 15. Estimating, takeoff and tenders
+
+Module 1. An estimate turns measured quantities and rates into a priced scope. A tender turns that scope into a contract or a purchase.
+
+### 15.1 Rate library
+- Rate items: code, name, unit, trade and wastage percent, with dated material, labour and equipment rates. History is kept, as for product prices. Material rates can pull from the product catalogue trade price.
+- Assemblies: a named bundle of rate items with quantities per unit. Editing an assembly changes draft estimates only, never issued ones.
+- CSV import and export with column mapping and a duplicate check on code.
+- Cost rates live in `rate_item_costs`. Designers see names and client rates only.
+
+### 15.2 Drawing takeoff
+- Upload PDF or image drawings per project with number, title, discipline and revision. Pages render in the browser with PDF.js. No server renders anything.
+- Set the scale by clicking two points of a known length. Measuring is blocked until scale is set.
+- Tools: length (polyline), area (polygon with cut-outs), count (markers). Site visit rooms appear as ready-made floor and wall quantities. Snap to points. Zoom and pan stay smooth on tablets and phones.
+- Measurements are stored as coordinates and quantities in JSON (`<= 5,000` per drawing), never as images, to protect the 500 MB database (`<= 10 MB` drawings, warn `> 5 MB`). A new drawing revision marks measurements `Needs review`.
+
+### 15.3 Estimates
+- Belongs to a project or a lead. Adjustments: wastage, overhead %, profit %, contingency %, escalation and tax. Cost/margin view is Owner & Manager only.
+- Versions: `Draft`, `Issued`, `Superseded` (trigger freezes issued versions). Side-by-side version comparison and 1-click convert to BOQ or Proposal lines.
+
+### 15.4 Tenders and quote requests
+- Tender register with bid/no-bid decision, addenda, and Won conversion to Project + BOQ.
+- RFQ packages with secret vendor links (`/q/:token`), bid locking on due date, comparison matrix marking lowest rates, and 1-click `award_rfq()` creating a Draft Purchase Order.
+
+## 16. Bill of quantities
+Module 2. Hierarchical BOQ (`03.02.005`), takeoff quantity sync, revisions, change-order variations, Excel/CSV import, CSV/PDF export, Site Engineer progress proposals -> Manager certification, and Running Bills with retention & advance recovery.
+
+## 17. Project scheduling
+Module 3. WBS and up to ~500 activities per project, 4 dependency link types (`FS`, `SS`, `FF`, `SF`) + lag, cycle rejection, PL/pgSQL `recalc_schedule()` (`< 1s`), calendars & holidays, up to 3 baselines, SVG Gantt + mobile swipe list, S-curve, weekly resource overload warnings, 2/6-week trade look-ahead, delay log, procurement `order_by_date` alerts, and MS Project XML + CSV import/export.
+
+## 18. Site management
+Module 4. Offline-capable Daily Reports (1 per project/day, `Draft -> Submitted -> Approved` lock, up to 10 compressed photos, attendance hours & deliveries), Drawing-Pinned Snags (migrated from `punch_items`, `Open -> Fixed -> Verified`), RFIs (+ Change Order draft), Submittals (syncing Board selections), Inspections & Checklists (failed check -> auto Snag), Drawing Register, Meeting Minutes -> Tasks, Site Stock (GRN & issues), and Safety Log.
+
+## 19. Accounts and ERP
+Module 5. Double-entry accounting (`Owner`/`Manager` only):
+- **19.1 Chart of accounts**: 5 groups, protected system accounts, project cost centres, April FY start.
+- **19.2 Vouchers**: `Receipt`, `Payment`, `Journal`, `Contra`, `Sales`, `Purchase`, `Credit Note`, `Debit Note`, keyboard-first grid, balanced before post, immutable once Posted, Reverse with reason, Day/Cash/Bank books.
+- **19.3 Automatic postings (`post_from_event`)**: invoices, running bills (with retention), client receipts, advance offsets, GRN receipts, vendor bills, vendor payments, stock issues.
+- **19.4 Period-end adjustments**: accruals, SLM/WDV fixed asset depreciation, unearned client advances, certified unbilled WIP revenue (auto-reversed next period), weighted-average stock valuation + 90-day slow-moving report.
+- **19.5–19.7 Ledgers, Statements & Close**: Account & Party ledgers with 0–30/31–60/61–90/90+ ageing, Trial Balance (`Dr = Cr`), GST Input vs Output summary, P&L, Balance Sheet (`Assets = Liabilities + Equity`), Indirect Cash Flow (PDF & CSV exports), month-end close checklist, Owner-only `reopen_period`, and `close_year` to Retained Earnings.
+- **19.8–19.10 Bank, Vendor Bills & Controls**: Bank CSV reconciliation, petty cash, 3-way match Vendor Bills (`Creator != Approver`, Manager limit), deferred balance constraint trigger, and period-lock triggers.
+
+## 20. Sales and client tracking
+Module 6. Monthly/quarterly `sales_targets`, stage-weighted `sales_forecast` (`expected_close_date`), Client 360° timeline & touchpoints, `calc_client_health()` (`Good`, `Watch`, `At risk`), `collection_promises`, revocable Client Status Portal (`/s/:token`), Handover Survey (`/f/:token`), Referrals & Client Lifetime Value, and accounting-driven `project_profitability`.
+
+## 21–25. Data model, Edge Functions, Build Phases (7–14) & Guardrails
 
 - **Phase 7:** Corrections C1–C4, top-bar attendance, notifications upgrade, Lead-First proposals & Won handoff.
 - **Phase 8:** Rate library, assemblies, PDF.js drawing takeoff (`<= 10 MB` drawings, `<= 5,000` measurements JSON), estimates, BOQ & running bills.
-- **Phase 9:** Tenders & vendor RFQs (`/q/:token`, bid matrix, `award_rfq`).
+- **Phase 9:** Tenders & vendor RFQs (`/q/:token`, `get-rfq`, `submit-rfq-bid`, bid matrix, `award_rfq`).
 - **Phase 10:** Project scheduling (`recalc_schedule` CPM in PL/pgSQL `< 1s` for `<= 500` activities, 4 dependency types, baselines, Gantt + mobile swipe list, MS Project XML).
 - **Phase 11:** Site management (offline daily reports with `<= 10` photos, drawing snag pins + punch migration, RFIs, submittals, checklists, drawing register, meeting minutes, site stock/GRN, safety log).
 - **Phase 12:** Accounts core (Chart of Accounts, Tally-style balanced vouchers, `post_from_event()`, day/cash/bank books, ledgers, trial balance, bank CSV reconciliation, 3-way match vendor bills).
 - **Phase 13:** Period-end adjustments (accruals, depreciation, unearned advances, WIP unbilled revenue, weighted-avg stock valuation), P&L, Balance Sheet, Cash Flow, Month/Year-end close.
-- **Phase 14:** Sales targets, weighted forecast, `calc_client_health`, collections & promises, Client Status (`/s/:token`), Handover Survey (`/f/:token`), accounting-driven profitability, Lighthouse >= 90 & seed data.
+- **Phase 14:** Sales targets, weighted forecast, `calc_client_health`, collections & promises, Client Status (`/s/:token`), Handover Survey (`/f/:token`), accounting-driven profitability, Client LTV/Referrals, Lighthouse >= 90 & seed data.
+- **Free-Tier Guardrails & Hosting Override (`GEMINI.md`)**: Daily `pg_dump` + CSV backup workflow once accounts are live, `<= 200 KB` gzipped first-route JS, WebP `<= 1600 px` compression, and **Vercel** hosting (while keeping portable `dist/` static assets).

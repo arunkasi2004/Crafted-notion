@@ -18,6 +18,8 @@ export interface SalesForecastRow {
   probability_pct: number;
   weighted_value: number;
   next_follow_up: string | null;
+  expected_close_date?: string | null;
+  referrer_name?: string | null;
 }
 
 export interface ProjectProfitabilityRow {

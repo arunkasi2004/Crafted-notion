@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Building2,
@@ -84,6 +84,30 @@ export function StatementsAndClosePanel({
   const [checkAdj, setCheckAdj] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [advInvoiceId, setAdvInvoiceId] = useState('');
+  const [advAmount, setAdvAmount] = useState('');
+
+  const openInvoicesQuery = useQuery({
+    queryKey: ['accounts', 'invoices_for_advance_offset'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('invoices')
+        .select('id, invoice_number, total_amount, status')
+        .is('archived_at', null)
+        .in('status', ['Sent', 'Overdue', 'Draft'])
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return (data ?? []) as Array<{
+        id: string;
+        invoice_number: string;
+        total_amount: number;
+        status: string;
+      }>;
+    },
+    enabled: mode === 'close',
+  });
+  const openInvoices = openInvoicesQuery.data ?? [];
 
   // Fixed Asset form
   const [assetCode, setAssetCode] = useState('');
@@ -240,6 +264,30 @@ export function StatementsAndClosePanel({
       if (error) throw error;
       invalidateAllFinancials();
       toast.success(`Closed & locked ${effectivePeriod.label}`);
+    } catch (err) {
+      toast.error(humanizeDbError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleOffsetClientAdvance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amountNum = Number(advAmount);
+    if (!advInvoiceId || !Number.isFinite(amountNum) || amountNum <= 0) {
+      toast.error('Select an invoice and enter a positive advance offset amount');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc('offset_client_advance', {
+        p_invoice_id: advInvoiceId,
+        p_amount: Number(amountNum.toFixed(2)),
+      });
+      if (error) throw error;
+      setAdvAmount('');
+      invalidateAllFinancials();
+      toast.success('Client advance offset posted (Dr Unearned 2030 / Cr AR 1110)');
     } catch (err) {
       toast.error(humanizeDbError(err));
     } finally {
@@ -750,6 +798,52 @@ export function StatementsAndClosePanel({
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Offset Client Advance vs Invoice (2030 &rarr; 1110)</CardTitle>
+          <CardDescription>
+            Adjust prior unearned client retainer deposits against an issued project invoice.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={(e) => void handleOffsetClientAdvance(e)} className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1">
+              <Label htmlFor="adv-invoice">Target Invoice</Label>
+              <Select
+                id="adv-invoice"
+                value={advInvoiceId}
+                onChange={(e) => setAdvInvoiceId(e.target.value)}
+              >
+                <option value="">Select invoice...</option>
+                {openInvoices.map((inv) => (
+                  <option key={inv.id} value={inv.id}>
+                    {inv.invoice_number} ({inv.status} · {formatCurrency(inv.total_amount, currency)})
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="adv-amount">Offset Amount</Label>
+              <Input
+                id="adv-amount"
+                type="number"
+                step="0.01"
+                min="0.01"
+                inputMode="decimal"
+                placeholder="25000.00"
+                value={advAmount}
+                onChange={(e) => setAdvAmount(e.target.value)}
+              />
+            </div>
+            <div className="flex items-end">
+              <Button type="submit" disabled={busy || !advInvoiceId} className="w-full">
+                Post Advance Offset
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }

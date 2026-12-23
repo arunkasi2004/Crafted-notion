@@ -80,6 +80,8 @@ export interface LeadRow {
   notes: string | null;
   client_id: string | null;
   project_id: string | null;
+  referrer_name: string | null;
+  expected_close_date: string | null;
   created_at: string;
   updated_at: string;
   created_by: string | null;
