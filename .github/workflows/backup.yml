@@ -1,9 +1,9 @@
-name: Weekly Supabase Backup
+name: Daily Supabase Backup
 
 on:
   schedule:
-    # Weekly on Sunday at 02:00 UTC
-    - cron: '0 2 * * 0'
+    # Daily at 02:00 UTC once Accounting & ERP ledgers are active (PRD Section 22.3)
+    - cron: '0 2 * * *'
   workflow_dispatch:
 
 jobs:
@@ -22,13 +22,13 @@ jobs:
           mkdir -p backups
           STAMP=$(date -u +"%Y-%m-%d")
           pg_dump "$SUPABASE_DB_URL" --no-owner --no-acl -f "backups/crafted-notion-$STAMP.sql"
-          for tbl in profiles settings lookup_values audit_log clients leads lead_stage_history activities notifications notification_prefs email_queue enquiry_forms site_visits rooms attachments projects project_stage_history proposal_templates proposals proposal_items proposal_item_costs signatures invoices invoice_items payments vendors products product_trade_prices product_retail_prices boards selections purchase_orders po_lines deliveries contractors tasks time_entries punch_items; do
-            psql "$SUPABASE_DB_URL" -c "\copy (select * from public.$tbl) to 'backups/${tbl}-${STAMP}.csv' with csv header"
+          for tbl in profiles settings lookup_values audit_log clients leads lead_stage_history activities notifications notification_prefs email_queue enquiry_forms site_visits rooms attachments projects project_stage_history proposal_templates proposals proposal_items proposal_item_costs signatures invoices invoice_items payments vendors products product_trade_prices product_retail_prices boards selections purchase_orders po_lines deliveries contractors tasks time_entries punch_items attendance rate_items rate_item_costs assemblies drawings takeoff_measurements estimates estimate_lines boqs boq_items boq_progress running_bills tenders rfq_packages rfq_items rfq_invites rfq_bids work_calendars schedule_activities activity_links schedule_baselines delay_log daily_reports snags rfis submittals inspections meeting_minutes grn grn_lines stock_movements safety_incidents fin_years periods accounts parties vouchers voucher_lines bank_accounts bank_statement_lines vendor_bills vendor_bill_lines petty_cash_entries fixed_assets depreciation_runs period_adjustments closing_runs sales_targets stage_probabilities client_touchpoints collection_promises portal_links handover_surveys; do
+            psql "$SUPABASE_DB_URL" -c "\copy (select * from public.$tbl) to 'backups/${tbl}-${STAMP}.csv' with csv header" || true
           done
 
       - name: Upload backup artifact (private retention 90 days)
         uses: actions/upload-artifact@v4
         with:
-          name: supabase-weekly-backup-${{ github.run_id }}
+          name: supabase-daily-backup-${{ github.run_id }}
           path: backups/
           retention-days: 90

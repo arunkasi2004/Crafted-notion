@@ -32,6 +32,11 @@ const AccountsWorkspace = lazy(() =>
     default: m.AccountsWorkspace,
   }))
 );
+const GrowthReportsSection = lazy(() =>
+  import('@/features/growth/GrowthReportsSection').then((m) => ({
+    default: m.GrowthReportsSection,
+  }))
+);
 
 export function ReportsPage() {
   const { profile } = useAuth();
@@ -635,6 +640,12 @@ export function ReportsPage() {
             </Card>
           )}
         </div>
+      )}
+
+      {profile && (
+        <Suspense fallback={<Skeleton className="h-44 w-full rounded-xl" />}>
+          <GrowthReportsSection currency={currency} />
+        </Suspense>
       )}
       </>
       )}

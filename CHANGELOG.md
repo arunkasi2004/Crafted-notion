@@ -2,6 +2,12 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.18.0] - Phase 14: Sales Targets, Client Health, Status Portal (/s/:token), Handover Survey (/f/:token) & Polish
+
+### Added
+- **Phase 14 Migration & RLS Tests (`20261223000028`, `rls_phase14_portal_health.sql`)**: Added `sales_targets` (Designer reads own, Owner/Manager full), `stage_probabilities`, `sales_forecast` view, `project_profitability` view (ledger-driven revenue & costs with operational fallback), `client_touchpoints`, `collection_promises`, `portal_links`, `handover_surveys`, `calc_client_health()`, `get_portal_by_token()`, `submit_survey_by_token()`, and expanded `generate_daily_studio_digest()` (overdue snags, bills due in 3d, promises due, day-3 month-end reminder).
+- **Public Portals & Growth UI** (`get-portal` & `submit-survey` Edge Functions, `PublicPortalPage.tsx`, `PublicSurveyPage.tsx`, `Client360GrowthSection.tsx`, `GrowthReportsSection.tsx`, `TodayGrowthStrip.tsx`): Client Status Portal (`/s/:token`), Handover Survey (`/f/:token`), Client 360 Health badges & link controls, Sales Target Attainment, Weighted Pipeline Forecast, and daily `pg_dump` backup workflow (`.github/workflows/backup.yml`).
+
 ## [0.17.0] - Phase 13: Period-End Adjustments, Financial Statements & Close
 
 ### Added

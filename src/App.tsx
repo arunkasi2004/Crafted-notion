@@ -96,6 +96,16 @@ const AccountsPage = lazy(() =>
     default: m.AccountsPage,
   }))
 );
+const PublicPortalPage = lazy(() =>
+  import('@/features/growth/PublicPortalPage').then((m) => ({
+    default: m.PublicPortalPage,
+  }))
+);
+const PublicSurveyPage = lazy(() =>
+  import('@/features/growth/PublicSurveyPage').then((m) => ({
+    default: m.PublicSurveyPage,
+  }))
+);
 
 function RouteFallback() {
   return (
@@ -119,6 +129,8 @@ function AppShellRoutes() {
           <Route path="/p/:token" element={<PublicProposalPage />} />
           <Route path="/a/:token" element={<PublicApprovalPage />} />
           <Route path="/q/:token" element={<PublicRfqPage />} />
+          <Route path="/s/:token" element={<PublicPortalPage />} />
+          <Route path="/f/:token" element={<PublicSurveyPage />} />
 
           <Route
             element={

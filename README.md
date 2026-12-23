@@ -5,7 +5,7 @@ An interior design CRM and project management SPA taking a studio from first enq
 ## Features (Phased Roadmap)
 
 - **Phase 0 (Foundation)**: Branded SPA shell, email/password auth, first-user-becomes-Owner trigger, Postgres RLS + immutable `audit_log`, Vitest + Playwright + SQL RLS tests, Vercel hosting, and GitHub Actions guardrails.
-- **Phase 1–6**: See [/docs/PRD.md](./docs/PRD.md) for the complete roadmap covering Leads & Today, Site Visits & Offline Measurements, Proposals & Signing, Products & Purchase Orders, Schedule & Punch List, Change Orders & GST/Flat Invoicing, and Reports.
+- **Phases 1–14**: Complete studio platform covering Leads & Today, Site Visits & Offline Measurements, Proposals & Signing, Products & Purchase Orders, Schedule & Critical-Path Gantt, PDF.js Drawing Takeoff & BOQ, Tenders & Vendor RFQs (`/q/:token`), Site Operations (Daily Reports, Drawing Snag Pins, RFIs, Submittals, GRN/Site Stock, Safety Log), Double-Entry Accounting & Financial Statements (P&L, Balance Sheet, Cash Flow, Month/Year Close), Client 360 Health, Client Status Portal (`/s/:token`), and Handover Survey (`/f/:token`). See [/docs/PRD.md](./docs/PRD.md) and [/docs/USER_MANUAL.md](./docs/USER_MANUAL.md).
 
 ## Local Setup
 
@@ -46,6 +46,14 @@ psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase3.sql
 psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase4.sql
 psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase5.sql
 psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase6.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase7.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase8_estimating_boq.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase9_tenders.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase10_schedule.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase11_site.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase12_accounts.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase13_statements.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_phase14_portal_health.sql
 ```
 
 ### 4. Run Locally
@@ -72,12 +80,16 @@ npx playwright test
 
 - **Keep-Alive**: `.github/workflows/keepalive.yml` pings Supabase REST every 3 days so the free-tier project does not pause after 7 days of inactivity.
 - **If Supabase Pauses**: Open [app.supabase.com](https://app.supabase.com), select the project, and click **Restore project** (takes ~2 minutes; all data and RLS policies remain intact).
-- **Weekly Backup**: `.github/workflows/backup.yml` runs `pg_dump` + CSV table exports weekly using `SUPABASE_DB_URL`.
+- **Daily Backup**: `.github/workflows/backup.yml` runs `pg_dump` + CSV table exports daily (`02:00 UTC`) using `SUPABASE_DB_URL`.
 - **Edge Functions & Daily Jobs**: Deploy with:
   ```bash
   npx supabase functions deploy submit-enquiry --no-verify-jwt
   npx supabase functions deploy get-public-doc --no-verify-jwt
   npx supabase functions deploy sign-public-doc --no-verify-jwt
+  npx supabase functions deploy get-rfq --no-verify-jwt
+  npx supabase functions deploy submit-rfq-bid --no-verify-jwt
+  npx supabase functions deploy get-portal --no-verify-jwt
+  npx supabase functions deploy submit-survey --no-verify-jwt
   npx supabase functions deploy send-email --no-verify-jwt
   npx supabase functions deploy daily-job --no-verify-jwt
   npx supabase functions deploy invite-team-member

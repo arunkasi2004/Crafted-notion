@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -29,6 +29,12 @@ import { useDebouncedSave } from '@/lib/useDebouncedSave';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 import { useArchiveClient, useClientDetail, useSaveClient } from './hooks';
 import type { ClientFormInput } from './schemas';
+
+const Client360GrowthSection = lazy(() =>
+  import('@/features/growth/Client360GrowthSection').then((m) => ({
+    default: m.Client360GrowthSection,
+  }))
+);
 
 export function ClientDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -410,6 +416,14 @@ export function ClientDetailPage() {
           )}
         </div>
       </div>
+
+      <Suspense fallback={<Skeleton className="h-44 w-full rounded-xl" />}>
+        <Client360GrowthSection
+          clientId={client.id}
+          projects={projects.map((p) => ({ id: p.id, name: p.name }))}
+          currency={currency}
+        />
+      </Suspense>
 
       <ConfirmArchiveModal
         open={deleteOpen}

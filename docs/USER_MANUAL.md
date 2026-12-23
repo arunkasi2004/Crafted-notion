@@ -155,3 +155,39 @@ Crafted Notion never permanently destroys business history by accident:
 - **Team & Roles:** Invite team members, change roles (`Owner`, `Manager`, `Designer`, `Site Engineer`), set hourly labour rates, and activate/deactivate accounts (the sole active Owner is protected against accidental lockout).
 - **Proposal Templates, Dropdown Lists & Audit Log:** Customize default terms/deposits per size, manage editable sources/lost reasons/trades, and inspect the tamper-proof field-level **Audit Log**.
 - **Storage/DB Meters & Exports:** Monitor Supabase free-tier database and storage limits (warns at 80% storage) and download full **CSV** studio exports.
+
+
+---
+
+## 12. Estimating, PDF.js Takeoff & BOQ (`Drawings`, `Estimates`, `BOQ`)
+
+- **Rate Library & Assemblies (`/orders` → `Rates & Assemblies`):** Maintain reusable material, labour, equipment, and composite assemblies with dated cost history (cost rates remain strictly hidden from Designers and Site Engineers).
+- **Drawing Takeoff (`Project → Drawings`):** Upload PDF/image plans (`<= 10 MB`), calibrate scale with two clicks before measuring polylines, polygons with cutouts, or counts, and push quantities into Estimates or BOQ.
+- **BOQ & Running Bills (`Project → BOQ`):** Import/build hierarchical BOQ sections (`03.02.005`), let Site Engineers propose progress quantities, let Managers/Owners certify, and generate **Running Bills** with retention and advance recovery.
+
+---
+
+## 13. Tenders & Vendor RFQs (`/orders` → `Tenders & RFQs`, `/q/:token`)
+
+- *(Owner & Manager only)* Package BOQ sections into RFQ packages, invite multiple vendors via expiring secret links (`/q/:token`), compare submitted unit rates side-by-side in the **Bid Matrix**, and **Award Package** to create a Draft PO automatically.
+
+---
+
+## 14. Critical-Path Schedule & Site Operations (`Schedule` & `Site Ops`)
+
+- **CPM Schedule & Gantt (`Project → Schedule`):** Manage WBS phases, `FS`/`SS`/`FF`/`SF` dependencies + lag, baseline snapshots (up to 3), **2/6-week Trade Look-Ahead** (`order_by_date` alerts), S-Curve analytics, and MS Project XML/CSV import & export.
+- **Site Operations (`Project → Site Ops`):** Offline-capable **Daily Reports** (up to 10 compressed photos), **Drawing Snag Pins** (`Open → Fixed → Verified`, with Designer/Manager verification gate), **RFIs & Submittals** (escalate RFIs to Draft Change Orders; approved submittals sync Board selections), **Site Inspections** (failed checks auto-create Open snags), **Meeting Minutes → Tasks**, quantity-only **GRN & Site Stock**, **Safety Log**, and PDF exports.
+
+---
+
+## 15. Double-Entry Accounting & Financial Statements (`/accounts` or `Reports → Accounts & Ledgers`)
+
+- *(Owner & Manager only)* Starter Indian Interior Chart of Accounts (`seed_chart_of_accounts`), Tally-style balanced **Voucher Entry Grid**, Day/Cash/Bank Books, **3-Way Match Vendor Bills** (enforcing Creator ≠ Approver and Manager approval limit), Bank Statement CSV Reconciliation, Petty Cash, GST Input/Output summary, Party Ageing (`0–30 / 31–60 / 61–90 / 90+`), and Tally/Zoho CSV export.
+- **Statements & Month/Year Close:** Live **Profit & Loss**, **Balance Sheet** (`Assets = Liabilities + Equity`), **Indirect Cash Flow**, SLM/WDV **Fixed Asset Depreciation**, Accrual & Unbilled WIP proposals, weighted-average **Stock Valuation**, and Owner-only period reopen / year-end close.
+
+---
+
+## 16. Client 360° Health, Status Portal (`/s/:token`) & Handover Survey (`/f/:token`)
+
+- Open any **Client** (`/clients/:id`) to view their live **Health Badge** (`Good`, `Watch`, `At risk`), log **Touchpoints**, record **Collection Promises** (Owner/Manager), and copy/revoke client **Status Portal (`/s/:token`)** or **Handover Survey (`/f/:token`)** links.
+- **Sales Targets & Weighted Forecast:** View target attainment and stage-weighted pipeline forecast on **Today** and **Reports** (plus account-driven Project Profitability for Owners/Managers).

@@ -53,6 +53,11 @@ const LeadQuickDrawer = lazy(() =>
     default: m.LeadQuickDrawer,
   }))
 );
+const TodayGrowthStrip = lazy(() =>
+  import('@/features/growth/TodayGrowthStrip').then((m) => ({
+    default: m.TodayGrowthStrip,
+  }))
+);
 
 export function TodayPage() {
   const queryClient = useQueryClient();
@@ -744,6 +749,12 @@ export function TodayPage() {
           )}
         </div>
       )}
+      {profile && (
+        <Suspense fallback={null}>
+          <TodayGrowthStrip currency={settings?.currency ?? DEFAULT_SETTINGS.currency} />
+        </Suspense>
+      )}
+
       {drawerLeadId && (
         <Suspense fallback={null}>
           <LeadQuickDrawer leadId={drawerLeadId} onClose={() => setDrawerLeadId(null)} />
