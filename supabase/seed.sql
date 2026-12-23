@@ -147,3 +147,15 @@ where not exists (select 1 from public.product_trade_prices where product_id = p
 insert into public.product_retail_prices (product_id, unit_price)
 select id, 2100.00 from public.products where sku = 'CN-FLR-001'
   and not exists (select 1 from public.product_retail_prices where product_id = public.products.id);
+
+-- Starter Indian Interior Chart of Accounts & Active FY Open Periods (Phase 12)
+do $$
+begin
+  if exists (
+    select 1 from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'seed_chart_of_accounts'
+  ) then
+    perform public.seed_chart_of_accounts();
+  end if;
+end $$;

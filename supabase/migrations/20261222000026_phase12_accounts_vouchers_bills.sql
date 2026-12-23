@@ -497,6 +497,19 @@ create policy "bill_approvals_admin_only"
   with check (public.is_owner_or_manager());
 
 -- 4-Eyes Creator != Approver & Manager Limit Guard on Vendor Bill Approval
+create or replace function public.is_manager()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(public.current_user_role() = 'manager', false);
+$$;
+
+revoke all on function public.is_manager() from public;
+grant execute on function public.is_manager() to authenticated;
+
 create or replace function public.guard_vendor_bill_approval()
 returns trigger
 language plpgsql
@@ -585,6 +598,10 @@ declare
   v_p_start date;
   v_p_end date;
 begin
+  if auth.uid() is not null and not public.is_owner_or_manager() then
+    raise exception 'Only Owner or Manager can seed the Chart of Accounts.';
+  end if;
+
   if v_mo >= 4 then
     v_fy_start := make_date(v_yr, 4, 1);
     v_fy_end := make_date(v_yr + 1, 3, 31);
@@ -634,6 +651,9 @@ begin
   on conflict (code) do nothing;
 end;
 $$;
+
+revoke all on function public.seed_chart_of_accounts() from public;
+grant execute on function public.seed_chart_of_accounts() to authenticated;
 
 select public.seed_chart_of_accounts();
 

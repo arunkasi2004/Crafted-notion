@@ -57,6 +57,8 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', v_owner_id::text, 'role', 'authenticated')::text, true);
   perform set_config('request.jwt.claim.sub', v_owner_id::text, true);
 
+  perform public.seed_chart_of_accounts();
+
   select id into v_bank_acct from public.accounts where code = '1030';
   select id into v_exp_acct from public.accounts where code = '5040';
   if v_bank_acct is null or v_exp_acct is null then

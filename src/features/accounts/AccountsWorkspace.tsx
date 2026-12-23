@@ -74,6 +74,7 @@ export function AccountsWorkspace() {
   const [bookFilter, setBookFilter] = useState<'all' | 'cash' | 'bank'>('all');
   const [ledgerAccountFilter, setLedgerAccountFilter] = useState('');
   const [syncingEvents, setSyncingEvents] = useState(false);
+  const [seedingCoa, setSeedingCoa] = useState(false);
 
   // Bank Recon state
   const [bankName, setBankName] = useState('');
@@ -257,6 +258,22 @@ export function AccountsWorkspace() {
     toast.success('Tally/Zoho compatible voucher CSV exported');
   };
 
+  const handleSeedCoa = async () => {
+    setSeedingCoa(true);
+    try {
+      const { error } = await supabase.rpc('seed_chart_of_accounts');
+      if (error) throw error;
+      void queryClient.invalidateQueries({ queryKey: ['accounts'] });
+      void queryClient.invalidateQueries({ queryKey: ['periods'] });
+      void queryClient.invalidateQueries({ queryKey: ['trial_balance'] });
+      toast.success('Starter Chart of Accounts & active FY periods seeded');
+    } catch (err) {
+      toast.error(humanizeDbError(err));
+    } finally {
+      setSeedingCoa(false);
+    }
+  };
+
   if (accountsQuery.isLoading) {
     return (
       <div className="space-y-4">
@@ -268,6 +285,21 @@ export function AccountsWorkspace() {
 
   return (
     <div className="space-y-5">
+      {accounts.length === 0 && (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle>Initialize Chart of Accounts</CardTitle>
+              <CardDescription>
+                Seed the starter Indian Interior &amp; Fit-Out Chart of Accounts and open monthly periods for this financial year.
+              </CardDescription>
+            </div>
+            <Button type="button" disabled={seedingCoa} onClick={() => void handleSeedCoa()}>
+              {seedingCoa ? 'Seeding…' : 'Seed Chart of Accounts'}
+            </Button>
+          </CardHeader>
+        </Card>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {ACCOUNTS_TABS.map((t) => (
