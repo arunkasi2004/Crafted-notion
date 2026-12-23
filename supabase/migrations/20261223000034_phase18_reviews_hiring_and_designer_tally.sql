@@ -466,7 +466,7 @@ create policy "reviews_select"
   using (
     archived_at is null
     and (
-      public.has_permission('hr_employees', 'view')
+      public.has_permission('hr_employees', 'edit')
       or (status in ('Shared', 'Acknowledged') and employee_id = public.my_employee_id())
     )
   );
@@ -546,7 +546,7 @@ create trigger trg_candidates_audit after insert or update or delete on public.c
 drop policy if exists "job_openings_hr_select" on public.job_openings;
 create policy "job_openings_hr_select"
   on public.job_openings for select to authenticated
-  using (archived_at is null and public.has_permission('hr_employees', 'view'));
+  using (archived_at is null and public.has_permission('hr_employees', 'edit'));
 
 drop policy if exists "job_openings_hr_write" on public.job_openings;
 create policy "job_openings_hr_write"
@@ -557,7 +557,7 @@ create policy "job_openings_hr_write"
 drop policy if exists "candidates_hr_select" on public.candidates;
 create policy "candidates_hr_select"
   on public.candidates for select to authenticated
-  using (archived_at is null and public.has_permission('hr_employees', 'view'));
+  using (archived_at is null and public.has_permission('hr_employees', 'edit'));
 
 drop policy if exists "candidates_hr_insert" on public.candidates;
 create policy "candidates_hr_insert"
