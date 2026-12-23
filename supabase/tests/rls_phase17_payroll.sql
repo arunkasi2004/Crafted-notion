@@ -41,9 +41,7 @@ begin
     (v_hr_id, 'P17 HR', 'hr', 1600.00, true),
     (v_acct_id, 'P17 Accountant', 'accountant', 1800.00, true),
     (v_des_id, 'P17 Designer', 'designer', 500.00, true)
-  on conflict (id) do update
-    set role = excluded.role,
-        labour_rate_per_hour = excluded.labour_rate_per_hour;
+  on conflict (id) do update set role = excluded.role, labour_rate_per_hour = excluded.labour_rate_per_hour;
 
   select id into v_emp_des_id from public.employees where user_id = v_des_id limit 1;
   select id into v_lop_type_id from public.leave_types where code = 'LOP' limit 1;
