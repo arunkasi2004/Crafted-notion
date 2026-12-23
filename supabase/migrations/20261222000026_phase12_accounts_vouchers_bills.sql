@@ -753,17 +753,15 @@ begin
 
   insert into public.vouchers (
     voucher_number, voucher_type, voucher_date, project_id, party_id,
-    status, narration, posted_by, posted_at, created_by
+    status, narration, created_by
   ) values (
     v_num,
     p_voucher_type,
     coalesce(p_voucher_date, current_date),
     p_project_id,
     p_party_id,
-    case when p_post_now then 'Posted' else 'Draft' end,
+    'Draft',
     p_narration,
-    case when p_post_now then auth.uid() else null end,
-    case when p_post_now then timezone('utc', now()) else null end,
     auth.uid()
   )
   returning id into v_id;
@@ -793,6 +791,12 @@ begin
   end if;
   if v_cnt > 0 and round(v_dr, 2) <> round(v_cr, 2) then
     raise exception 'Voucher % is unbalanced: debits (%) <> credits (%).', v_num, v_dr, v_cr;
+  end if;
+
+  if p_post_now then
+    update public.vouchers
+    set status = 'Posted', posted_by = auth.uid(), posted_at = timezone('utc', now())
+    where id = v_id;
   end if;
 
   return v_id;
@@ -845,19 +849,17 @@ begin
 
   insert into public.vouchers (
     voucher_number, voucher_type, voucher_date, project_id, party_id, status,
-    narration, reversed_voucher_id, reversal_reason, posted_by, posted_at, created_by
+    narration, reversed_voucher_id, reversal_reason, created_by
   ) values (
     v_rev_num,
     v_orig.voucher_type,
     current_date,
     v_orig.project_id,
     v_orig.party_id,
-    'Posted',
+    'Draft',
     'Reversal of ' || v_orig.voucher_number || ': ' || coalesce(p_reason, ''),
     v_orig.id,
     p_reason,
-    auth.uid(),
-    timezone('utc', now()),
     auth.uid()
   )
   returning id into v_rev_id;
@@ -870,6 +872,10 @@ begin
     'Reversal: ' || coalesce(line_narration, ''), auth.uid()
   from public.voucher_lines
   where voucher_id = v_orig.id and archived_at is null;
+
+  update public.vouchers
+  set status = 'Posted', posted_by = auth.uid(), posted_at = timezone('utc', now())
+  where id = v_rev_id;
 
   perform set_config('app.allow_voucher_reversal', 'on', true);
   update public.vouchers
@@ -939,19 +945,17 @@ begin
 
     insert into public.vouchers (
       voucher_number, voucher_type, voucher_date, project_id, party_id,
-      status, narration, source_type, source_id, posted_by, posted_at, created_by
+      status, narration, source_type, source_id, created_by
     ) values (
       public.next_voucher_number('Sales'),
       'Sales',
       coalesce(v_inv.created_at::date, current_date),
       v_inv.project_id,
       v_party_id,
-      'Posted',
+      'Draft',
       'Client Invoice ' || v_inv.invoice_number,
       'invoice',
       v_inv.id,
-      auth.uid(),
-      timezone('utc', now()),
       auth.uid()
     ) returning id into v_voucher_id;
 
@@ -977,6 +981,9 @@ begin
       insert into public.voucher_lines (voucher_id, account_id, project_id, debit, credit, line_narration, created_by)
       values (v_voucher_id, v_igst, v_inv.project_id, 0, round(coalesce(v_inv.igst_amount, 0) + v_other_tax, 2), 'Output IGST / Tax', auth.uid());
     end if;
+    update public.vouchers
+    set status = 'Posted', posted_by = auth.uid(), posted_at = timezone('utc', now())
+    where id = v_voucher_id;
     return v_voucher_id;
 
   elsif p_source_type = 'payment' then
@@ -988,19 +995,17 @@ begin
 
     insert into public.vouchers (
       voucher_number, voucher_type, voucher_date, project_id, party_id,
-      status, narration, source_type, source_id, posted_by, posted_at, created_by
+      status, narration, source_type, source_id, created_by
     ) values (
       public.next_voucher_number('Receipt'),
       'Receipt',
       v_pay.paid_at,
       v_inv.project_id,
       v_party_id,
-      'Posted',
+      'Draft',
       'Payment for ' || coalesce(v_inv.invoice_number, 'Invoice') || ' (' || v_pay.method || ')',
       'payment',
       v_pay.id,
-      auth.uid(),
-      timezone('utc', now()),
       auth.uid()
     ) returning id into v_voucher_id;
 
@@ -1008,6 +1013,9 @@ begin
     values
       (v_voucher_id, case when v_pay.method = 'Cash' then v_cash else v_bank end, v_party_id, v_inv.project_id, v_pay.amount, 0, 'Client collection', auth.uid()),
       (v_voucher_id, v_ar, v_party_id, v_inv.project_id, 0, v_pay.amount, 'Settlement vs receivable', auth.uid());
+    update public.vouchers
+    set status = 'Posted', posted_by = auth.uid(), posted_at = timezone('utc', now())
+    where id = v_voucher_id;
     return v_voucher_id;
 
   elsif p_source_type = 'vendor_bill' then
@@ -1017,19 +1025,17 @@ begin
 
     insert into public.vouchers (
       voucher_number, voucher_type, voucher_date, project_id, party_id,
-      status, narration, source_type, source_id, posted_by, posted_at, created_by
+      status, narration, source_type, source_id, created_by
     ) values (
       public.next_voucher_number('Purchase'),
       'Purchase',
       v_bill.bill_date,
       v_bill.project_id,
       v_party_id,
-      'Posted',
+      'Draft',
       'Vendor Bill ' || v_bill.bill_number,
       'vendor_bill',
       v_bill.id,
-      auth.uid(),
-      timezone('utc', now()),
       auth.uid()
     ) returning id into v_voucher_id;
 
@@ -1044,6 +1050,9 @@ begin
     insert into public.voucher_lines (voucher_id, account_id, party_id, project_id, debit, credit, line_narration, created_by)
     values (v_voucher_id, v_ap, v_party_id, v_bill.project_id, 0, v_bill.total_amount, 'Vendor payable', auth.uid());
 
+    update public.vouchers
+    set status = 'Posted', posted_by = auth.uid(), posted_at = timezone('utc', now())
+    where id = v_voucher_id;
     update public.vendor_bills set voucher_id = v_voucher_id where id = v_bill.id;
     return v_voucher_id;
 
@@ -1053,18 +1062,16 @@ begin
 
     insert into public.vouchers (
       voucher_number, voucher_type, voucher_date, project_id,
-      status, narration, source_type, source_id, posted_by, posted_at, created_by
+      status, narration, source_type, source_id, created_by
     ) values (
       public.next_voucher_number(case when v_pc.entry_type = 'Top-up' then 'Contra' else 'Payment' end),
       case when v_pc.entry_type = 'Top-up' then 'Contra' else 'Payment' end,
       v_pc.entry_date,
       v_pc.project_id,
-      'Posted',
+      'Draft',
       'Petty Cash ' || v_pc.entry_type || ': ' || v_pc.description,
       'petty_cash',
       v_pc.id,
-      auth.uid(),
-      timezone('utc', now()),
       auth.uid()
     ) returning id into v_voucher_id;
 
@@ -1080,6 +1087,9 @@ begin
         (v_voucher_id, v_petty, v_pc.project_id, 0, v_pc.amount, 'Paid from site petty cash', auth.uid());
     end if;
 
+    update public.vouchers
+    set status = 'Posted', posted_by = auth.uid(), posted_at = timezone('utc', now())
+    where id = v_voucher_id;
     update public.petty_cash_entries set voucher_id = v_voucher_id where id = v_pc.id;
     return v_voucher_id;
   end if;
