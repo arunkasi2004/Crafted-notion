@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Plus, Star, Target, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -10,12 +10,14 @@ import { Select } from '@/components/ui/select';
 import { useAuth } from '@/features/auth/authContext';
 import { useTeamProfiles } from '@/features/settings/hooks';
 import { downloadCsvFile } from '@/lib/csv';
+import { isSupabaseConfigured } from '@/lib/env';
 import { humanizeDbError } from '@/lib/errors';
 import { formatCurrency } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { useSalesGrowthData } from './hooks';
 import {
   computeAverageSurveyScore,
+  computeClientLifetimeStats,
   computeTargetAttainmentPct,
   computeWeightedPipeline,
 } from './schemas';
@@ -31,6 +33,27 @@ export function GrowthReportsSection({ currency }: { currency: string }) {
   const forecastRows = useMemo(() => forecastQuery.data ?? [], [forecastQuery.data]);
   const profRows = useMemo(() => profitabilityQuery.data ?? [], [profitabilityQuery.data]);
   const surveys = useMemo(() => surveysQuery.data ?? [], [surveysQuery.data]);
+
+  const ltvQuery = useQuery({
+    queryKey: ['growth_client_ltv', isAdmin],
+    queryFn: async () => {
+      const [{ data: clients }, { data: projects }, { data: invoices }, { data: leads }] =
+        await Promise.all([
+          supabase.from('clients').select('id, name').is('archived_at', null),
+          supabase.from('projects').select('id, client_id').is('archived_at', null),
+          supabase.from('invoices').select('project_id, total_amount').neq('status', 'Draft').is('archived_at', null),
+          supabase.from('leads').select('client_id, source, stage').is('archived_at', null),
+        ]);
+      return computeClientLifetimeStats({
+        clients: (clients ?? []) as Array<{ id: string; name: string }>,
+        projects: (projects ?? []) as Array<{ id: string; client_id: string | null }>,
+        invoices: (invoices ?? []) as Array<{ project_id: string; total_amount: number }>,
+        leads: (leads ?? []) as Array<{ client_id: string | null; source: string; stage: string }>,
+      });
+    },
+    enabled: Boolean(isAdmin && isSupabaseConfigured),
+  });
+  const ltvRows = useMemo(() => ltvQuery.data ?? [], [ltvQuery.data]);
 
   const pipelineSummary = useMemo(() => computeWeightedPipeline(forecastRows), [forecastRows]);
   const csat = useMemo(() => computeAverageSurveyScore(surveys), [surveys]);
@@ -228,6 +251,66 @@ export function GrowthReportsSection({ currency }: { currency: string }) {
                       <td className="py-2 pr-3 text-right">{formatCurrency(p.budget_total, currency)}</td>
                       <td className="py-2 pr-3 text-right font-semibold">{formatCurrency(p.gross_profit, currency)}</td>
                       <td className="py-2 text-right">{p.margin_pct}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {isAdmin && (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle>Client Lifetime Value &amp; Referrals ({ltvRows.length})</CardTitle>
+              <CardDescription>Total billed value per client with referral origin attribution.</CardDescription>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                downloadCsvFile(
+                  'client-lifetime-value',
+                  ['Client', 'Referral', 'Projects', 'Lifetime Value'],
+                  ltvRows.map((c) => [
+                    c.client_name,
+                    c.is_referral ? 'Yes' : 'No',
+                    c.project_count,
+                    c.lifetime_value,
+                  ])
+                )
+              }
+            >
+              <Download className="mr-1.5 h-4 w-4" /> CSV
+            </Button>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            {ltvRows.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No client project billing recorded yet.</p>
+            ) : (
+              <table className="w-full text-left text-sm tabular-nums">
+                <thead>
+                  <tr className="border-b border-border text-xs text-muted-foreground">
+                    <th className="py-2 pr-3">Client</th>
+                    <th className="py-2 pr-3">Origin</th>
+                    <th className="py-2 pr-3 text-right">Projects</th>
+                    <th className="py-2 text-right">Lifetime Value</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {ltvRows.map((c) => (
+                    <tr key={c.client_id}>
+                      <td className="py-2 pr-3 font-medium">{c.client_name}</td>
+                      <td className="py-2 pr-3">
+                        <Badge variant={c.is_referral ? 'success' : 'outline'}>
+                          {c.is_referral ? 'Referral' : 'Direct / Other'}
+                        </Badge>
+                      </td>
+                      <td className="py-2 pr-3 text-right">{c.project_count}</td>
+                      <td className="py-2 text-right font-semibold">{formatCurrency(c.lifetime_value, currency)}</td>
                     </tr>
                   ))}
                 </tbody>

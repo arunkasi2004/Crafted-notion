@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeAverageSurveyScore,
+  computeClientLifetimeStats,
   computeTargetAttainmentPct,
   computeWeightedPipeline,
   generateSecureToken,
@@ -51,5 +52,33 @@ describe('Phase 14 sales forecast, target attainment & portal helpers', () => {
     const tok = generateSecureToken('st_');
     expect(tok.length).toBeGreaterThanOrEqual(32);
     expect(tok.startsWith('st_')).toBe(true);
+  });
+
+  it('aggregates client lifetime value and referral attribution', () => {
+    const stats = computeClientLifetimeStats({
+      clients: [
+        { id: 'c1', name: 'Aarav Mehta' },
+        { id: 'c2', name: 'Riya Kapoor' },
+      ],
+      projects: [
+        { id: 'p1', client_id: 'c1' },
+        { id: 'p2', client_id: 'c1' },
+        { id: 'p3', client_id: 'c2' },
+      ],
+      invoices: [
+        { project_id: 'p1', total_amount: 120000 },
+        { project_id: 'p2', total_amount: 80000 },
+        { project_id: 'p3', total_amount: 50000 },
+      ],
+      leads: [{ client_id: 'c1', source: 'Referral', stage: 'Won' }],
+    });
+    expect(stats[0]).toEqual({
+      client_id: 'c1',
+      client_name: 'Aarav Mehta',
+      project_count: 2,
+      lifetime_value: 200000,
+      is_referral: true,
+    });
+    expect(stats[1].is_referral).toBe(false);
   });
 });

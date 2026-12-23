@@ -107,3 +107,45 @@ export function computeAverageSurveyScore(surveys: Array<{ rating: number }>): {
   const sum = surveys.reduce((a, s) => a + (Number(s.rating) || 0), 0);
   return { avg: Number((sum / surveys.length).toFixed(2)), count: surveys.length };
 }
+
+/** Summarize Client Lifetime Value (LTV) & Referral Attribution across clients. */
+export function computeClientLifetimeStats(params: {
+  clients: Array<{ id: string; name: string }>;
+  projects: Array<{ id: string; client_id: string | null }>;
+  invoices: Array<{ project_id: string; total_amount: number }>;
+  leads: Array<{ client_id: string | null; source: string; stage: string }>;
+}) {
+  const projByClient = new Map<string, string[]>();
+  for (const p of params.projects) {
+    if (!p.client_id) continue;
+    const list = projByClient.get(p.client_id) ?? [];
+    list.push(p.id);
+    projByClient.set(p.client_id, list);
+  }
+  const billedByProject = new Map<string, number>();
+  for (const inv of params.invoices) {
+    billedByProject.set(
+      inv.project_id,
+      (billedByProject.get(inv.project_id) ?? 0) + (Number(inv.total_amount) || 0)
+    );
+  }
+  return params.clients
+    .map((c) => {
+      const pIds = projByClient.get(c.id) ?? [];
+      const lifetimeValue = Number(
+        pIds.reduce((s, pid) => s + (billedByProject.get(pid) ?? 0), 0).toFixed(2)
+      );
+      const isReferral = params.leads.some(
+        (l) => l.client_id === c.id && l.source === 'Referral'
+      );
+      return {
+        client_id: c.id,
+        client_name: c.name,
+        project_count: pIds.length,
+        lifetime_value: lifetimeValue,
+        is_referral: isReferral,
+      };
+    })
+    .filter((r) => r.project_count > 0 || r.lifetime_value > 0)
+    .sort((a, b) => b.lifetime_value - a.lifetime_value);
+}

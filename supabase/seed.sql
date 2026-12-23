@@ -159,3 +159,55 @@ begin
     perform public.seed_chart_of_accounts();
   end if;
 end $$;
+
+-- Starter Rate Library Items & Trade Cost History (Phase 8)
+with r1 as (
+  insert into public.rate_items (code, name, category, unit, client_rate, default_waste_pct, taxable)
+  select 'MAT-TILE-01', 'Italian Porcelain Floor Tile Supply & Lay', 'composite', 'sq ft', 320.00, 10.00, true
+  where not exists (select 1 from public.rate_items where code = 'MAT-TILE-01')
+  returning id
+),
+r2 as (
+  insert into public.rate_items (code, name, category, unit, client_rate, default_waste_pct, taxable)
+  select 'LAB-GYP-01', 'Saint-Gobain Gypsum False Ceiling', 'composite', 'sq ft', 145.00, 5.00, true
+  where not exists (select 1 from public.rate_items where code = 'LAB-GYP-01')
+  returning id
+)
+insert into public.rate_item_costs (rate_item_id, material_cost, labour_cost, equipment_cost)
+select id, 165.00, 65.00, 10.00 from r1
+union all
+select id, 55.00, 48.00, 4.00 from r2;
+
+-- Default Studio Work Calendar (Phase 10)
+insert into public.work_calendars (name, working_days, hours_per_day)
+select 'Studio Standard (Mon-Sat)', '{1,2,3,4,5,6}', 8.00
+where not exists (select 1 from public.work_calendars where project_id is null);
+
+-- Default Site Inspection Checklist Template (Phase 11)
+with tpl as (
+  insert into public.inspection_templates (name, trade)
+  select 'Pre-Handover Interior Snag Checklist', 'Finishing'
+  where not exists (select 1 from public.inspection_templates where name = 'Pre-Handover Interior Snag Checklist')
+  returning id
+)
+insert into public.inspection_template_items (template_id, label, sort_order)
+select id, label, sort_order from tpl
+cross join (
+  values
+    ('Tile level, lippage & grout joints checked', 10),
+    ('Joinery shutters aligned & soft-close tested', 20),
+    ('Electrical switches, DB labelling & fixtures tested', 30),
+    ('Plumbing traps, pressure & silicone sealing verified', 40)
+) as checks(label, sort_order);
+
+-- Default Lead Stage Probabilities (Phase 14)
+insert into public.stage_probabilities (stage, probability_pct, sort_order)
+values
+  ('New enquiry', 10, 10),
+  ('Contacted', 20, 20),
+  ('Site visit booked', 35, 30),
+  ('Site visit done', 55, 40),
+  ('Proposal sent', 75, 50),
+  ('Won', 100, 60),
+  ('Lost', 0, 70)
+on conflict (stage) do nothing;
