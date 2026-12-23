@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Banknote,
@@ -36,10 +36,16 @@ import {
   computeTrialBalanceTotals,
 } from './schemas';
 
+const StatementsAndClosePanel = lazy(() =>
+  import('./StatementsAndClosePanel').then((m) => ({ default: m.StatementsAndClosePanel }))
+);
+
 const ACCOUNTS_TABS = [
   { id: 'vouchers', label: 'Day Book & Vouchers' },
   { id: 'bills', label: 'Vendor Bills (3-Way)' },
   { id: 'tb', label: 'Trial Balance & Ledgers' },
+  { id: 'statements', label: 'Statements' },
+  { id: 'close', label: 'Period-End & Close' },
   { id: 'bank', label: 'Bank Recon' },
   { id: 'petty', label: 'Petty Cash' },
 ] as const;
@@ -55,6 +61,7 @@ export function AccountsWorkspace() {
 
   const {
     accountsQuery,
+    periodsQuery,
     partiesQuery,
     vouchersQuery,
     trialBalanceQuery,
@@ -89,6 +96,7 @@ export function AccountsWorkspace() {
   const [pcAmount, setPcAmount] = useState('');
 
   const accounts = useMemo(() => accountsQuery.data ?? [], [accountsQuery.data]);
+  const periods = useMemo(() => periodsQuery.data ?? [], [periodsQuery.data]);
   const parties = useMemo(() => partiesQuery.data ?? [], [partiesQuery.data]);
   const vouchers = useMemo(() => vouchersQuery.data ?? [], [vouchersQuery.data]);
   const tbRows = useMemo(() => trialBalanceQuery.data ?? [], [trialBalanceQuery.data]);
@@ -812,6 +820,16 @@ export function AccountsWorkspace() {
             </CardContent>
           </Card>
         </div>
+      )}
+      {(tab === 'statements' || tab === 'close') && (
+        <Suspense fallback={<Skeleton className="h-72 w-full rounded-xl" />}>
+          <StatementsAndClosePanel
+            mode={tab}
+            periods={periods}
+            currency={currency}
+            companyName={settings?.company_name ?? DEFAULT_SETTINGS.company_name}
+          />
+        </Suspense>
       )}
     </div>
   );

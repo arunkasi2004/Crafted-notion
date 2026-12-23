@@ -2,6 +2,12 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.17.0] - Phase 13: Period-End Adjustments, Financial Statements & Close
+
+### Added
+- **Phase 13 Migration & RLS Tests (`20261223000027`, `rls_phase13_statements.sql`)**: Added control accounts (`1140` Unbilled Revenue, `1590` Accumulated Depreciation, `2040` Accrued Expenses, `5050` Depreciation Expense), `fixed_assets`, `depreciation_runs`, `period_adjustments`, `closing_runs`, `run_depreciation()` (SLM & WDV), `propose_accruals()`, `propose_unbilled_revenue()`, `post_period_adjustment()` (with next-period auto-reversal), `value_stock()` (weighted-average + 90-day slow-moving alert), `close_period()`, Owner-only `reopen_period()`, Owner-only `close_year()`, and live SQL views `profit_loss`, `balance_sheet`, and `cash_flow`.
+- **Financial Statements & Period-End Workbench** (`StatementsAndClosePanel.tsx`, `StatementsPdfDocument.tsx`, `statements.ts`): Profit & Loss, Balance Sheet parity indicator (`Assets = Liabilities + Equity`), Indirect Cash Flow, Fixed Asset depreciation runs, Accrual/WIP adjustments, weighted-average Stock Valuation, Month/Year Close checklist, and lazy PDF/CSV statement exports.
+
 ## [0.16.0] - Phase 12: Double-Entry Accounting Core, Vouchers & Vendor Bills
 
 ### Added
