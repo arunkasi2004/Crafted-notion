@@ -7,7 +7,7 @@ export const ALL_ROLES: readonly UserRole[] = [
   'site_engineer',
 ];
 
-export const STUDIO_ADMIN_ROLES: readonly UserRole[] = ['owner', 'manager'];
+export const STUDIO_ADMIN_ROLES: readonly UserRole[] = ['owner', 'manager', 'accountant'];
 export const DESIGN_TEAM_ROLES: readonly UserRole[] = ['owner', 'manager', 'designer'];
 export const OWNER_ONLY_ROLES: readonly UserRole[] = ['owner'];
 
@@ -23,7 +23,7 @@ export const SIDEBAR_NAV_RULES: readonly NavItemConfig[] = [
   { to: '/projects', label: 'Projects', allowedRoles: ALL_ROLES },
   { to: '/clients', label: 'Clients', allowedRoles: DESIGN_TEAM_ROLES },
   { to: '/orders', label: 'Orders', allowedRoles: DESIGN_TEAM_ROLES },
-  { to: '/reports', label: 'Reports', allowedRoles: DESIGN_TEAM_ROLES },
+  { to: '/reports', label: 'Reports', allowedRoles: ['owner', 'manager', 'designer', 'accountant'] },
   { to: '/settings', label: 'Settings', allowedRoles: OWNER_ONLY_ROLES },
 ];
 
@@ -31,6 +31,7 @@ export function canAccessPath(role: UserRole | null | undefined, pathname: strin
   if (!role) return false;
   if (pathname === '/' || pathname.startsWith('/today')) return true;
   if (pathname.startsWith('/visits/')) return true;
+  if (pathname.startsWith('/hr')) return true;
   if (pathname.startsWith('/proposals/')) {
     return DESIGN_TEAM_ROLES.includes(role);
   }
@@ -41,7 +42,9 @@ export function canAccessPath(role: UserRole | null | undefined, pathname: strin
   if (pathname.startsWith('/leads')) return DESIGN_TEAM_ROLES.includes(role);
   if (pathname.startsWith('/clients')) return DESIGN_TEAM_ROLES.includes(role);
   if (pathname.startsWith('/orders')) return DESIGN_TEAM_ROLES.includes(role);
-  if (pathname.startsWith('/reports')) return DESIGN_TEAM_ROLES.includes(role);
+  if (pathname.startsWith('/reports')) {
+    return DESIGN_TEAM_ROLES.includes(role) || role === 'accountant';
+  }
   if (pathname.startsWith('/accounts')) return STUDIO_ADMIN_ROLES.includes(role);
   if (pathname.startsWith('/settings')) return role === 'owner';
   return false;

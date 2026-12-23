@@ -34,6 +34,14 @@ export type SettingsRow = z.infer<typeof settingsSchema> & {
   office_hours?: { start: string; end: string };
   digest_time?: string;
   measurement_unit?: 'sqft' | 'sqm';
+  v22_features?: {
+    rbac_editor?: boolean;
+    grouped_nav?: boolean;
+    hr_module?: boolean;
+    payroll_module?: boolean;
+    tally_mode?: boolean;
+    designer_workspace?: boolean;
+  };
 };
 
 export const lookupKindSchema = z.enum([
@@ -64,7 +72,7 @@ export interface LookupValueRow {
 export const inviteMemberSchema = z.object({
   fullName: z.string().trim().min(2, 'Enter full name'),
   email: z.string().trim().email('Enter a valid work email'),
-  role: z.enum(['owner', 'manager', 'designer', 'site_engineer']),
+  role: z.string().trim().min(2, 'Select a role'),
   labourRatePerHour: z.coerce.number().min(0, 'Rate must be 0 or higher'),
 });
 

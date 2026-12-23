@@ -23,6 +23,14 @@ export const DEFAULT_SETTINGS: Omit<SettingsRow, 'id'> = {
   office_hours: { start: '10:00', end: '19:00' },
   digest_time: '10:00',
   size_thresholds: { small_max_sqft: 500, medium_max_sqft: 1500 },
+  v22_features: {
+    rbac_editor: false,
+    grouped_nav: false,
+    hr_module: false,
+    payroll_module: false,
+    tally_mode: false,
+    designer_workspace: false,
+  },
   tax_rates: { flat_percent: 18, cgst_percent: 9, sgst_percent: 9, igst_percent: 18 },
   whatsapp_templates: {
     first_response:

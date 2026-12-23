@@ -5,6 +5,9 @@ import {
   BarChart3,
   Briefcase,
   CalendarCheck,
+  Eye,
+  Landmark,
+  LayoutGrid,
   LogOut,
   Moon,
   Package,
@@ -12,8 +15,11 @@ import {
   PanelLeftOpen,
   Search,
   Settings,
+  ShoppingBag,
   Sun,
+  TrendingUp,
   Users,
+  UsersRound,
   UserSquare2,
 } from 'lucide-react';
 import { CraftedNotionLogo, CraftedNotionMark } from '@/components/brand/CraftedNotionLogo';
@@ -23,6 +29,9 @@ import { Modal } from '@/components/ui/modal';
 import { PageTransition } from '@/components/ui/motion';
 import { useAuth } from '@/features/auth/authContext';
 import { TopBarAttendanceControl } from '@/features/attendance/TopBarAttendanceControl';
+import { useRbac } from '@/features/rbac/rbacContextDef';
+import { hasAreaPermission } from '@/features/rbac/schemas';
+import { useSettings } from '@/features/settings/hooks';
 import { NotificationsBell } from '@/features/today/NotificationsBell';
 import { formatRoleLabel } from '@/lib/supabase';
 import { SIDEBAR_NAV_RULES } from '@/lib/permissions';
@@ -52,6 +61,8 @@ const NAV_ITEMS = [
 const ROLE_BY_ROUTE = new Map(SIDEBAR_NAV_RULES.map((r) => [r.to, r.allowedRoles]));
 
 function getMobileHeaderTitle(pathname: string): string {
+  if (pathname.startsWith('/hr')) return 'HR & People';
+  if (pathname.startsWith('/accounts')) return 'Accounts';
   if (pathname.startsWith('/leads/')) return 'Lead Details';
   if (pathname.startsWith('/leads')) return 'Leads';
   if (pathname.includes('/drawings/')) return 'Drawing Takeoff';
@@ -67,9 +78,15 @@ function getMobileHeaderTitle(pathname: string): string {
   return 'Today';
 }
 
-function isNavActive(pathname: string, to: string): boolean {
+function isNavActive(pathname: string, to: string, groupedNav = false): boolean {
   if (pathname === to || pathname.startsWith(`${to}/`)) return true;
   if (to === '/projects' && (pathname.startsWith('/visits/') || pathname.startsWith('/proposals/'))) {
+    return true;
+  }
+  if (groupedNav && to === '/leads' && pathname.startsWith('/clients')) {
+    return true;
+  }
+  if (groupedNav && to === '/reports' && pathname.startsWith('/settings')) {
     return true;
   }
   return false;
@@ -77,6 +94,8 @@ function isNavActive(pathname: string, to: string): boolean {
 
 export function AppShell() {
   const { profile, user, signOut } = useAuth();
+  const { effective, effectiveRole, isViewingAs, setViewAsUserId } = useRbac();
+  const { data: settings } = useSettings();
   const { theme, toggleTheme } = useTheme();
   const queryClient = useQueryClient();
   const location = useLocation();
@@ -123,12 +142,78 @@ export function AppShell() {
     navigateWithTransition(navigate, to);
   };
 
-  const visibleNavItems = NAV_ITEMS.filter((item) => {
-    const role = profile?.role;
-    if (!role) return item.to === '/today';
-    const allowed = ROLE_BY_ROUTE.get(item.to);
-    return allowed ? allowed.includes(role) : false;
-  });
+  const useGroupedNav = Boolean(settings?.v22_features?.grouped_nav);
+  const hrEnabled = Boolean(settings?.v22_features?.hr_module || settings?.v22_features?.payroll_module);
+
+  const visibleNavItems = useGroupedNav
+    ? [
+        { to: '/today', label: 'Today', icon: CalendarCheck, show: true },
+        {
+          to: '/leads',
+          label: 'Sales',
+          icon: TrendingUp,
+          show:
+            hasAreaPermission(effective, effectiveRole, 'leads', 'view') ||
+            hasAreaPermission(effective, effectiveRole, 'clients', 'view'),
+        },
+        {
+          to: '/projects',
+          label: 'Projects',
+          icon: Briefcase,
+          show: hasAreaPermission(effective, effectiveRole, 'projects', 'view'),
+        },
+        {
+          to: '/orders',
+          label: 'Purchases',
+          icon: ShoppingBag,
+          show:
+            hasAreaPermission(effective, effectiveRole, 'vendors_products', 'view') ||
+            hasAreaPermission(effective, effectiveRole, 'purchase_orders', 'view'),
+        },
+        {
+          to: '/accounts',
+          label: 'Accounts',
+          icon: Landmark,
+          show: hasAreaPermission(effective, effectiveRole, 'accounts', 'view'),
+        },
+        {
+          to: '/hr',
+          label: 'HR',
+          icon: UsersRound,
+          show:
+            hrEnabled &&
+            (hasAreaPermission(effective, effectiveRole, 'hr_employees', 'view') ||
+              hasAreaPermission(effective, effectiveRole, 'hr_attendance_leave', 'view')),
+        },
+        {
+          to: '/reports',
+          label: 'More',
+          icon: LayoutGrid,
+          show:
+            hasAreaPermission(effective, effectiveRole, 'reports', 'view') ||
+            hasAreaPermission(effective, effectiveRole, 'settings', 'view'),
+        },
+      ].filter((item) => item.show)
+    : NAV_ITEMS.filter((item) => {
+        const role = effectiveRole ?? profile?.role;
+        if (!role) return item.to === '/today';
+        if (effective?.permissions && Object.keys(effective.permissions).length > 0) {
+          if (item.to === '/today') return true;
+          if (item.to === '/leads') return hasAreaPermission(effective, role, 'leads', 'view');
+          if (item.to === '/projects') return hasAreaPermission(effective, role, 'projects', 'view');
+          if (item.to === '/clients') return hasAreaPermission(effective, role, 'clients', 'view');
+          if (item.to === '/orders') {
+            return (
+              hasAreaPermission(effective, role, 'vendors_products', 'view') ||
+              hasAreaPermission(effective, role, 'purchase_orders', 'view')
+            );
+          }
+          if (item.to === '/reports') return hasAreaPermission(effective, role, 'reports', 'view');
+          if (item.to === '/settings') return hasAreaPermission(effective, role, 'settings', 'view');
+        }
+        const allowed = ROLE_BY_ROUTE.get(item.to);
+        return allowed ? allowed.includes(role) : false;
+      });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -371,6 +456,19 @@ export function AppShell() {
             </div>
           )}
           <div className="mx-auto max-w-[1360px] px-3.5 py-4 sm:px-4 sm:py-6 md:px-8 md:py-8">
+            {isViewingAs && effective && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm">
+                <div className="flex items-center gap-2">
+                  <Eye className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                  <span>
+                    Read-only preview as <strong>{effective.full_name}</strong> ({formatRoleLabel(effective.legacy_role)})
+                  </span>
+                </div>
+                <Button type="button" size="sm" variant="outline" onClick={() => setViewAsUserId(null)}>
+                  Exit View As
+                </Button>
+              </div>
+            )}
             <PageTransition routeKey={location.pathname}>
               <Outlet />
             </PageTransition>
@@ -385,7 +483,7 @@ export function AppShell() {
         style={{ gridTemplateColumns: `repeat(${visibleNavItems.length}, minmax(0, 1fr))` }}
       >
         {visibleNavItems.map(({ to, label, icon: Icon }) => {
-          const active = isNavActive(location.pathname, to);
+          const active = isNavActive(location.pathname, to, useGroupedNav);
           return (
             <NavLink
               key={to}

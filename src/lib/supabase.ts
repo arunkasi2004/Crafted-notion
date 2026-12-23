@@ -1,7 +1,15 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { env, isSupabaseConfigured } from './env';
 
-export type UserRole = 'owner' | 'manager' | 'designer' | 'site_engineer';
+export type BuiltinUserRole =
+  | 'owner'
+  | 'manager'
+  | 'designer'
+  | 'site_engineer'
+  | 'accountant'
+  | 'hr';
+
+export type UserRole = BuiltinUserRole | (string & {});
 
 export function formatRoleLabel(role: string | null | undefined): string {
   switch (role) {
@@ -13,8 +21,12 @@ export function formatRoleLabel(role: string | null | undefined): string {
       return 'Designer';
     case 'site_engineer':
       return 'Site Engineer';
+    case 'accountant':
+      return 'Accountant';
+    case 'hr':
+      return 'HR';
     default:
-      return role ?? 'Member';
+      return role ? role.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Member';
   }
 }
 

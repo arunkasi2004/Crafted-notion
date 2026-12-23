@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, ExternalLink, Plus, Trash2, UserPlus } from 'lucide-react';
+import { Check, Copy, ExternalLink, Plus, SlidersHorizontal, Trash2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,11 @@ import { ProposalTemplatesCard } from './ProposalTemplatesCard';
 import { StudioOpsSection } from './StudioOpsSection';
 import { TradesSection } from './TradesSection';
 import { inviteMemberSchema, type LookupKind } from './schemas';
+import { V22_FEATURE_SWITCHES } from '@/features/rbac/schemas';
+
+const RoleEditorCard = lazy(() =>
+  import('@/features/rbac/RoleEditorCard').then((m) => ({ default: m.RoleEditorCard }))
+);
 
 const LOOKUP_KINDS: Array<{ kind: LookupKind; label: string }> = [
   { kind: 'source', label: 'Lead sources' },
@@ -593,6 +598,8 @@ export function SettingsPage() {
                             <option value="manager">Manager</option>
                             <option value="designer">Designer</option>
                             <option value="site_engineer">Site Engineer</option>
+                            <option value="accountant">Accountant</option>
+                            <option value="hr">HR</option>
                           </Select>
                           <Button
                             type="button"
@@ -624,6 +631,59 @@ export function SettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* v2.2 Upgrade Feature Switches (off by default per Section 26.8) */}
+      {isOwner && settings && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <SlidersHorizontal className="h-5 w-5 text-primary" />
+              <span>Studio Desk v2.2 Feature Switches</span>
+            </CardTitle>
+            <CardDescription>
+              All v2.2 upgrade modules start switched off until verified and enabled for your studio.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-2">
+            {V22_FEATURE_SWITCHES.map((sw) => {
+              const currentFlags = settings.v22_features ?? DEFAULT_SETTINGS.v22_features ?? {};
+              const checked = Boolean(currentFlags[sw.key]);
+              return (
+                <label
+                  key={sw.key}
+                  className="flex min-h-[56px] cursor-pointer items-start justify-between gap-3 rounded-lg border border-border p-3 text-sm hover:bg-secondary/40"
+                >
+                  <div>
+                    <p className="font-semibold text-foreground">{sw.label}</p>
+                    <p className="text-xs text-muted-foreground">{sw.description}</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-[#D9232A]"
+                    checked={checked}
+                    onChange={(e) => {
+                      const nextFeatures = {
+                        ...currentFlags,
+                        [sw.key]: e.target.checked,
+                      };
+                      updateSettings.mutate({
+                        id: settings.id,
+                        v22_features: nextFeatures,
+                      });
+                    }}
+                  />
+                </label>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
+      {isOwner && settings?.v22_features?.rbac_editor && (
+        <Suspense fallback={<Skeleton className="h-72 w-full rounded-xl" />}>
+          <RoleEditorCard team={team} currency={companyForm.currency} />
+        </Suspense>
+      )}
 
       <TradesSection />
 
@@ -747,6 +807,8 @@ export function SettingsPage() {
                 <option value="manager">Manager</option>
                 <option value="designer">Designer</option>
                 <option value="site_engineer">Site Engineer</option>
+                <option value="accountant">Accountant</option>
+                <option value="hr">HR</option>
                 <option value="owner">Owner</option>
               </Select>
             </div>

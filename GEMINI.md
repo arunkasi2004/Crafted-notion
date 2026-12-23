@@ -26,7 +26,7 @@ Crafted Notion - Studio CRM takes a small or mid-size interior design studio fro
 
 ### Non-goals for v1
 
-Accounting ledger, payroll, 3D or CAD, AI image generation, native mobile apps, multi-company accounts, automatic card or UPI payment collection, WhatsApp Business API. Phones use the installable web app (PWA).
+3D or CAD, AI image generation, native mobile apps, multi-company accounts, automatic card or UPI payment collection, WhatsApp Business API. Phones use the installable web app (PWA). *(Note: Accounting & Payroll/HR are added under PRD v2.1–v2.2 Phases 12–18 behind Settings feature switches, off by default until verified by the studio's accountant.)*
 
 ## 2. Stack and free-tier plan
 

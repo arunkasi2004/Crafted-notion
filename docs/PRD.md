@@ -490,3 +490,45 @@ Module 6. Monthly/quarterly `sales_targets`, stage-weighted `sales_forecast` (`e
 - **Phase 13:** Period-end adjustments (accruals, depreciation, unearned advances, WIP unbilled revenue, weighted-avg stock valuation), P&L, Balance Sheet, Cash Flow, Month/Year-end close.
 - **Phase 14:** Sales targets, weighted forecast, `calc_client_health`, collections & promises, Client Status (`/s/:token`), Handover Survey (`/f/:token`), accounting-driven profitability, Client LTV/Referrals, Lighthouse >= 90 & seed data.
 - **Free-Tier Guardrails & Hosting Override (`GEMINI.md`)**: Daily `pg_dump` + CSV backup workflow once accounts are live, `<= 200 KB` gzipped first-route JS, WebP `<= 1600 px` compression, and **Vercel** hosting (while keeping portable `dist/` static assets).
+
+---
+
+## 26. Version 2.2: HR, flexible roles and one simple app
+
+Studio Desk becomes one app for sales, design, site, purchases, accounts and HR, with one login and one record of each person, client and project. Where this section differs from earlier ones, this section wins (except user-approved workspace overrides in [GEMINI.md](file:///C:/Users/arun1/Downloads/Crafted%20Notion/GEMINI.md) for **Crafted Notion - Studio CRM** branding and **Vercel** hosting).
+
+### 26.1 One app, one look
+| Menu | What sits under it |
+|---|---|
+| Today | My tasks, follow-ups, approvals, check in and out |
+| Sales | Leads, clients, site visits, estimates, proposals |
+| Projects | Rooms, boards, BOQ, schedule, site, changes |
+| Purchases | Products, vendors, quotes, purchase orders, stock |
+| Accounts | Vouchers, day book, bills, invoices, bank, statements |
+| HR | People, attendance, leave, payroll, expense claims |
+| More | Reports, settings, roles, audit log |
+
+- A menu appears only if the user may open something in it. All existing routes remain valid.
+- Approvals (leave, claims, bills, POs, discounts) arrive in one inbox on Today.
+
+### 26.2 Interior designer workspace
+- Room-first workflow (`Overview`, `Rooms`, `Boards`, `Selections`, `BOQ`, `Timeline`, `Site`, `Files`; `Money` tab only with permission).
+- Selected products flow to BOQ, proposal, and PO without retyping; visual grid, room templates/palettes, and 4 phone site buttons (`Photo`, `Measure`, `Snag`, `Note`).
+
+### 26.3 Tally friendly
+- Shortcuts (`F2` Date, `F4` Contra, `F5` Payment, `F6` Receipt, `F7` Journal, `F8` Sales, `F9` Purchase, `Alt+F5` Debit note, `Alt+F6` Credit note, `Alt+C` inline ledger, `Alt+G` Go to, `Ctrl+A` Accept & post, `Esc` back with unsaved warning) + on-screen buttons, Indian grouping (`12,34,567.00`), drill-down, Tally XML export & Excel opening-balance import.
+
+### 26.4 HR
+- Employee file, onboarding/exit checklists, attendance (reusing top-bar `attendance`), leave & holidays, payroll (`Draft -> Reviewed -> Approved -> Locked`, effective-dated statutory rules `PF / ESI / PT / TDS / LWF` in Settings, `salary_structures`, `employee_bank` w/ last 4 digits of Aadhaar only), expense claims (paid via `post_from_event`), performance reviews, and hiring pipeline.
+
+### 26.5 Roles and permissions
+- Replaces fixed role checks with editable permissions via `roles`, `permissions`, `role_permissions`, `user_roles` (with optional `expires_at`), `approval_limits`, and `has_permission(area, action, owner_id, project_id)` RLS enforcement.
+- Starter templates: `Owner`, `Manager`, `Designer`, `Site Engineer`, `Accountant`, `HR` (plus copy/custom roles), Area x (`View`, `Add`, `Edit`, `Approve`, `Export`), record scope (`Own`, `Assigned`, `All`), specialized flags (`can_see_cost_margin`, `can_see_salaries`, `can_see_bank_details`, `can_close_periods`, `can_manage_users`), read-only `View as`, at-least-one-Owner safety, self-approval guard, and full `audit_log` tracking.
+
+### 26.7–26.9 Upgrade Phases (15 to 18) & Safe Upgrade Rules
+- **Phase 15**: Flexible roles, `has_permission()`, Role Editor, approval limits, `View as`, and feature-flagged grouped menu.
+- **Phase 16**: People, onboarding/exit, shifts, leave, holidays, and expense claims.
+- **Phase 17**: Salary structures, advances, effective-dated statutory rules, payroll runs, payslips, and bank sheet (behind Settings switch off by default).
+- **Phase 18**: Room-first designer workspace, Tally hotkeys/XML/Excel import, performance reviews, and hiring.
+- All upgrades are additive (`profiles.role` retained), feature-flagged **off** by default in `settings.v22_features`, and verified against baseline tests & trial balance before enabling.
+

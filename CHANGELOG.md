@@ -2,6 +2,12 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.19.0] - Phase 15: Flexible Roles, Approval Limits, View As & Grouped Menu
+
+### Added
+- **Phase 15 Migration & RBAC Tests (`20261223000031`, `rls_phase15_rbac.sql`)**: Added `roles`, `permissions`, `role_permissions`, `user_roles` (with optional `expires_at`), `approval_limits`, `settings.v22_features` (all switches off by default), `studio_display_config.v22_features`, `sync_profile_to_user_roles()`, `guard_at_least_one_owner()`, `has_permission()`, `get_effective_permissions()`, dynamic `guard_vendor_bill_approval()` limits, and atomic `has_permission()` RLS swaps for `audit_log`, `settings`, `accounts`, `vouchers`, `bank_accounts`, `vendor_bills`, and `sales_targets`.
+- **Role Editor, View As & Grouped Nav** (`src/features/rbac/`, `SettingsPage.tsx`, `AppShell.tsx`, `invite-team-member`): Added Owner **Feature Switches (v2.2)** card, lazy-loaded Role Matrix Editor (`Area x View/Add/Edit/Approve/Export`, record scope, sensitive switches, rupee approval limits, temporary role expiry grants, and read-only **View as** preview banner), and Settings-toggled grouped 7-item menu (`Today`, `Sales`, `Projects`, `Purchases`, `Accounts`, `HR`, `More`) preserving all existing routes.
+
 ## [0.18.1] - PRD v2.1 Final Parity Polish
 
 ### Added

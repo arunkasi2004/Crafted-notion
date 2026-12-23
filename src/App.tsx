@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AuthProvider } from '@/features/auth/AuthProvider';
 import { ProtectedRoute, RoleRoute } from '@/features/auth/ProtectedRoute';
+import { RbacProvider } from '@/features/rbac/rbacContext';
 import { DESIGN_TEAM_ROLES, OWNER_ONLY_ROLES, STUDIO_ADMIN_ROLES } from '@/lib/permissions';
 import { queryClient } from '@/lib/queryClient';
 import { ThemeProvider } from '@/lib/theme';
@@ -106,6 +107,11 @@ const PublicSurveyPage = lazy(() =>
     default: m.PublicSurveyPage,
   }))
 );
+const SectionPlaceholderPage = lazy(() =>
+  import('@/pages/SectionPlaceholderPage').then((m) => ({
+    default: m.SectionPlaceholderPage,
+  }))
+);
 
 function RouteFallback() {
   return (
@@ -135,7 +141,9 @@ function AppShellRoutes() {
           <Route
             element={
               <ProtectedRoute>
-                <AppShell />
+                <RbacProvider>
+                  <AppShell />
+                </RbacProvider>
               </ProtectedRoute>
             }
           >
@@ -223,6 +231,18 @@ function AppShellRoutes() {
                 <RoleRoute allowedRoles={STUDIO_ADMIN_ROLES}>
                   <AccountsPage />
                 </RoleRoute>
+              }
+            />
+            <Route
+              path="/hr"
+              element={
+                <SectionPlaceholderPage
+                  title="HR & People"
+                  phaseLabel="PRD v2.2 · Phase 16"
+                  description="Employee files, onboarding checklists, leave balances, and expense claims activate in Phase 16 behind your Settings feature switch."
+                  ctaLabel="Open Settings"
+                  ctaTo="/settings"
+                />
               }
             />
           </Route>

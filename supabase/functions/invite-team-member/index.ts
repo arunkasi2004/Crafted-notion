@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.47.10';
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts';
 
-const ALLOWED_ROLES = new Set(['owner', 'manager', 'designer', 'site_engineer']);
+const BUILTIN_ROLES = new Set(['owner', 'manager', 'designer', 'site_engineer', 'accountant', 'hr']);
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
@@ -49,8 +49,14 @@ Deno.serve(async (req: Request) => {
     .eq('id', caller.id)
     .maybeSingle();
 
-  if (!callerProfile?.active || callerProfile.role !== 'owner') {
-    return jsonResponse({ error: 'Only an owner may invite team members' }, 403);
+  const { data: managePerm } = await admin.rpc('has_permission_for_user', {
+    p_user_id: caller.id,
+    p_area: 'team_roles',
+    p_action: 'add',
+  });
+
+  if (!callerProfile?.active || (callerProfile.role !== 'owner' && managePerm !== true)) {
+    return jsonResponse({ error: 'Only an authorized user manager may invite team members' }, 403);
   }
 
   let payload: Record<string, unknown>;
@@ -71,7 +77,18 @@ Deno.serve(async (req: Request) => {
   if (fullName.length < 2) {
     return jsonResponse({ error: 'Full name must be at least 2 characters' }, 400);
   }
-  if (!ALLOWED_ROLES.has(role)) {
+  let roleValid = BUILTIN_ROLES.has(role);
+  if (!roleValid) {
+    const { data: customRole } = await admin
+      .from('roles')
+      .select('id')
+      .eq('slug', role)
+      .eq('active', true)
+      .is('archived_at', null)
+      .maybeSingle();
+    roleValid = Boolean(customRole?.id);
+  }
+  if (!roleValid) {
     return jsonResponse({ error: 'Invalid role' }, 400);
   }
   if (!Number.isFinite(labourRate) || labourRate < 0) {
