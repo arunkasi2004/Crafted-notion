@@ -101,10 +101,13 @@ begin
   values (v_project_id, 'INV-PARITY-001', 'Sent', current_date + 7, 100000.00, 0.00, 100000.00, v_owner_id)
   returning id into v_inv_id;
 
-  -- 3: snag_assigned trigger
+  -- 3: snag_assigned trigger (notifications RLS scopes visibility to recipient)
   insert into public.snags (project_id, snag_number, title, category, priority, assignee_profile_id, created_by)
   values (v_project_id, 1, 'Align veneer flush trim', 'Carpentry', 'High', v_eng_id, v_owner_id)
   returning id into v_snag_id;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_eng_id::text, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.sub', v_eng_id::text, true);
 
   select count(*) into v_cnt
   from public.notifications
@@ -113,6 +116,9 @@ begin
   if v_cnt < 1 then
     raise exception 'Expected snag_assigned notification for assignee %, got %', v_eng_id, v_cnt;
   end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner_id::text, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.sub', v_owner_id::text, true);
 
   -- 4: post_from_event('running_bill') with Retention Receivable 1115
   insert into public.running_bills (
