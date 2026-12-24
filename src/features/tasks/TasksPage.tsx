@@ -660,6 +660,14 @@ export function TasksPage() {
           setTaskModalOpen(false);
         }}
         editingTask={editingTask}
+        onSaved={(assigneeId) => {
+          if (scope === 'my' && assigneeId && assigneeId !== user?.id) {
+            setScope('assigned_by_me');
+          }
+          if (statusFilter === 'Done') {
+            setStatusFilter('open');
+          }
+        }}
       />
 
       <CompleteTaskModal

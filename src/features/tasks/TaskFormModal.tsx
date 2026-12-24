@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -19,13 +19,14 @@ import {
   taskFormSchema,
   type TaskChecklistItem,
   type TaskFormInput,
+  type TaskKind,
+  type TaskPriority,
   type TaskRow,
 } from '@/features/schedule/schemas';
 import { useTeamProfiles } from '@/features/settings/hooks';
 import type { RoomRow } from '@/features/visits/schemas';
 import { isSupabaseConfigured } from '@/lib/env';
 import { formatRoleLabel, supabase } from '@/lib/supabase';
-import { useQuery } from '@tanstack/react-query';
 
 interface TaskFormModalProps {
   open: boolean;
@@ -34,7 +35,7 @@ interface TaskFormModalProps {
   lockedProjectId?: string;
   lockedProjectRooms?: RoomRow[];
   defaultAssigneeId?: string;
-  onSaved?: () => void;
+  onSaved?: (assigneeProfileId: string | null) => void;
 }
 
 export function TaskFormModal({
@@ -56,17 +57,34 @@ export function TaskFormModal({
   const [newSubtask, setNewSubtask] = useState('');
   const [addToProjectMembers, setAddToProjectMembers] = useState(true);
 
-  const form = useForm<TaskFormInput>({
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setValue,
+    watch,
+    formState: { errors, isSubmitting },
+  } = useForm<TaskFormInput>({
     resolver: zodResolver(taskFormSchema),
     defaultValues: {
+      title: '',
       kind: 'task',
       priority: 'Medium',
       project_id: lockedProjectId ?? '',
+      room_id: '',
+      assignee_profile_id: defaultAssigneeId ?? '',
+      contractor_id: '',
+      due_at: '',
+      description: '',
     },
   });
 
-  const watchedProjectId = lockedProjectId ?? form.watch('project_id') ?? '';
-  const watchedAssigneeId = form.watch('assignee_profile_id') ?? '';
+  const watchedKind = watch('kind') ?? 'task';
+  const watchedPriority = watch('priority') ?? 'Medium';
+  const watchedProjectId = lockedProjectId ?? watch('project_id') ?? '';
+  const watchedRoomId = watch('room_id') ?? '';
+  const watchedAssigneeId = watch('assignee_profile_id') ?? '';
+  const watchedContractorId = watch('contractor_id') ?? '';
 
   const { data: fetchedRooms = [] } = useQuery({
     queryKey: ['rooms', 'project', watchedProjectId],
@@ -110,10 +128,25 @@ export function TaskFormModal({
         selectedProject.owner_id === user?.id)
   );
 
+  const wasOpenRef = useRef(false);
+  const lastEditIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      lastEditIdRef.current = null;
+      return;
+    }
+
+    const editId = editingTask?.id ?? null;
+    if (wasOpenRef.current && lastEditIdRef.current === editId) {
+      return;
+    }
+    wasOpenRef.current = true;
+    lastEditIdRef.current = editId;
+
     if (editingTask) {
-      form.reset({
+      reset({
         title: editingTask.title,
         kind: editingTask.kind,
         priority: editingTask.priority ?? 'Medium',
@@ -128,7 +161,7 @@ export function TaskFormModal({
       });
       setChecklist(Array.isArray(editingTask.checklist) ? editingTask.checklist : []);
     } else {
-      form.reset({
+      reset({
         title: '',
         kind: 'task',
         priority: 'Medium',
@@ -143,70 +176,87 @@ export function TaskFormModal({
     }
     setNewSubtask('');
     setAddToProjectMembers(true);
-  }, [open, editingTask, lockedProjectId, defaultAssigneeId, form]);
+  }, [open, editingTask, lockedProjectId, defaultAssigneeId, reset]);
 
   const addChecklistItem = () => {
     const label = newSubtask.trim();
     if (!label) return;
     setChecklist((prev) => [
       ...prev,
-      { id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${prev.length}`, label, done: false },
+      {
+        id:
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `${Date.now()}-${prev.length}`,
+        label,
+        done: false,
+      },
     ]);
     setNewSubtask('');
   };
 
   const handleSave = async (values: TaskFormInput) => {
-    const projectId = (lockedProjectId ?? values.project_id) || null;
-    const dueIso = values.due_at ? new Date(values.due_at).toISOString() : null;
-    const payload = {
-      project_id: projectId,
-      room_id: projectId ? values.room_id || null : null,
-      title: values.title.trim(),
-      kind: values.kind,
-      priority: values.priority,
-      assignee_profile_id: values.assignee_profile_id || null,
-      contractor_id: values.contractor_id || null,
-      due_at: dueIso,
-      scheduled_start: values.scheduled_start
-        ? new Date(values.scheduled_start).toISOString()
-        : dueIso,
-      scheduled_end: values.scheduled_end
-        ? new Date(values.scheduled_end).toISOString()
-        : null,
-      description: values.description?.trim() || null,
-      checklist,
-    };
+    try {
+      const projectId = (lockedProjectId ?? values.project_id) || null;
+      const dueIso = values.due_at ? new Date(values.due_at).toISOString() : null;
+      const assigneeId = values.assignee_profile_id || null;
+      const payload = {
+        project_id: projectId,
+        room_id: projectId ? values.room_id || null : null,
+        title: values.title.trim(),
+        kind: values.kind,
+        priority: values.priority,
+        assignee_profile_id: assigneeId,
+        contractor_id: values.contractor_id || null,
+        due_at: dueIso,
+        scheduled_start: values.scheduled_start
+          ? new Date(values.scheduled_start).toISOString()
+          : dueIso,
+        scheduled_end: values.scheduled_end
+          ? new Date(values.scheduled_end).toISOString()
+          : null,
+        description: values.description?.trim() || null,
+        checklist,
+      };
 
-    const { error } = editingTask
-      ? await supabase.from('tasks').update(payload).eq('id', editingTask.id)
-      : await supabase.from('tasks').insert({
-          ...payload,
-          created_by: user?.id ?? null,
-        });
+      const { error } = editingTask
+        ? await supabase.from('tasks').update(payload).eq('id', editingTask.id)
+        : await supabase.from('tasks').insert({
+            ...payload,
+            created_by: user?.id ?? null,
+          });
 
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-
-    if (canAddProjectMember && addToProjectMembers && selectedProject && values.assignee_profile_id) {
-      const nextMembers = [...(selectedProject.member_ids ?? []), values.assignee_profile_id];
-      const { error: memErr } = await supabase.rpc('manage_project_members', {
-        p_project_id: selectedProject.id,
-        p_member_ids: nextMembers,
-        p_owner_id: selectedProject.owner_id,
-      });
-      if (!memErr) {
-        void queryClient.invalidateQueries({ queryKey: ['project'] });
-        void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      if (error) {
+        toast.error(error.message || 'Could not save task');
+        return;
       }
-    }
 
-    void queryClient.invalidateQueries({ queryKey: ['tasks'] });
-    void queryClient.invalidateQueries({ queryKey: ['calendar_visits'] });
-    toast.success(editingTask ? 'Task updated' : 'Task assigned');
-    onSaved?.();
-    onClose();
+      if (canAddProjectMember && addToProjectMembers && selectedProject && assigneeId) {
+        const nextMembers = [...(selectedProject.member_ids ?? []), assigneeId];
+        const { error: memErr } = await supabase.rpc('manage_project_members', {
+          p_project_id: selectedProject.id,
+          p_member_ids: nextMembers,
+          p_owner_id: selectedProject.owner_id,
+        });
+        if (!memErr) {
+          void queryClient.invalidateQueries({ queryKey: ['project'] });
+          void queryClient.invalidateQueries({ queryKey: ['projects'] });
+        }
+      }
+
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      void queryClient.invalidateQueries({ queryKey: ['calendar_visits'] });
+      toast.success(editingTask ? 'Task updated' : 'Task assigned');
+      onSaved?.(assigneeId);
+      onClose();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save task');
+    }
+  };
+
+  const handleInvalid = (fieldErrors: FieldErrors<TaskFormInput>) => {
+    const first = Object.values(fieldErrors)[0];
+    toast.error(first?.message || 'Please check the required task fields');
   };
 
   return (
@@ -215,23 +265,32 @@ export function TaskFormModal({
       onClose={onClose}
       title={editingTask ? 'Edit task' : 'Assign task'}
     >
-      <form onSubmit={form.handleSubmit(handleSave)} className="space-y-4">
+      <form onSubmit={handleSubmit(handleSave, handleInvalid)} className="space-y-4">
         <div>
           <Label htmlFor="tk-title">Task title *</Label>
           <Input
             id="tk-title"
             placeholder="Finalise wardrobe elevations"
-            {...form.register('title')}
+            {...register('title')}
           />
-          {form.formState.errors.title && (
-            <p className="mt-1 text-sm text-destructive">{form.formState.errors.title.message}</p>
+          {errors.title && (
+            <p className="mt-1 text-sm text-destructive">{errors.title.message}</p>
           )}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="tk-kind">Type</Label>
-            <Select id="tk-kind" {...form.register('kind')}>
+            <Select
+              id="tk-kind"
+              value={watchedKind}
+              onChange={(e) =>
+                setValue('kind', e.target.value as TaskKind, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+            >
               {TASK_KINDS.map((k) => (
                 <option key={k} value={k}>
                   {k === 'task' ? 'Task' : k === 'install' ? 'Install' : 'Meeting'}
@@ -241,7 +300,16 @@ export function TaskFormModal({
           </div>
           <div>
             <Label htmlFor="tk-priority">Priority</Label>
-            <Select id="tk-priority" {...form.register('priority')}>
+            <Select
+              id="tk-priority"
+              value={watchedPriority}
+              onChange={(e) =>
+                setValue('priority', e.target.value as TaskPriority, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+            >
               {TASK_PRIORITIES.map((pr) => (
                 <option key={pr} value={pr}>
                   {pr}
@@ -257,10 +325,13 @@ export function TaskFormModal({
               <Label htmlFor="tk-project">Project (optional)</Label>
               <Select
                 id="tk-project"
-                {...form.register('project_id')}
+                value={watchedProjectId}
                 onChange={(e) => {
-                  form.setValue('project_id', e.target.value);
-                  form.setValue('room_id', '');
+                  setValue('project_id', e.target.value, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  });
+                  setValue('room_id', '');
                 }}
               >
                 <option value="">General studio task (No project)</option>
@@ -273,7 +344,17 @@ export function TaskFormModal({
             </div>
             <div>
               <Label htmlFor="tk-room">Room (optional)</Label>
-              <Select id="tk-room" disabled={!watchedProjectId} {...form.register('room_id')}>
+              <Select
+                id="tk-room"
+                disabled={!watchedProjectId}
+                value={watchedRoomId}
+                onChange={(e) =>
+                  setValue('room_id', e.target.value, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  })
+                }
+              >
                 <option value="">Whole project / General</option>
                 {rooms.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -288,7 +369,16 @@ export function TaskFormModal({
         {lockedProjectId && (
           <div>
             <Label htmlFor="tk-room-locked">Room (optional)</Label>
-            <Select id="tk-room-locked" {...form.register('room_id')}>
+            <Select
+              id="tk-room-locked"
+              value={watchedRoomId}
+              onChange={(e) =>
+                setValue('room_id', e.target.value, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+            >
               <option value="">Whole project</option>
               {rooms.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -302,7 +392,16 @@ export function TaskFormModal({
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="tk-staff">Assign to employee</Label>
-            <Select id="tk-staff" {...form.register('assignee_profile_id')}>
+            <Select
+              id="tk-staff"
+              value={watchedAssigneeId}
+              onChange={(e) =>
+                setValue('assignee_profile_id', e.target.value, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+            >
               <option value="">Unassigned</option>
               {team
                 .filter((m) => m.active)
@@ -315,7 +414,16 @@ export function TaskFormModal({
           </div>
           <div>
             <Label htmlFor="tk-cont">Contractor / Trade (optional)</Label>
-            <Select id="tk-cont" {...form.register('contractor_id')}>
+            <Select
+              id="tk-cont"
+              value={watchedContractorId}
+              onChange={(e) =>
+                setValue('contractor_id', e.target.value, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+            >
               <option value="">None</option>
               {contractors.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -342,7 +450,7 @@ export function TaskFormModal({
 
         <div>
           <Label htmlFor="tk-due">Due date &amp; time</Label>
-          <Input id="tk-due" type="datetime-local" {...form.register('due_at')} />
+          <Input id="tk-due" type="datetime-local" {...register('due_at')} />
         </div>
 
         <div>
@@ -350,7 +458,7 @@ export function TaskFormModal({
           <Textarea
             id="tk-desc"
             placeholder="Share deliverables, room reference, or expectations..."
-            {...form.register('description')}
+            {...register('description')}
           />
         </div>
 
@@ -405,8 +513,8 @@ export function TaskFormModal({
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={form.formState.isSubmitting}>
-            {form.formState.isSubmitting
+          <Button type="submit" disabled={isSubmitting}>
+            {isSubmitting
               ? 'Saving...'
               : editingTask
                 ? 'Save changes'

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '@/features/auth/authContext';
 import { ProjectMembersCard } from '@/features/projects/ProjectMembersCard';
 import type { ProjectRow } from '@/features/projects/schemas';
+import { TaskFormModal } from '@/features/tasks/TaskFormModal';
 import { supabase, type ProfileRow } from '@/lib/supabase';
 
 describe('ProjectMembersCard Add & Remove Members', () => {
@@ -98,7 +99,6 @@ describe('ProjectMembersCard Add & Remove Members', () => {
 
     renderCard(true);
 
-    // Open custom Select listbox and select Kavya Studio
     const trigger = screen.getByRole('combobox', { name: /Add member to project/i });
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole('option', { name: /Kavya Studio/i }));
@@ -112,7 +112,6 @@ describe('ProjectMembersCard Add & Remove Members', () => {
       })
     );
 
-    // Remove engineer
     fireEvent.click(screen.getByRole('button', { name: /Remove Rohan Site from project/i }));
 
     await waitFor(() =>
@@ -131,5 +130,88 @@ describe('ProjectMembersCard Add & Remove Members', () => {
     expect(screen.queryByRole('button', { name: /Add member/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Remove Rohan Site from project/i })).toBeNull();
     expect(screen.getByText('Rohan Site')).toBeTruthy();
+  });
+});
+
+describe('TaskFormModal Submit & Reset Stability', () => {
+  it('retains typed title, priority, and checklist items across interactions and inserts task', async () => {
+    const insertSpy = vi.fn().mockResolvedValue({ error: null });
+    const fromSpy = vi.spyOn(supabase, 'from').mockImplementation((table: string) => {
+      if (table === 'tasks') {
+        return { insert: insertSpy } as never;
+      }
+      return {
+        select: () => ({
+          is: () => ({
+            order: () => ({
+              order: async () => ({ data: [], error: null }),
+              limit: async () => ({ data: [], error: null }),
+            }),
+          }),
+        }),
+      } as never;
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onClose = vi.fn();
+    const onSaved = vi.fn();
+
+    render(
+      <QueryClientProvider client={qc}>
+        <AuthContext.Provider
+          value={{
+            user: { id: 'owner-1' } as never,
+            session: null,
+            profile: {
+              id: 'owner-1',
+              full_name: 'Owner Test',
+              role: 'owner',
+              labour_rate_per_hour: 2000,
+              active: true,
+              created_by: null,
+              archived_at: null,
+              created_at: '2026-01-01T00:00:00Z',
+              updated_at: '2026-01-01T00:00:00Z',
+            },
+            loading: false,
+            signOut: async () => {},
+          }}
+        >
+          <TaskFormModal open onClose={onClose} onSaved={onSaved} />
+        </AuthContext.Provider>
+      </QueryClientProvider>
+    );
+
+    const titleInput = screen.getByLabelText(/Task title/i);
+    fireEvent.change(titleInput, { target: { value: 'Prepare elevation drawings' } });
+
+    const priorityTrigger = screen.getByRole('combobox', { name: /Priority/i });
+    fireEvent.click(priorityTrigger);
+    fireEvent.click(screen.getByRole('option', { name: 'Urgent' }));
+
+    const stepInput = screen.getByLabelText(/Checklist items/i);
+    fireEvent.change(stepInput, { target: { value: 'Verify wardrobe width' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Add$/i }));
+
+    expect((titleInput as HTMLInputElement).value).toBe('Prepare elevation drawings');
+    expect(screen.getByText('Verify wardrobe width')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Assign task/i }));
+
+    await waitFor(() =>
+      expect(insertSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Prepare elevation drawings',
+          priority: 'Urgent',
+          kind: 'task',
+          project_id: null,
+          created_by: 'owner-1',
+          checklist: [expect.objectContaining({ label: 'Verify wardrobe width', done: false })],
+        })
+      )
+    );
+
+    expect(onClose).toHaveBeenCalled();
+    fromSpy.mockRestore();
   });
 });
