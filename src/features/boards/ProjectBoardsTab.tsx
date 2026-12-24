@@ -18,7 +18,6 @@ import { useProducts } from '@/features/orders/hooks';
 import { SELECTION_STATUSES, type SelectionStatus } from '@/features/orders/schemas';
 import { useRbac } from '@/features/rbac/rbacContextDef';
 import { hasAreaPermission } from '@/features/rbac/schemas';
-import { useSettings } from '@/features/settings/hooks';
 import type { AttachmentRow, RoomRow } from '@/features/visits/schemas';
 import { downloadCsvFile } from '@/lib/csv';
 import { humanizeDbError } from '@/lib/errors';
@@ -62,9 +61,8 @@ export function ProjectBoardsTab({
 }) {
   const { user, profile } = useAuth();
   const { effective } = useRbac();
-  const { data: settings } = useSettings();
   const canEditBoards = profile?.role !== 'site_engineer';
-  const designerWorkspaceEnabled = Boolean(settings?.v22_features?.designer_workspace);
+  const designerWorkspaceEnabled = true;
   const canCreatePo = hasAreaPermission(effective, profile?.role, 'purchase_orders', 'add');
   const queryClient = useQueryClient();
   const { data: products = [] } = useProducts('');

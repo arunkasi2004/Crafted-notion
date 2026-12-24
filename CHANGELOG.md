@@ -2,6 +2,13 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.22.1] - Unified Sidebar Navigation & Always-On Studio Modules
+
+### Changed
+- **Removed Settings Feature Switches Card (`SettingsPage.tsx`, `hooks.ts`)**: Removed the manual v2.2 feature-switch panel so **Role & Permission Matrix**, **HR / Payroll / Reviews / Hiring**, **Tally Prime Mode**, and **Room-First Designer Workspace** are active by default and governed cleanly by RBAC permissions.
+- **Unified 7-Group Sidebar & Mobile Directory (`AppShell.tsx`)**: Replaced the split feature-flagged navigation with one consistent 7-group sidebar (**Today**, **Sales** → *Leads*, *Clients*, **Projects**, **Purchases**, **Accounts**, **HR**, and **More** → *Reports*, *Settings*), `Alt+G` Go-To navigator, and a mobile **More** sheet for 1–2 tap access to every workspace.
+- **Documentation (`docs/USER_MANUAL.md`)**: Updated the Studio User Manual for the unified sidebar, role templates, Tally shortcuts/XML, Designer Room Workspace, and full HR/Payroll suite.
+
 ## [0.22.0] - Phase 18: Designer Room-First Workspace, Tally Prime Mode, Performance Reviews & Hiring
 
 ### Added

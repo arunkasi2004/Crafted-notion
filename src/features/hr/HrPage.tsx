@@ -10,13 +10,10 @@ import {
   Landmark,
   Plus,
   Receipt,
-  Settings as SettingsIcon,
-  ShieldAlert,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -70,12 +67,9 @@ type HrTab = (typeof HR_TABS)[number]['id'];
 export function HrPage() {
   const { user, profile } = useAuth();
   const { can } = useRbac();
-  const { data: settings, isLoading: settingsLoading } = useSettings();
+  const { data: settings } = useSettings();
   const { data: projects = [] } = useProjects('');
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
-  const hrEnabled = Boolean(
-    settings?.v22_features?.hr_module || settings?.v22_features?.payroll_module
-  );
 
   const {
     shiftsQuery,
@@ -165,51 +159,6 @@ export function HrPage() {
   const canApproveLeave = can('hr_attendance_leave', 'approve');
   const canApproveClaims = can('hr_claims', 'approve');
   const canPayClaims = can('accounts', 'edit') || profile?.role === 'owner' || profile?.role === 'accountant';
-
-  if (settingsLoading) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-56" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    );
-  }
-
-  if (!hrEnabled) {
-    return (
-      <div className="space-y-6">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-wider text-primary">
-            PRD v2.2 · Phase 16
-          </p>
-          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">HR &amp; People</h1>
-        </div>
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ShieldAlert className="h-5 w-5 text-primary" />
-              <span>HR Module Currently Switched Off</span>
-            </CardTitle>
-            <CardDescription>
-              Per upgrade rules, HR &amp; People features start switched off in Settings until enabled by the Studio Owner.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">
-              Employee files, onboarding/exit checklists, shifts, leave balances, and expense claims are ready once activated.
-            </p>
-            {profile?.role === 'owner' && (
-              <Link to="/settings">
-                <Button>
-                  <SettingsIcon className="mr-1.5 h-4 w-4" /> Enable in Settings
-                </Button>
-              </Link>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
 
   const handleCreateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();

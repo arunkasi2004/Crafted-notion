@@ -24,12 +24,12 @@ export const DEFAULT_SETTINGS: Omit<SettingsRow, 'id'> = {
   digest_time: '10:00',
   size_thresholds: { small_max_sqft: 500, medium_max_sqft: 1500 },
   v22_features: {
-    rbac_editor: false,
-    grouped_nav: false,
-    hr_module: false,
-    payroll_module: false,
-    tally_mode: false,
-    designer_workspace: false,
+    rbac_editor: true,
+    grouped_nav: true,
+    hr_module: true,
+    payroll_module: true,
+    tally_mode: true,
+    designer_workspace: true,
   },
   tax_rates: { flat_percent: 18, cgst_percent: 9, sgst_percent: 9, igst_percent: 18 },
   whatsapp_templates: {

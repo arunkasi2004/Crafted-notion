@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/authContext';
 import { useRbac } from '@/features/rbac/rbacContextDef';
-import { useSettings } from '@/features/settings/hooks';
 import { isSupabaseConfigured } from '@/lib/env';
 import { humanizeDbError } from '@/lib/errors';
 import { formatCurrency } from '@/lib/format';
@@ -27,12 +26,10 @@ function unwrapEmployee(emp: EmployeeJoin): { full_name: string; user_id: string
 export function TodayApprovalsInbox({ currency }: { currency: string }) {
   const { user } = useAuth();
   const { can } = useRbac();
-  const { data: settings } = useSettings();
   const queryClient = useQueryClient();
 
-  const hrEnabled = Boolean(settings?.v22_features?.hr_module);
-  const canApproveLeave = hrEnabled && can('hr_attendance_leave', 'approve');
-  const canApproveClaims = hrEnabled && can('hr_claims', 'approve');
+  const canApproveLeave = can('hr_attendance_leave', 'approve');
+  const canApproveClaims = can('hr_claims', 'approve');
   const canApproveBills = can('accounts', 'approve');
 
   const pendingLeavesQuery = useQuery({
@@ -152,7 +149,7 @@ export function TodayApprovalsInbox({ currency }: { currency: string }) {
             Pending team leave, expense claims, and vendor bills awaiting your decision.
           </CardDescription>
         </div>
-        {hrEnabled && (
+        {(canApproveLeave || canApproveClaims) && (
           <Link to="/hr">
             <Button variant="outline" size="sm">
               Open HR

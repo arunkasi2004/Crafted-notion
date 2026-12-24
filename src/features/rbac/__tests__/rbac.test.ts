@@ -7,12 +7,12 @@ import {
   type EffectivePermissionsPayload,
 } from '../schemas';
 
-describe('Phase 15 RBAC helpers & feature switches', () => {
-  it('keeps all v2.2 feature switches off by default', () => {
+describe('Phase 15 RBAC helpers & unified app defaults', () => {
+  it('enables all studio modules by default without requiring manual Settings toggles', () => {
     const flags = DEFAULT_SETTINGS.v22_features;
     expect(flags).toBeDefined();
     for (const sw of V22_FEATURE_SWITCHES) {
-      expect(flags?.[sw.key]).toBe(false);
+      expect(flags?.[sw.key]).toBe(true);
     }
   });
 

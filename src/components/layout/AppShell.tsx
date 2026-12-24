@@ -10,7 +10,6 @@ import {
   LayoutGrid,
   LogOut,
   Moon,
-  Package,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -32,10 +31,8 @@ import { useAuth } from '@/features/auth/authContext';
 import { TopBarAttendanceControl } from '@/features/attendance/TopBarAttendanceControl';
 import { useRbac } from '@/features/rbac/rbacContextDef';
 import { hasAreaPermission } from '@/features/rbac/schemas';
-import { useSettings } from '@/features/settings/hooks';
 import { NotificationsBell } from '@/features/today/NotificationsBell';
 import { formatRoleLabel } from '@/lib/supabase';
-import { SIDEBAR_NAV_RULES } from '@/lib/permissions';
 import { prefetchRoute } from '@/lib/prefetch';
 import { useTheme } from '@/lib/themeContext';
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
@@ -49,18 +46,6 @@ const MfaEnrollCard = lazy(() =>
   import('@/features/auth/MfaEnrollCard').then((m) => ({ default: m.MfaEnrollCard }))
 );
 
-const NAV_ITEMS = [
-  { to: '/today', label: 'Today', icon: CalendarCheck },
-  { to: '/leads', label: 'Leads', icon: Users },
-  { to: '/projects', label: 'Projects', icon: Briefcase },
-  { to: '/clients', label: 'Clients', icon: UserSquare2 },
-  { to: '/orders', label: 'Orders', icon: Package },
-  { to: '/reports', label: 'Reports', icon: BarChart3 },
-  { to: '/settings', label: 'Settings', icon: Settings },
-] as const;
-
-const ROLE_BY_ROUTE = new Map(SIDEBAR_NAV_RULES.map((r) => [r.to, r.allowedRoles]));
-
 function getMobileHeaderTitle(pathname: string): string {
   if (pathname.startsWith('/hr')) return 'HR & People';
   if (pathname.startsWith('/accounts')) return 'Accounts';
@@ -73,21 +58,21 @@ function getMobileHeaderTitle(pathname: string): string {
   if (pathname.startsWith('/proposals/')) return 'Proposal';
   if (pathname.startsWith('/clients/')) return 'Client 360°';
   if (pathname.startsWith('/clients')) return 'Clients';
-  if (pathname.startsWith('/orders')) return 'Orders';
+  if (pathname.startsWith('/orders')) return 'Purchases';
   if (pathname.startsWith('/reports')) return 'Reports';
   if (pathname.startsWith('/settings')) return 'Settings';
   return 'Today';
 }
 
-function isNavActive(pathname: string, to: string, groupedNav = false): boolean {
+function isNavActive(pathname: string, to: string, includeChildren = true): boolean {
   if (pathname === to || pathname.startsWith(`${to}/`)) return true;
   if (to === '/projects' && (pathname.startsWith('/visits/') || pathname.startsWith('/proposals/'))) {
     return true;
   }
-  if (groupedNav && to === '/leads' && pathname.startsWith('/clients')) {
+  if (includeChildren && to === '/leads' && pathname.startsWith('/clients')) {
     return true;
   }
-  if (groupedNav && to === '/reports' && pathname.startsWith('/settings')) {
+  if (includeChildren && to === '/reports' && pathname.startsWith('/settings')) {
     return true;
   }
   return false;
@@ -96,7 +81,6 @@ function isNavActive(pathname: string, to: string, groupedNav = false): boolean 
 export function AppShell() {
   const { profile, user, signOut } = useAuth();
   const { effective, effectiveRole, isViewingAs, setViewAsUserId } = useRbac();
-  const { data: settings } = useSettings();
   const { theme, toggleTheme } = useTheme();
   const queryClient = useQueryClient();
   const location = useLocation();
@@ -104,6 +88,7 @@ export function AppShell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [goToOpen, setGoToOpen] = useState(false);
   const [goToQuery, setGoToQuery] = useState('');
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -145,79 +130,67 @@ export function AppShell() {
     navigateWithTransition(navigate, to);
   };
 
-  const useGroupedNav = Boolean(settings?.v22_features?.grouped_nav);
-  const tallyMode = Boolean(settings?.v22_features?.tally_mode);
-  const hrEnabled = Boolean(settings?.v22_features?.hr_module || settings?.v22_features?.payroll_module);
+  const canLeads = hasAreaPermission(effective, effectiveRole, 'leads', 'view');
+  const canClients = hasAreaPermission(effective, effectiveRole, 'clients', 'view');
+  const canReports = hasAreaPermission(effective, effectiveRole, 'reports', 'view');
+  const canSettings = hasAreaPermission(effective, effectiveRole, 'settings', 'view');
+  const canHr =
+    hasAreaPermission(effective, effectiveRole, 'hr_employees', 'view') ||
+    hasAreaPermission(effective, effectiveRole, 'hr_attendance_leave', 'view');
 
-  const visibleNavItems = useGroupedNav
-    ? [
-        { to: '/today', label: 'Today', icon: CalendarCheck, show: true },
-        {
-          to: '/leads',
-          label: 'Sales',
-          icon: TrendingUp,
-          show:
-            hasAreaPermission(effective, effectiveRole, 'leads', 'view') ||
-            hasAreaPermission(effective, effectiveRole, 'clients', 'view'),
-        },
-        {
-          to: '/projects',
-          label: 'Projects',
-          icon: Briefcase,
-          show: hasAreaPermission(effective, effectiveRole, 'projects', 'view'),
-        },
-        {
-          to: '/orders',
-          label: 'Purchases',
-          icon: ShoppingBag,
-          show:
-            hasAreaPermission(effective, effectiveRole, 'vendors_products', 'view') ||
-            hasAreaPermission(effective, effectiveRole, 'purchase_orders', 'view'),
-        },
-        {
-          to: '/accounts',
-          label: 'Accounts',
-          icon: Landmark,
-          show: hasAreaPermission(effective, effectiveRole, 'accounts', 'view'),
-        },
-        {
-          to: '/hr',
-          label: 'HR',
-          icon: UsersRound,
-          show:
-            hrEnabled &&
-            (hasAreaPermission(effective, effectiveRole, 'hr_employees', 'view') ||
-              hasAreaPermission(effective, effectiveRole, 'hr_attendance_leave', 'view')),
-        },
-        {
-          to: '/reports',
-          label: 'More',
-          icon: LayoutGrid,
-          show:
-            hasAreaPermission(effective, effectiveRole, 'reports', 'view') ||
-            hasAreaPermission(effective, effectiveRole, 'settings', 'view'),
-        },
-      ].filter((item) => item.show)
-    : NAV_ITEMS.filter((item) => {
-        const role = effectiveRole ?? profile?.role;
-        if (!role) return item.to === '/today';
-        if (effective?.permissions && Object.keys(effective.permissions).length > 0) {
-          if (item.to === '/today') return true;
-          if (item.to === '/leads') return hasAreaPermission(effective, role, 'leads', 'view');
-          if (item.to === '/projects') return hasAreaPermission(effective, role, 'projects', 'view');
-          if (item.to === '/clients') return hasAreaPermission(effective, role, 'clients', 'view');
-          if (item.to === '/orders') {
-            return (
-              hasAreaPermission(effective, role, 'vendors_products', 'view') ||
-              hasAreaPermission(effective, role, 'purchase_orders', 'view')
-            );
-          }
-          if (item.to === '/reports') return hasAreaPermission(effective, role, 'reports', 'view');
-          if (item.to === '/settings') return hasAreaPermission(effective, role, 'settings', 'view');
-        }
-        const allowed = ROLE_BY_ROUTE.get(item.to);
-        return allowed ? allowed.includes(role) : false;
-      });
+  const visibleNavItems = [
+    { to: '/today', label: 'Today', icon: CalendarCheck, show: true, children: undefined },
+    {
+      to: canLeads ? '/leads' : '/clients',
+      label: 'Sales',
+      icon: TrendingUp,
+      show: canLeads || canClients,
+      children: [
+        ...(canLeads ? [{ to: '/leads', label: 'Leads', icon: Users }] : []),
+        ...(canClients ? [{ to: '/clients', label: 'Clients', icon: UserSquare2 }] : []),
+      ],
+    },
+    {
+      to: '/projects',
+      label: 'Projects',
+      icon: Briefcase,
+      show: hasAreaPermission(effective, effectiveRole, 'projects', 'view'),
+      children: undefined,
+    },
+    {
+      to: '/orders',
+      label: 'Purchases',
+      icon: ShoppingBag,
+      show:
+        hasAreaPermission(effective, effectiveRole, 'vendors_products', 'view') ||
+        hasAreaPermission(effective, effectiveRole, 'purchase_orders', 'view'),
+      children: undefined,
+    },
+    {
+      to: '/accounts',
+      label: 'Accounts',
+      icon: Landmark,
+      show: hasAreaPermission(effective, effectiveRole, 'accounts', 'view'),
+      children: undefined,
+    },
+    {
+      to: '/hr',
+      label: 'HR',
+      icon: UsersRound,
+      show: canHr,
+      children: undefined,
+    },
+    {
+      to: canReports ? '/reports' : '/settings',
+      label: 'More',
+      icon: LayoutGrid,
+      show: canReports || canSettings,
+      children: [
+        ...(canReports ? [{ to: '/reports', label: 'Reports', icon: BarChart3 }] : []),
+        ...(canSettings ? [{ to: '/settings', label: 'Settings', icon: Settings }] : []),
+      ],
+    },
+  ].filter((item) => item.show);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -226,7 +199,7 @@ export function AppShell() {
         setSearchOpen(true);
         return;
       }
-      if (e.altKey && e.key.toLowerCase() === 'g' && (tallyMode || useGroupedNav)) {
+      if (e.altKey && e.key.toLowerCase() === 'g') {
         e.preventDefault();
         setGoToQuery('');
         setGoToOpen(true);
@@ -242,21 +215,25 @@ export function AppShell() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [tallyMode, useGroupedNav]);
+  }, []);
 
   const goToTargets = [
     { label: 'Today Dashboard', path: '/today' },
-    { label: 'Leads Pipeline', path: '/leads' },
-    { label: 'Projects', path: '/projects' },
-    { label: 'Clients', path: '/clients' },
-    { label: 'Orders & Catalog', path: '/orders' },
-    ...(hrEnabled ? [{ label: 'HR, Payroll, Reviews & Hiring', path: '/hr' }] : []),
-    { label: 'Accounts — Day Book & Vouchers', path: '/accounts?tab=vouchers' },
-    { label: 'Accounts — Trial Balance & Ledgers', path: '/accounts?tab=tb' },
-    { label: 'Accounts — Vendor Bills', path: '/accounts?tab=bills' },
-    { label: 'Accounts — P&L & Balance Sheet', path: '/accounts?tab=statements' },
-    { label: 'Reports & Analytics', path: '/reports' },
-    { label: 'Settings & Roles', path: '/settings' },
+    ...(canLeads ? [{ label: 'Leads Pipeline', path: '/leads' }] : []),
+    ...(canClients ? [{ label: 'Clients 360°', path: '/clients' }] : []),
+    { label: 'Projects & Designer Rooms', path: '/projects' },
+    { label: 'Purchases & Vendors', path: '/orders' },
+    ...(canHr ? [{ label: 'HR, Payroll, Reviews & Hiring', path: '/hr' }] : []),
+    ...(hasAreaPermission(effective, effectiveRole, 'accounts', 'view')
+      ? [
+          { label: 'Accounts — Day Book & Vouchers', path: '/accounts?tab=vouchers' },
+          { label: 'Accounts — Trial Balance & Ledgers', path: '/accounts?tab=tb' },
+          { label: 'Accounts — Vendor Bills', path: '/accounts?tab=bills' },
+          { label: 'Accounts — P&L & Balance Sheet', path: '/accounts?tab=statements' },
+        ]
+      : []),
+    ...(canReports ? [{ label: 'Reports & Analytics', path: '/reports' }] : []),
+    ...(canSettings ? [{ label: 'Settings & Roles', path: '/settings' }] : []),
   ].filter((t) =>
     goToQuery.trim()
       ? t.label.toLowerCase().includes(goToQuery.trim().toLowerCase()) ||
@@ -309,34 +286,70 @@ export function AppShell() {
           </div>
 
           <nav className="space-y-1">
-            {visibleNavItems.map(({ to, label, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                title={sidebarCollapsed ? label : undefined}
-                aria-label={label}
-                onMouseEnter={() => prefetchRoute(to)}
-                onFocus={() => prefetchRoute(to)}
-                onTouchStart={() => prefetchRoute(to)}
-                onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                  e.preventDefault();
-                  navigateWithTransition(navigate, to);
-                }}
-                className={({ isActive }) =>
-                  cn(
-                    'flex min-h-[44px] items-center rounded-full text-[15px] font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    sidebarCollapsed ? 'mx-auto h-11 w-11 justify-center p-0' : 'gap-3 px-3.5 py-2',
-                    isActive
-                      ? 'bg-primary text-primary-foreground font-semibold shadow-sm'
-                      : 'text-foreground/75 hover:bg-card hover:text-foreground'
-                  )
-                }
-              >
-                <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                {!sidebarCollapsed && <span className="truncate">{label}</span>}
-              </NavLink>
-            ))}
+            {visibleNavItems.map(({ to, label, icon: Icon, children }) => {
+              const hasVisibleSublinks = !sidebarCollapsed && Boolean(children && children.length > 0);
+              const parentActive = isNavActive(location.pathname, to, sidebarCollapsed);
+              return (
+                <div key={label} className="space-y-0.5">
+                  <NavLink
+                    to={to}
+                    title={sidebarCollapsed ? label : undefined}
+                    aria-label={label}
+                    onMouseEnter={() => prefetchRoute(to)}
+                    onFocus={() => prefetchRoute(to)}
+                    onTouchStart={() => prefetchRoute(to)}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                      e.preventDefault();
+                      navigateWithTransition(navigate, to);
+                    }}
+                    className={cn(
+                      'flex min-h-[44px] items-center rounded-full text-[15px] font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      sidebarCollapsed ? 'mx-auto h-11 w-11 justify-center p-0' : 'gap-3 px-3.5 py-2',
+                      parentActive && !hasVisibleSublinks
+                        ? 'bg-primary text-primary-foreground font-semibold shadow-sm'
+                        : parentActive
+                          ? 'bg-secondary text-foreground font-semibold'
+                          : 'text-foreground/75 hover:bg-card hover:text-foreground'
+                    )}
+                  >
+                    <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    {!sidebarCollapsed && <span className="truncate">{label}</span>}
+                  </NavLink>
+
+                  {hasVisibleSublinks && children && (
+                    <div className="ml-5 space-y-0.5 border-l border-border pl-3">
+                      {children.map(({ to: subTo, label: subLabel, icon: SubIcon }) => {
+                        const subActive =
+                          location.pathname === subTo || location.pathname.startsWith(`${subTo}/`);
+                        return (
+                          <NavLink
+                            key={subTo}
+                            to={subTo}
+                            onMouseEnter={() => prefetchRoute(subTo)}
+                            onFocus={() => prefetchRoute(subTo)}
+                            onClick={(e) => {
+                              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                              e.preventDefault();
+                              navigateWithTransition(navigate, subTo);
+                            }}
+                            className={cn(
+                              'flex min-h-[38px] items-center gap-2.5 rounded-full px-3 py-1.5 text-[14px] transition-colors',
+                              subActive
+                                ? 'bg-primary text-primary-foreground font-semibold shadow-sm'
+                                : 'text-muted-foreground hover:bg-card hover:text-foreground'
+                            )}
+                          >
+                            <SubIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{subLabel}</span>
+                          </NavLink>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </nav>
         </div>
 
@@ -513,16 +526,20 @@ export function AppShell() {
         style={{ gridTemplateColumns: `repeat(${visibleNavItems.length}, minmax(0, 1fr))` }}
       >
         {visibleNavItems.map(({ to, label, icon: Icon }) => {
-          const active = isNavActive(location.pathname, to, useGroupedNav);
+          const active = isNavActive(location.pathname, to, true);
           return (
             <NavLink
-              key={to}
+              key={label}
               to={to}
               onTouchStart={() => prefetchRoute(to)}
               onFocus={() => prefetchRoute(to)}
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                 e.preventDefault();
+                if (label === 'More') {
+                  setMobileMoreOpen(true);
+                  return;
+                }
                 navigateSavingScroll(to);
               }}
               className={cn(
@@ -603,6 +620,67 @@ export function AppShell() {
           <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
         </Suspense>
       )}
+
+      <Modal
+        open={mobileMoreOpen}
+        onClose={() => setMobileMoreOpen(false)}
+        title="Studio Directory"
+        description="Jump directly to any workspace."
+      >
+        <div className="grid grid-cols-2 gap-2.5">
+          {canClients && (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-[48px] justify-start gap-2"
+              onClick={() => {
+                setMobileMoreOpen(false);
+                navigateSavingScroll('/clients');
+              }}
+            >
+              <UserSquare2 className="h-4 w-4 text-primary" /> Clients 360°
+            </Button>
+          )}
+          {canReports && (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-[48px] justify-start gap-2"
+              onClick={() => {
+                setMobileMoreOpen(false);
+                navigateSavingScroll('/reports');
+              }}
+            >
+              <BarChart3 className="h-4 w-4 text-primary" /> Reports
+            </Button>
+          )}
+          {canSettings && (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-[48px] justify-start gap-2"
+              onClick={() => {
+                setMobileMoreOpen(false);
+                navigateSavingScroll('/settings');
+              }}
+            >
+              <Settings className="h-4 w-4 text-primary" /> Settings &amp; Roles
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-[48px] justify-start gap-2"
+            onClick={() => {
+              setMobileMoreOpen(false);
+              setGoToQuery('');
+              setGoToOpen(true);
+            }}
+          >
+            <Search className="h-4 w-4 text-primary" /> Quick Jump
+          </Button>
+        </div>
+      </Modal>
 
       <Modal
         open={goToOpen}

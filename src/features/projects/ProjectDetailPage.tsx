@@ -311,7 +311,7 @@ export function ProjectDetailPage() {
   const role = profile?.role;
   const canSeeMoney = role === 'owner' || role === 'manager';
   const isSiteEngineer = role === 'site_engineer';
-  const designerWorkspaceEnabled = Boolean(settings?.v22_features?.designer_workspace);
+  const designerWorkspaceEnabled = true;
 
   const visibleTabs = TABS.filter((t) => {
     if (canSeeMoney) return true;

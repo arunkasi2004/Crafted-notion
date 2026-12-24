@@ -17,9 +17,9 @@
    - **Mobile:** Tap your **initial avatar** in the top-right header → **Appearance**.
 
 ### Navigation Layout
-- **Desktop:** Collapsible left sidebar with up to 7 main sections (`Today`, `Leads`, `Projects`, `Clients`, `Orders`, `Reports`, `Settings`).
-- **Mobile:** Bottom tab bar with active tab pill + top header showing your current screen, Search, Notifications, and Account sheet. Pull down on any screen to refresh data.
-- **Global Search:** Press **`/`** or **`Ctrl + K`** (**`Cmd + K`** on Mac), or tap the search icon on mobile to search across Leads, Clients, Projects, Products, and Proposals.
+- **Desktop:** Collapsible left sidebar with 7 main workspace groups so every page is reachable directly without toggles: **Today**, **Sales** (`Leads`, `Clients`), **Projects**, **Purchases**, **Accounts**, **HR**, and **More** (`Reports`, `Settings`).
+- **Mobile:** Bottom tab bar with active tab pill (tapping **More** opens a quick directory sheet for **Clients 360°**, **Reports**, **Settings & Roles**, and **Quick Jump**) + sticky top header showing your screen, Search, Notifications, and Account sheet. Pull down on any screen to refresh data.
+- **Global Search & Quick Jump:** Press **`/`** or **`Ctrl + K`** (**`Cmd + K`** on Mac) to search records, or press **`Alt + G`** to jump straight to any module or Accounts view.
 
 ---
 
@@ -29,10 +29,14 @@ Security and visibility are enforced in the database:
 
 | Role | Access Scope | Financial / Pricing Visibility |
 | :--- | :--- | :--- |
-| **Owner** | Full studio access (`Today`, `Leads`, `Projects`, `Clients`, `Orders`, `Reports`, `Settings`), team invites, audit log, backups/exports. | Full budgets, trade costs, margins, invoices, revenue. |
-| **Manager** | Studio-wide `Today`, all `Leads` (can reassign), `Projects`, `Clients`, `Orders`, `Reports`. No `Settings`. | Full budgets, trade costs, margins, invoices, revenue. |
-| **Designer** | `Today`, assigned/shared `Leads`, assigned `Projects` (`Overview`, `Rooms`, `Boards`, `Orders`, `Schedule`, `Changes`, `Files`), `Clients`, `Orders` (non-money specs), `Reports` (own conversion stats). | **Zero money access** (trade costs, retail prices, budgets, proposals, and invoices are hidden). |
-| **Site Engineer** | `Today` (incl. due deliveries) and assigned `Projects` (`Overview`, `Rooms`, `Boards`, `Schedule`, `Changes` requests, `Files`). | **Zero money access** (`Proposals`, `Orders`, `Invoices`, budgets, and reports are hidden). |
+| **Owner** | Full studio access across **Today**, **Sales**, **Projects**, **Purchases**, **Accounts**, **HR**, and **More** (**Reports**, **Settings & Roles**), backups/exports, and audit log. | Full budgets, trade costs, margins, salaries, bank details, and statements. |
+| **Manager** | Studio-wide **Today**, **Sales**, **Projects**, **Purchases**, **Accounts**, **HR** approvals/reviews, and **Reports** (no **Settings** or audit log). | Full budgets, trade costs, margins, invoices, and revenue. |
+| **Designer** | **Today**, assigned/shared **Leads** & **Clients**, assigned **Projects** (incl. Room-First Designer Workspace & Proposals), **Purchases** (non-cost specs), **HR** (own file, leave, claims, payslips, acknowledged reviews), and **Reports**. | Retail prices & client proposals; zero trade costs or studio accounts. |
+| **Site Engineer** | **Today**, assigned **Projects** (Rooms, Boards, Schedule, Site Ops, Files), and **HR** (own file, attendance, leave, claims). | Zero money access (`Proposals`, `Orders`, `Invoices`, `Accounts`, and budgets are hidden). |
+| **Accountant** | **Today**, **Accounts** (Vouchers, Bills, Reconciliation, Statements, Tally XML), **HR** (Payroll review/post, claims payout, attendance view), and **Reports**. | Full financial books, GST, vendor bills, and payroll accounting. |
+| **HR** | **Today** and **HR** (`People`, `Attendance`, `Leave`, `Claims`, `Payroll` prep, `Reviews`, `Hiring`), plus team invites. | Payroll preparation & employee files (per configured Role Matrix). |
+
+*(All permissions are customizable by the Owner under **Settings → Role & Permission Matrix**, including copy/custom roles, rupee approval limits, and time-boxed role assignments.)*
 
 ---
 
@@ -191,3 +195,29 @@ Crafted Notion never permanently destroys business history by accident:
 
 - Open any **Client** (`/clients/:id`) to view their live **Health Badge** (`Good`, `Watch`, `At risk`), log **Touchpoints**, record **Collection Promises** (Owner/Manager), and copy/revoke client **Status Portal (`/s/:token`)** or **Handover Survey (`/f/:token`)** links.
 - **Sales Targets & Weighted Forecast:** View target attainment and stage-weighted pipeline forecast on **Today** and **Reports** (plus account-driven Project Profitability for Owners/Managers).
+
+---
+
+## 17. Tally Mode & Keyboard Shortcuts (`/accounts`)
+
+- **Voucher Hotkeys & Clickable Bar:** Switch vouchers instantly via keyboard or the top bar: `F2` Date, `F4` Contra, `F5` Payment, `F6` Receipt, `F7` Journal, `F8` Sales, `F9` Purchase, `Alt+F5` Debit Note, `Alt+F6` Credit Note, `Ctrl+A` Accept & Post, and `Esc` Clear (with unsaved-draft confirmation).
+- **Inline Ledger (`Alt+C`) & Quick Jump (`Alt+G`):** Create a new Chart of Accounts ledger without losing open voucher lines, or press `Alt+G` anywhere in the app to jump straight to any module or Accounts tab.
+- **Tally XML & Opening Balances:** Click **Tally XML** on Day Book to download Tally Prime `ENVELOPE` XML for posted vouchers, or use **Import Opening Balances** on **Trial Balance & Ledgers** to upload a CSV/Excel export (`Code, Opening Balance, Side`).
+
+---
+
+## 18. Designer Room-First Workspace (`Projects → Room Workspace & Boards`)
+
+- **4 Mobile Site Buttons:** Tap **Photo**, **Measure**, **Snag**, or **Note** at the top of any project to upload compressed site photos, measure rooms in feet/inches, log finish snags, or record client walkthrough notes cleanly from a phone.
+- **Visual Room Cards & Palette Templates:** Click **Apply Palette Template** on any room card to generate a Mood Board pre-loaded with studio swatches and item lists.
+- **Zero-Retype Selection Flows:** On **Boards**, select approved products and click **Push to Draft BOQ**, **Push to Draft Proposal**, or (with PO permission) **Create Draft PO** without retyping SKUs, quantities, or pricing.
+
+---
+
+## 19. HR, Attendance, Leave, Claims, Payroll, Reviews & Hiring (`/hr`)
+
+- **People, Checklists & Documents:** Auto-synced employee directory (plus non-login site staff), onboarding/exit checklists, issued assets, and uploaded IDs (Aadhaar masked to last 4 digits only).
+- **Attendance, Shifts, Leave & Holidays:** Live register linked to the top-bar check-in control, shift grace times, holiday calendar, leave balances, and self-approval-blocked leave requests (approvals also appear in **Today → Approvals Inbox**).
+- **Expense Claims:** Staff submit compressed receipts (`WebP`); Managers/Owners approve within limits, and Accounts posts balanced payment vouchers in one click (`Pay & Post Voucher`).
+- **Payroll & Effective-Dated Statutory Rules:** Configure salary structures, masked bank details (`pan_last4`), advances, and effective-dated `PF / ESI / PT / TDS / LWF` rules (`statutory_settings`, off until verified by your accountant), then run `Draft → Reviewed → Approved → Locked` monthly payroll, clear `Accrued Labour` without double-counting project timers, export the Bank Payment Sheet CSV, and download individual **Payslip PDFs**.
+- **Reviews & Hiring:** Manage performance review cycles (self-review blocked; employees acknowledge `Shared` reviews) and track job openings + candidates through **Hire → Onboard**.

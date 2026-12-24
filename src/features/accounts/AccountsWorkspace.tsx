@@ -88,7 +88,7 @@ export function AccountsWorkspace() {
   const postFromEvent = usePostFromEvent();
   const importOpeningBalances = useImportOpeningBalances();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tallyMode = Boolean(settings?.v22_features?.tally_mode);
+  const tallyMode = true;
 
   const initialTab = (searchParams.get('tab') as AccountsTab | null) ?? 'vouchers';
   const [tab, setTab] = useState<AccountsTab>(

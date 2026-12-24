@@ -7,9 +7,7 @@ import {
   Landmark,
   Lock,
   Plus,
-  ShieldAlert,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,10 +15,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
-import { useAuth } from '@/features/auth/authContext';
 import type { EmployeeRow } from '@/features/hr/schemas';
 import { useRbac } from '@/features/rbac/rbacContextDef';
-import { useSettings } from '@/features/settings/hooks';
 import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency } from '@/lib/format';
 import { usePayrollData, usePayrollMutations } from './hooks';
@@ -40,10 +36,7 @@ export function PayrollPanel({
   currency: string;
   companyName: string;
 }) {
-  const { profile } = useAuth();
   const { can } = useRbac();
-  const { data: settings } = useSettings();
-  const payrollEnabled = Boolean(settings?.v22_features?.payroll_module);
 
   const [selectedRunId, setSelectedRunId] = useState('');
   const {
@@ -131,32 +124,6 @@ export function PayrollPanel({
 
   const canEditPayroll = can('hr_payroll', 'edit');
   const canApprovePayroll = can('hr_payroll', 'approve');
-
-  if (!payrollEnabled) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5 text-primary" />
-            <span>Payroll Switched Off Until Confirmed</span>
-          </CardTitle>
-          <CardDescription>
-            Per Section 26.8, Payroll stays switched off in Settings until your studio accountant validates statutory rates and sample calculations.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">
-            Effective-dated statutory rules, monthly payroll runs, bank sheets, and payslips are ready once enabled.
-          </p>
-          {profile?.role === 'owner' && (
-            <Link to="/settings">
-              <Button size="sm">Enable in Settings</Button>
-            </Link>
-          )}
-        </CardContent>
-      </Card>
-    );
-  }
 
   const handleSaveStructure = async (e: React.FormEvent) => {
     e.preventDefault();
