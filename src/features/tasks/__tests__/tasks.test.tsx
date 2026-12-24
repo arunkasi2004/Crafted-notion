@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '@/features/auth/authContext';
 import { ProjectMembersCard } from '@/features/projects/ProjectMembersCard';
 import type { ProjectRow } from '@/features/projects/schemas';
+import { MemoryRouter } from 'react-router-dom';
 import { TaskFormModal } from '@/features/tasks/TaskFormModal';
+import { TaskKanbanBoard } from '@/features/tasks/TaskKanbanBoard';
 import { supabase, type ProfileRow } from '@/lib/supabase';
 
 describe('ProjectMembersCard Add & Remove Members', () => {
@@ -213,5 +215,108 @@ describe('TaskFormModal Submit & Reset Stability', () => {
 
     expect(onClose).toHaveBeenCalled();
     fromSpy.mockRestore();
+  });
+});
+
+describe('TaskKanbanBoard Layout & Timer Visibility', () => {
+  it('renders To do, Doing, and Done tasks simultaneously with live timers on Kanban cards', () => {
+    const startTimer = vi.fn();
+    render(
+      <MemoryRouter>
+        <TaskKanbanBoard
+          tasks={[
+            {
+              id: 't-1',
+              project_id: null,
+              room_id: null,
+              site_visit_id: null,
+              title: 'Draft lighting layout',
+              description: null,
+              kind: 'task',
+              priority: 'High',
+              assignee_profile_id: 'u-1',
+              assignee_employee_id: null,
+              contractor_id: null,
+              assigned_by: 'u-1',
+              assigned_at: null,
+              due_at: null,
+              scheduled_start: null,
+              scheduled_end: null,
+              started_at: null,
+              completed_at: null,
+              completed_by: null,
+              completion_notes: null,
+              checklist: [],
+              status: 'To do',
+              created_by: 'u-1',
+              created_at: '2026-01-01T00:00:00Z',
+            },
+            {
+              id: 't-2',
+              project_id: null,
+              room_id: null,
+              site_visit_id: null,
+              title: 'Finalise hardware schedule',
+              description: null,
+              kind: 'task',
+              priority: 'Medium',
+              assignee_profile_id: 'u-1',
+              assignee_employee_id: null,
+              contractor_id: null,
+              assigned_by: 'u-1',
+              assigned_at: null,
+              due_at: null,
+              scheduled_start: null,
+              scheduled_end: null,
+              started_at: null,
+              completed_at: '2026-01-02T00:00:00Z',
+              completed_by: 'u-1',
+              completion_notes: 'Signed off',
+              checklist: [],
+              status: 'Done',
+              created_by: 'u-1',
+              created_at: '2026-01-01T00:00:00Z',
+            },
+          ]}
+          entries={[
+            {
+              id: 'e-1',
+              task_id: 't-1',
+              project_id: null,
+              user_id: 'u-1',
+              started_at: '2026-01-01T10:00:00Z',
+              stopped_at: '2026-01-01T10:05:00Z',
+              duration_seconds: 300,
+              hourly_rate: 0,
+              labour_cost: 0,
+              notes: null,
+            },
+          ]}
+          currentUserId="u-1"
+          projectMap={new Map()}
+          teamMap={new Map([['u-1', 'Arun A']])}
+          contMap={new Map()}
+          tz="Asia/Kolkata"
+          tickMs={Date.now()}
+          canManageTask={() => true}
+          onStatusChange={vi.fn()}
+          onOpenCompleteModal={vi.fn()}
+          onToggleChecklistItem={vi.fn()}
+          onStartTimer={startTimer}
+          onStopTimer={vi.fn()}
+          onEdit={vi.fn()}
+          onArchive={vi.fn()}
+          onQuickAddInColumn={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Draft lighting layout')).toBeTruthy();
+    expect(screen.getByText('Finalise hardware schedule')).toBeTruthy();
+    expect(screen.getByText('0h 05m 00s')).toBeTruthy();
+    expect(screen.getByText('0h 00m 00s')).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Start timer/i })[0]);
+    expect(startTimer).toHaveBeenCalledTimes(1);
   });
 });

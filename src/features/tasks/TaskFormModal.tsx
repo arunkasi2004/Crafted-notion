@@ -35,6 +35,7 @@ interface TaskFormModalProps {
   lockedProjectId?: string;
   lockedProjectRooms?: RoomRow[];
   defaultAssigneeId?: string;
+  defaultStatus?: import('@/features/schedule/schemas').TaskStatus;
   onSaved?: (assigneeProfileId: string | null) => void;
 }
 
@@ -45,6 +46,7 @@ export function TaskFormModal({
   lockedProjectId,
   lockedProjectRooms,
   defaultAssigneeId,
+  defaultStatus = 'To do',
   onSaved,
 }: TaskFormModalProps) {
   const { user, profile } = useAuth();
@@ -223,6 +225,7 @@ export function TaskFormModal({
         ? await supabase.from('tasks').update(payload).eq('id', editingTask.id)
         : await supabase.from('tasks').insert({
             ...payload,
+            status: defaultStatus,
             created_by: user?.id ?? null,
           });
 

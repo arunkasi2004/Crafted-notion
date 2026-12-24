@@ -103,9 +103,12 @@ export function TaskCard({
             </Badge>
             {isOverdue && <Badge>Overdue</Badge>}
             <Badge variant="outline">{task.kind}</Badge>
-            <Badge variant="neutral">
+            <Badge
+              variant={activeTimerEntry ? 'default' : 'neutral'}
+              className={activeTimerEntry ? 'animate-pulse' : undefined}
+            >
               <Clock className="mr-1 h-3.5 w-3.5" />
-              {formatSecondsHms(loggedSec + runningSec)}
+              <span className="tabular-nums">{formatSecondsHms(loggedSec + runningSec)}</span>
             </Badge>
           </div>
 
@@ -179,16 +182,16 @@ export function TaskCard({
             <Button
               type="button"
               size="sm"
-              variant="secondary"
+              variant="destructive"
               onClick={() => onStopTimer(activeTimerEntry.id)}
             >
               <Square className="h-4 w-4" />
-              <span>Stop</span>
+              <span>Stop timer</span>
             </Button>
           ) : (
             <Button type="button" size="sm" variant="outline" onClick={onStartTimer}>
               <Play className="h-4 w-4" />
-              <span>Timer</span>
+              <span>Start timer</span>
             </Button>
           )}
 

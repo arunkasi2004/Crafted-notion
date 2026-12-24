@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   CheckSquare,
+  Clock,
   Download,
   Kanban,
   List,
@@ -12,7 +13,7 @@ import {
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -28,8 +29,8 @@ import {
   useUpdateTaskStatus,
 } from '@/features/schedule/hooks';
 import {
+  formatSecondsHms,
   TASK_PRIORITIES,
-  TASK_STATUSES,
   type TaskPriority,
   type TaskRow,
   type TaskStatus,
@@ -42,9 +43,16 @@ import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { CompleteTaskModal } from './CompleteTaskModal';
 import { TaskCard } from './TaskCard';
 import { TaskFormModal } from './TaskFormModal';
+import { TaskKanbanBoard } from './TaskKanbanBoard';
 
 type ScopeTab = 'my' | 'assigned_by_me' | 'all';
-type StatusFilter = 'open' | 'all' | 'overdue' | TaskStatus;
+type StatusFilter = 'all' | 'open' | 'overdue' | TaskStatus;
+
+const STATUS_ORDER: Record<TaskStatus, number> = {
+  Doing: 0,
+  'To do': 1,
+  Done: 2,
+};
 
 export function TasksPage() {
   const { user, profile } = useAuth();
@@ -59,8 +67,9 @@ export function TasksPage() {
     can('schedule', 'edit');
 
   const [scope, setScope] = useState<ScopeTab>('my');
-  const [viewMode, setViewMode] = useState<'list' | 'board'>('list');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('open');
+  const [viewMode, setViewMode] = useState<'board' | 'list'>('board');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [overdueOnly, setOverdueOnly] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState<'all' | TaskPriority>('all');
   const [projectFilter, setProjectFilter] = useState<'all' | 'general' | string>('all');
   const [assigneeFilter, setAssigneeFilter] = useState<'all' | string>('all');
@@ -68,6 +77,7 @@ export function TasksPage() {
   const debouncedSearch = useDebouncedValue(search, 150);
 
   const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [defaultModalStatus, setDefaultModalStatus] = useState<TaskStatus>('To do');
   const [editingTask, setEditingTask] = useState<TaskRow | null>(null);
   const [completingTask, setCompletingTask] = useState<TaskRow | null>(null);
   const [tick, setTick] = useState(Date.now());
@@ -97,6 +107,7 @@ export function TasksPage() {
   useEffect(() => {
     if (highlightedTaskId && tasks.some((t) => t.id === highlightedTaskId)) {
       setStatusFilter('all');
+      setOverdueOnly(false);
       const target = tasks.find((t) => t.id === highlightedTaskId);
       if (target && target.assignee_profile_id !== user?.id && isStudioManager) {
         setScope('all');
@@ -118,6 +129,16 @@ export function TasksPage() {
 
   const summary = useMemo(() => {
     const now = tick;
+    const scopeTaskIds = new Set(scopedTasks.map((t) => t.id));
+    const loggedSeconds = entries
+      .filter((e) => scopeTaskIds.has(e.task_id))
+      .reduce((sum, e) => {
+        if (!e.stopped_at && e.user_id === user?.id) {
+          return sum + Math.max(0, Math.floor((tick - new Date(e.started_at).getTime()) / 1000));
+        }
+        return sum + Number(e.duration_seconds ?? 0);
+      }, 0);
+
     return {
       todo: scopedTasks.filter((t) => t.status === 'To do').length,
       doing: scopedTasks.filter((t) => t.status === 'Doing').length,
@@ -125,51 +146,59 @@ export function TasksPage() {
         (t) => t.status !== 'Done' && t.due_at && new Date(t.due_at).getTime() < now
       ).length,
       done: scopedTasks.filter((t) => t.status === 'Done').length,
+      loggedSeconds,
     };
-  }, [scopedTasks, tick]);
+  }, [scopedTasks, entries, tick, user?.id]);
 
   const filteredTasks = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
-    return scopedTasks.filter((t) => {
-      if (statusFilter === 'open' && t.status === 'Done') return false;
-      if (
-        statusFilter === 'overdue' &&
-        !(t.status !== 'Done' && t.due_at && new Date(t.due_at).getTime() < tick)
-      ) {
-        return false;
-      }
-      if (
-        statusFilter !== 'open' &&
-        statusFilter !== 'all' &&
-        statusFilter !== 'overdue' &&
-        t.status !== statusFilter
-      ) {
-        return false;
-      }
-      if (priorityFilter !== 'all' && (t.priority ?? 'Medium') !== priorityFilter) return false;
-      if (projectFilter === 'general' && t.project_id !== null) return false;
-      if (
-        projectFilter !== 'all' &&
-        projectFilter !== 'general' &&
-        t.project_id !== projectFilter
-      ) {
-        return false;
-      }
-      if (assigneeFilter !== 'all' && t.assignee_profile_id !== assigneeFilter) return false;
+    return scopedTasks
+      .filter((t) => {
+        const isTaskOverdue = Boolean(
+          t.status !== 'Done' && t.due_at && new Date(t.due_at).getTime() < tick
+        );
+        if (overdueOnly && !isTaskOverdue) return false;
 
-      if (!q) return true;
-      const projName = t.project_id ? projectMap.get(t.project_id) ?? '' : 'General Studio Task';
-      const assignee =
-        contMap.get(t.contractor_id ?? '') ?? teamMap.get(t.assignee_profile_id ?? '') ?? '';
-      return (
-        t.title.toLowerCase().includes(q) ||
-        (t.description ?? '').toLowerCase().includes(q) ||
-        projName.toLowerCase().includes(q) ||
-        assignee.toLowerCase().includes(q)
-      );
-    });
+        if (viewMode === 'list') {
+          if (statusFilter === 'open' && t.status === 'Done') return false;
+          if (statusFilter === 'overdue' && !isTaskOverdue) return false;
+          if (
+            statusFilter !== 'open' &&
+            statusFilter !== 'all' &&
+            statusFilter !== 'overdue' &&
+            t.status !== statusFilter
+          ) {
+            return false;
+          }
+        }
+
+        if (priorityFilter !== 'all' && (t.priority ?? 'Medium') !== priorityFilter) return false;
+        if (projectFilter === 'general' && t.project_id !== null) return false;
+        if (
+          projectFilter !== 'all' &&
+          projectFilter !== 'general' &&
+          t.project_id !== projectFilter
+        ) {
+          return false;
+        }
+        if (assigneeFilter !== 'all' && t.assignee_profile_id !== assigneeFilter) return false;
+
+        if (!q) return true;
+        const projName = t.project_id ? projectMap.get(t.project_id) ?? '' : 'General Studio Task';
+        const assignee =
+          contMap.get(t.contractor_id ?? '') ?? teamMap.get(t.assignee_profile_id ?? '') ?? '';
+        return (
+          t.title.toLowerCase().includes(q) ||
+          (t.description ?? '').toLowerCase().includes(q) ||
+          projName.toLowerCase().includes(q) ||
+          assignee.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
   }, [
     scopedTasks,
+    viewMode,
+    overdueOnly,
     statusFilter,
     priorityFilter,
     projectFilter,
@@ -223,18 +252,34 @@ export function TasksPage() {
     updateChecklist.mutate({ id: task.id, checklist: next });
   };
 
+  const openAssignModal = (status: TaskStatus = 'To do') => {
+    setEditingTask(null);
+    setDefaultModalStatus(status);
+    setTaskModalOpen(true);
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Employee Tasks</h1>
-          <p className="text-base text-muted-foreground">
-            Assign tasks to team members, track checklists and time, and complete deliverables.
+          <p className="text-sm text-muted-foreground">
+            Assign tasks, drag across Kanban stages, track live timers, and complete deliverables.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-sm">
+            <Clock
+              className={`h-4 w-4 ${runningEntry ? 'text-primary animate-pulse' : 'text-muted-foreground'}`}
+            />
+            <span className="text-muted-foreground">Logged:</span>
+            <strong className="tabular-nums text-foreground">
+              {formatSecondsHms(summary.loggedSeconds)}
+            </strong>
+          </div>
+
           <Button
             type="button"
             variant="outline"
@@ -273,119 +318,93 @@ export function TasksPage() {
             <Download className="h-4 w-4" />
             <span>Export CSV</span>
           </Button>
-          <Button
-            type="button"
-            onClick={() => {
-              setEditingTask(null);
-              setTaskModalOpen(true);
-            }}
-          >
+          <Button type="button" onClick={() => openAssignModal('To do')}>
             <Plus className="h-4 w-4" />
             <span>Assign task</span>
           </Button>
         </div>
       </div>
 
-      {/* Summary Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>To do</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">{summary.todo}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>In progress</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">{summary.doing}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card className={summary.overdue > 0 ? 'border-primary/60' : undefined}>
-          <CardHeader className="pb-2">
-            <CardDescription>Overdue</CardDescription>
-            <CardTitle
-              className={`text-2xl tabular-nums ${summary.overdue > 0 ? 'text-primary' : ''}`}
-            >
-              {summary.overdue}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Completed</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">{summary.done}</CardTitle>
-          </CardHeader>
-        </Card>
-      </div>
-
-      {/* Scope & View Mode */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap rounded-full border border-border bg-card p-1 gap-1">
-          <Button
-            type="button"
-            size="sm"
-            variant={scope === 'my' ? 'default' : 'ghost'}
-            onClick={() => setScope('my')}
-          >
-            My Tasks
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={scope === 'assigned_by_me' ? 'default' : 'ghost'}
-            onClick={() => setScope('assigned_by_me')}
-          >
-            Assigned by Me
-          </Button>
-          {isStudioManager && (
+      {/* Unified Compact Control Bar */}
+      <div className="rounded-xl border border-border bg-card p-3 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          {/* Scope Switcher */}
+          <div className="inline-flex flex-wrap rounded-full border border-border bg-secondary/40 p-1 gap-1">
             <Button
               type="button"
               size="sm"
-              variant={scope === 'all' ? 'default' : 'ghost'}
-              onClick={() => setScope('all')}
+              variant={scope === 'my' ? 'default' : 'ghost'}
+              onClick={() => setScope('my')}
             >
-              All Studio Tasks
+              My Tasks
             </Button>
-          )}
+            <Button
+              type="button"
+              size="sm"
+              variant={scope === 'assigned_by_me' ? 'default' : 'ghost'}
+              onClick={() => setScope('assigned_by_me')}
+            >
+              Assigned by Me
+            </Button>
+            {isStudioManager && (
+              <Button
+                type="button"
+                size="sm"
+                variant={scope === 'all' ? 'default' : 'ghost'}
+                onClick={() => setScope('all')}
+              >
+                All Studio Tasks
+              </Button>
+            )}
+          </div>
+
+          {/* Slim Counts + Board/List Toggle */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="hidden sm:flex items-center gap-1.5 text-xs">
+              <Badge variant="outline">To do {summary.todo}</Badge>
+              <Badge variant="warning">Doing {summary.doing}</Badge>
+              {summary.overdue > 0 && <Badge>Overdue {summary.overdue}</Badge>}
+              <Badge variant="success">Done {summary.done}</Badge>
+            </div>
+
+            <div className="inline-flex rounded-full border border-border bg-secondary/40 p-1 gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant={viewMode === 'board' ? 'default' : 'ghost'}
+                onClick={() => setViewMode('board')}
+              >
+                <Kanban className="h-4 w-4" />
+                <span>Board</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={viewMode === 'list' ? 'default' : 'ghost'}
+                onClick={() => setViewMode('list')}
+              >
+                <List className="h-4 w-4" />
+                <span>List</span>
+              </Button>
+            </div>
+          </div>
         </div>
 
-        <div className="inline-flex rounded-full border border-border bg-card p-1 gap-1">
-          <Button
-            type="button"
-            size="sm"
-            variant={viewMode === 'list' ? 'default' : 'ghost'}
-            onClick={() => setViewMode('list')}
-          >
-            <List className="h-4 w-4" />
-            <span>List</span>
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={viewMode === 'board' ? 'default' : 'ghost'}
-            onClick={() => setViewMode('board')}
-          >
-            <Kanban className="h-4 w-4" />
-            <span>Board</span>
-          </Button>
-        </div>
-      </div>
-
-      {/* Search & Filter Bar */}
-      <div className="flex flex-col gap-3">
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-3.5 h-5 w-5 text-muted-foreground" />
+        {/* Single Search & Filter Row */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search tasks, projects, people..."
-              className="pl-10"
+              className="pl-9"
             />
           </div>
 
           <Select
             aria-label="Filter by priority"
+            className="w-36"
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value as 'all' | TaskPriority)}
           >
@@ -399,11 +418,12 @@ export function TasksPage() {
 
           <Select
             aria-label="Filter by project"
+            className="w-48"
             value={projectFilter}
             onChange={(e) => setProjectFilter(e.target.value)}
           >
             <option value="all">All projects &amp; general</option>
-            <option value="general">General studio tasks only</option>
+            <option value="general">General studio tasks</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -414,6 +434,7 @@ export function TasksPage() {
           {scope !== 'my' && (
             <Select
               aria-label="Filter by assignee"
+              className="w-44"
               value={assigneeFilter}
               onChange={(e) => setAssigneeFilter(e.target.value)}
             >
@@ -427,40 +448,94 @@ export function TasksPage() {
                 ))}
             </Select>
           )}
+
+          <Button
+            type="button"
+            size="sm"
+            variant={overdueOnly ? 'default' : 'outline'}
+            onClick={() => setOverdueOnly((v) => !v)}
+          >
+            Overdue ({summary.overdue})
+          </Button>
         </div>
 
-        <div className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
-          {(
-            [
-              { id: 'open', label: 'Open' },
-              { id: 'To do', label: 'To do' },
-              { id: 'Doing', label: 'Doing' },
-              { id: 'overdue', label: 'Overdue' },
-              { id: 'Done', label: 'Done' },
-              { id: 'all', label: 'All' },
-            ] as const
-          ).map((chip) => (
-            <Button
-              key={chip.id}
-              type="button"
-              size="sm"
-              className="shrink-0"
-              variant={statusFilter === chip.id ? 'default' : 'outline'}
-              onClick={() => setStatusFilter(chip.id)}
-            >
-              {chip.label}
-            </Button>
-          ))}
-        </div>
+        {/* Status Chips only needed in List mode (Kanban already displays all 3 columns) */}
+        {viewMode === 'list' && (
+          <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto pt-0.5 sm:flex-wrap sm:overflow-visible">
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'open', label: 'Open' },
+                { id: 'To do', label: 'To do' },
+                { id: 'Doing', label: 'Doing' },
+                { id: 'Done', label: 'Done' },
+                { id: 'overdue', label: 'Overdue' },
+              ] as const
+            ).map((chip) => (
+              <Button
+                key={chip.id}
+                type="button"
+                size="sm"
+                className="shrink-0"
+                variant={statusFilter === chip.id ? 'default' : 'outline'}
+                onClick={() => setStatusFilter(chip.id)}
+              >
+                {chip.label}
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Main Content */}
+      {/* Main View: Kanban Board or Actionable List */}
       {isLoading ? (
-        <div className="space-y-3">
+        <div className="grid gap-4 md:grid-cols-3">
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-28 w-full rounded-xl" />
+            <Skeleton key={i} className="h-64 w-full rounded-xl" />
           ))}
         </div>
+      ) : viewMode === 'board' ? (
+        <TaskKanbanBoard
+          tasks={filteredTasks}
+          entries={entries}
+          currentUserId={user?.id}
+          highlightedTaskId={highlightedTaskId}
+          projectMap={projectMap}
+          teamMap={teamMap}
+          contMap={contMap}
+          tz={tz}
+          tickMs={tick}
+          canManageTask={canManageTask}
+          onStatusChange={(task, status) => updateTaskStatus.mutate({ id: task.id, status })}
+          onOpenCompleteModal={(task) => setCompletingTask(task)}
+          onToggleChecklistItem={toggleChecklistItem}
+          onStartTimer={(task) =>
+            void toggleTimer
+              .mutateAsync({
+                taskId: task.id,
+                projectId: task.project_id,
+                runningEntryId: runningEntry?.id,
+                action: 'start',
+              })
+              .then(() => toast.success('Timer started'))
+          }
+          onStopTimer={(entryId, projectId) =>
+            void toggleTimer
+              .mutateAsync({
+                taskId: '',
+                projectId,
+                runningEntryId: entryId,
+                action: 'stop',
+              })
+              .then(() => toast.success('Timer stopped'))
+          }
+          onEdit={(task) => {
+            setEditingTask(task);
+            setTaskModalOpen(true);
+          }}
+          onArchive={(task) => void archiveTask(task)}
+          onQuickAddInColumn={(colStatus) => openAssignModal(colStatus)}
+        />
       ) : filteredTasks.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center gap-4 py-12 text-center">
@@ -468,19 +543,13 @@ export function TasksPage() {
             <p className="text-base text-muted-foreground">
               No tasks match your current filters.
             </p>
-            <Button
-              type="button"
-              onClick={() => {
-                setEditingTask(null);
-                setTaskModalOpen(true);
-              }}
-            >
+            <Button type="button" onClick={() => openAssignModal('To do')}>
               <Plus className="h-4 w-4" />
               <span>Assign task</span>
             </Button>
           </CardContent>
         </Card>
-      ) : viewMode === 'list' ? (
+      ) : (
         <div className="space-y-3">
           {filteredTasks.map((t) => {
             const taskEntries = entries.filter((e) => e.task_id === t.id);
@@ -543,114 +612,6 @@ export function TasksPage() {
             );
           })}
         </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-3">
-          {TASK_STATUSES.map((colStatus) => {
-            const colTasks = filteredTasks.filter((t) => t.status === colStatus);
-            return (
-              <Card key={colStatus} className="bg-secondary/20">
-                <CardHeader className="pb-3">
-                  <CardTitle className="flex items-center justify-between text-base">
-                    <span>{colStatus}</span>
-                    <Badge variant="outline">{colTasks.length}</Badge>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  {colTasks.length === 0 ? (
-                    <p className="py-6 text-center text-sm text-muted-foreground">No tasks</p>
-                  ) : (
-                    colTasks.map((t) => {
-                      const assigneeName =
-                        contMap.get(t.contractor_id ?? '') ??
-                        teamMap.get(t.assignee_profile_id ?? '') ??
-                        'Unassigned';
-                      const doneSteps = (t.checklist ?? []).filter((c) => c.done).length;
-                      const totalSteps = (t.checklist ?? []).length;
-
-                      return (
-                        <div
-                          key={t.id}
-                          className="rounded-lg border border-border bg-card p-3.5 space-y-2.5"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="font-semibold text-sm text-foreground">{t.title}</p>
-                            <Badge variant="outline">{t.priority ?? 'Medium'}</Badge>
-                          </div>
-                          <p className="text-xs text-muted-foreground">
-                            {t.project_id ? (
-                              <Link
-                                to={`/projects/${t.project_id}`}
-                                className="font-medium text-foreground hover:text-primary hover:underline"
-                              >
-                                {projectMap.get(t.project_id) ?? 'Project'}
-                              </Link>
-                            ) : (
-                              'General Studio Task'
-                            )}
-                            {' · '}
-                            {assigneeName}
-                          </p>
-                          {totalSteps > 0 && (
-                            <p className="text-xs text-muted-foreground">
-                              Checklist: {doneSteps}/{totalSteps} done
-                            </p>
-                          )}
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            {colStatus === 'To do' && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  updateTaskStatus.mutate({ id: t.id, status: 'Doing' })
-                                }
-                              >
-                                Start
-                              </Button>
-                            )}
-                            {colStatus !== 'Done' ? (
-                              <Button
-                                type="button"
-                                size="sm"
-                                onClick={() => setCompletingTask(t)}
-                              >
-                                Complete
-                              </Button>
-                            ) : (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  updateTaskStatus.mutate({ id: t.id, status: 'To do' })
-                                }
-                              >
-                                Reopen
-                              </Button>
-                            )}
-                            {canManageTask(t) && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => {
-                                  setEditingTask(t);
-                                  setTaskModalOpen(true);
-                                }}
-                              >
-                                Edit
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
       )}
 
       <TaskFormModal
@@ -660,12 +621,13 @@ export function TasksPage() {
           setTaskModalOpen(false);
         }}
         editingTask={editingTask}
+        defaultStatus={defaultModalStatus}
         onSaved={(assigneeId) => {
           if (scope === 'my' && assigneeId && assigneeId !== user?.id) {
             setScope('assigned_by_me');
           }
           if (statusFilter === 'Done') {
-            setStatusFilter('open');
+            setStatusFilter('all');
           }
         }}
       />
