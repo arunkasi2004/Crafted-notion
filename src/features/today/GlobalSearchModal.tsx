@@ -169,6 +169,8 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                   ['Projects', '/projects'],
                   ['Clients', '/clients'],
                   ['Orders', '/orders'],
+                  ['Accounts', '/accounts'],
+                  ['HR & People', '/hr'],
                   ['Reports', '/reports'],
                   ['Settings', '/settings'],
                 ] as const
@@ -224,7 +226,7 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                     <button
                       key={c.id}
                       type="button"
-                      onClick={() => go('/clients')}
+                      onClick={() => go(`/clients/${c.id}`)}
                       className="flex w-full min-h-[44px] items-center justify-between rounded-md px-3 py-2 text-left hover:bg-secondary"
                     >
                       <span className="flex items-center gap-2 font-medium">

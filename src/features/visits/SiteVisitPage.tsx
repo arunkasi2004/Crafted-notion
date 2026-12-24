@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Camera,
@@ -46,13 +46,46 @@ export function SiteVisitPage() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const { visitQuery, roomsQuery, attachmentsQuery } = useVisitDetail(id);
+  const queuedRoomsQuery = useQuery({
+    queryKey: ['queued_rooms', id],
+    queryFn: () => offlineDb.queuedRooms.where('siteVisitId').equals(id!).toArray(),
+    enabled: Boolean(id),
+  });
   const visit = visitQuery.data;
-  const rooms = useMemo(() => roomsQuery.data ?? [], [roomsQuery.data]);
+  const serverRooms = useMemo(() => roomsQuery.data ?? [], [roomsQuery.data]);
+  const queuedRooms = useMemo(() => queuedRoomsQuery.data ?? [], [queuedRoomsQuery.data]);
+  const rooms = useMemo(() => {
+    const offlineMapped = queuedRooms.map((q) => {
+      const areas = computeRoomAreas(q.lengthFt, q.widthFt, q.heightFt, q.deductionsSqFt);
+      return {
+        id: `offline-${q.localId}`,
+        lead_id: q.leadId,
+        project_id: q.projectId,
+        site_visit_id: q.siteVisitId,
+        name: `${q.name} (Pending Sync)`,
+        length_ft: q.lengthFt,
+        width_ft: q.widthFt,
+        height_ft: q.heightFt,
+        deductions_sq_ft: q.deductionsSqFt,
+        floor_sq_ft: areas.floorSqFt,
+        wall_sq_ft: areas.wallSqFt,
+        notes: q.notes,
+        measured_at: q.measuredAt,
+        measured_by: q.measuredBy,
+        created_at: q.measuredAt,
+        updated_at: q.clientUpdatedAt,
+        created_by: q.measuredBy,
+        archived_at: null,
+      };
+    });
+    return [...serverRooms, ...offlineMapped];
+  }, [queuedRooms, serverRooms]);
   const attachments = useMemo(() => attachmentsQuery.data ?? [], [attachmentsQuery.data]);
 
   const invalidateVisit = () => {
     void queryClient.invalidateQueries({ queryKey: ['site_visit', id] });
     void queryClient.invalidateQueries({ queryKey: ['rooms', 'visit', id] });
+    void queryClient.invalidateQueries({ queryKey: ['queued_rooms', id] });
     void queryClient.invalidateQueries({ queryKey: ['attachments', 'site_visit', id] });
     if (visit?.lead_id) {
       void queryClient.invalidateQueries({ queryKey: ['lead'] });
@@ -146,6 +179,7 @@ export function SiteVisitPage() {
         clientUpdatedAt: nowIso,
       });
       await refreshCount();
+      void queryClient.invalidateQueries({ queryKey: ['queued_rooms', id] });
       reset({ name: '', length: '', width: '', height: '10 ft', deductions_sq_ft: 0, notes: '' });
       toast('Room saved offline — waiting to sync');
       return;
@@ -238,15 +272,17 @@ export function SiteVisitPage() {
     );
     if (visit.lead_id && navigator.onLine) {
       if (profile?.role === 'owner' || profile?.role === 'manager') {
-        await supabase
+        const { error: stageErr } = await supabase
           .from('leads')
           .update({ stage: 'Site visit done' })
           .eq('id', visit.lead_id);
-      } else {
-        await supabase.rpc('save_designer_lead', {
+        if (stageErr) toast.error(stageErr.message);
+      } else if (profile?.role === 'designer') {
+        const { error: stageErr } = await supabase.rpc('save_designer_lead', {
           p_lead_id: visit.lead_id,
           p_stage: 'Site visit done',
         });
+        if (stageErr) toast.error(stageErr.message);
       }
       invalidateVisit();
     }

@@ -29,3 +29,24 @@ enable_signup = true
 enable_signup = true
 double_confirm_changes = true
 enable_confirmations = false
+
+[functions.submit-enquiry]
+verify_jwt = false
+
+[functions.get-public-doc]
+verify_jwt = false
+
+[functions.sign-public-doc]
+verify_jwt = false
+
+[functions.get-rfq]
+verify_jwt = false
+
+[functions.submit-rfq-bid]
+verify_jwt = false
+
+[functions.get-portal]
+verify_jwt = false
+
+[functions.submit-survey]
+verify_jwt = false

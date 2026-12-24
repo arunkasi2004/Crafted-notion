@@ -12,6 +12,7 @@ import {
   PackageCheck,
   Plus,
   ShieldAlert,
+  Trash2,
   WifiOff,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -146,15 +147,15 @@ export function ProjectSiteOpsTab({
     if (!isSupabaseConfigured) return;
     try {
       const { data, error } = await supabase
-        .from('time_entries')
-        .select('duration_minutes')
+        .from('time_entries_safe')
+        .select('duration_seconds')
         .eq('project_id', projectId)
         .gte('started_at', `${reportDate}T00:00:00Z`)
         .lte('started_at', `${reportDate}T23:59:59Z`);
       if (error) throw error;
-      const totalMinutes = (data ?? []).reduce((acc, row) => acc + Number(row.duration_minutes ?? 0), 0);
-      setAttendanceHours((totalMinutes / 60).toFixed(2));
-      toast.success(`Pulled ${(totalMinutes / 60).toFixed(2)} logged hours for ${reportDate}`);
+      const totalSeconds = (data ?? []).reduce((acc, row) => acc + Number(row.duration_seconds ?? 0), 0);
+      setAttendanceHours((totalSeconds / 3600).toFixed(2));
+      toast.success(`Pulled ${(totalSeconds / 3600).toFixed(2)} logged hours for ${reportDate}`);
     } catch (err) {
       toast.error(humanizeDbError(err));
     }
@@ -959,6 +960,38 @@ export function ProjectSiteOpsTab({
                           onClick={() => void handleUpdateSnagStatus(snag.id, 'Verified')}
                         >
                           <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Verify
+                        </Button>
+                      )}
+                      {canVerifyOrAnswer && (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Archive snag #${snag.snag_number}`}
+                          className="text-muted-foreground hover:text-primary"
+                          onClick={async () => {
+                            const { error } = await supabase
+                              .from('snags')
+                              .update({ archived_at: new Date().toISOString() })
+                              .eq('id', snag.id);
+                            if (error) {
+                              toast.error(humanizeDbError(error));
+                              return;
+                            }
+                            void queryClient.invalidateQueries({ queryKey: ['snags', projectId] });
+                            toast(`Archived Snag #${snag.snag_number}`, {
+                              duration: 10_000,
+                              action: {
+                                label: 'Undo',
+                                onClick: async () => {
+                                  await supabase.from('snags').update({ archived_at: null }).eq('id', snag.id);
+                                  void queryClient.invalidateQueries({ queryKey: ['snags', projectId] });
+                                },
+                              },
+                            });
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
                         </Button>
                       )}
                     </div>

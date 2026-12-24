@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/authContext';
+import { useRbac } from '@/features/rbac/rbacContextDef';
 import { isSupabaseConfigured } from '@/lib/env';
 import { humanizeDbError } from '@/lib/errors';
 import { QUERY_STALE } from '@/lib/queryClient';
@@ -22,7 +23,12 @@ import type {
 
 export function useAccountsCoreData() {
   const { profile } = useAuth();
-  const isAdmin = profile?.role === 'owner' || profile?.role === 'manager';
+  const { can } = useRbac();
+  const isAdmin =
+    profile?.role === 'owner' ||
+    profile?.role === 'manager' ||
+    profile?.role === 'accountant' ||
+    can('accounts', 'view');
 
   const accountsQuery = useQuery({
     queryKey: ['accounts'],

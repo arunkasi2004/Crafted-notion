@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Copy,
   Download,
+  Edit3,
   ExternalLink,
   Mail,
   MessageCircle,
@@ -159,6 +160,7 @@ export function ProposalBuilderPage() {
 
   const [designFeeMode, setDesignFeeMode] = useState<'flat' | 'hourly' | 'percent'>('flat');
   const [designFeePercent, setDesignFeePercent] = useState('12');
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
 
   const proposal = proposalQuery.data;
   const items = useMemo(() => itemsQuery.data ?? [], [itemsQuery.data]);
@@ -203,17 +205,38 @@ export function ProposalBuilderPage() {
       if (!proposal || !isDraft) return;
       if (!newItem.description.trim()) throw new Error('Enter an item description');
 
+      const itemPayload = {
+        kind: newItem.kind,
+        room_id: newItem.room_id || null,
+        description: newItem.description.trim(),
+        quantity: Number(newItem.quantity || 1),
+        unit: newItem.unit.trim() || 'unit',
+        unit_price: Number(newItem.unit_price || 0),
+        markup_percent: Number(newItem.markup_percent || 0),
+      };
+
+      if (editingItemId) {
+        const { error } = await supabase
+          .from('proposal_items')
+          .update(itemPayload)
+          .eq('id', editingItemId);
+        if (error) throw error;
+
+        if (isOwner && Number(newItem.unit_cost) > 0) {
+          await supabase.from('proposal_item_costs').upsert({
+            proposal_item_id: editingItemId,
+            unit_cost: Number(newItem.unit_cost),
+            created_by: user?.id ?? null,
+          });
+        }
+        return true;
+      }
+
       const { data: created, error } = await supabase
         .from('proposal_items')
         .insert({
           proposal_id: proposal.id,
-          kind: newItem.kind,
-          room_id: newItem.room_id || null,
-          description: newItem.description.trim(),
-          quantity: Number(newItem.quantity || 1),
-          unit: newItem.unit.trim() || 'unit',
-          unit_price: Number(newItem.unit_price || 0),
-          markup_percent: Number(newItem.markup_percent || 0),
+          ...itemPayload,
           taxable: true,
           sort_order: items.length + 1,
           created_by: user?.id ?? null,
@@ -230,8 +253,10 @@ export function ProposalBuilderPage() {
           created_by: user?.id ?? null,
         });
       }
+      return false;
     },
-    onSuccess: () => {
+    onSuccess: (wasEdit) => {
+      setEditingItemId(null);
       setNewItem({
         kind: 'product',
         room_id: '',
@@ -244,7 +269,7 @@ export function ProposalBuilderPage() {
         waste_percent: '10',
       });
       refreshProposal();
-      toast.success('Line item added');
+      toast.success(wasEdit ? 'Line item updated' : 'Line item added');
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -493,15 +518,39 @@ export function ProposalBuilderPage() {
                       {formatCurrency(item.line_total, currency)}
                     </span>
                     {isDraft && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Remove ${item.description}`}
-                        onClick={() => archiveItem.mutate(item.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Edit ${item.description}`}
+                          onClick={() => {
+                            setEditingItemId(item.id);
+                            setNewItem({
+                              kind: item.kind,
+                              room_id: item.room_id ?? '',
+                              description: item.description,
+                              quantity: String(item.quantity),
+                              unit: item.unit,
+                              unit_price: String(item.unit_price),
+                              markup_percent: String(item.markup_percent),
+                              unit_cost: String(costMap[item.id] ?? 0),
+                              waste_percent: '10',
+                            });
+                          }}
+                        >
+                          <Edit3 className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Remove ${item.description}`}
+                          onClick={() => archiveItem.mutate(item.id)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -517,7 +566,7 @@ export function ProposalBuilderPage() {
               }}
               className="rounded-lg border border-border bg-secondary/35 p-4 space-y-3"
             >
-              <p className="font-semibold">Add line item</p>
+              <p className="font-semibold">{editingItemId ? 'Edit line item' : 'Add line item'}</p>
               <div className="grid gap-3 sm:grid-cols-4">
                 <div>
                   <Label htmlFor="pi-kind">Kind</Label>
@@ -700,10 +749,42 @@ export function ProposalBuilderPage() {
                 )}
               </div>
 
-              <Button type="submit" disabled={addItem.isPending}>
-                <Plus className="h-4 w-4" />
-                <span>{addItem.isPending ? 'Adding...' : 'Add line item'}</span>
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" disabled={addItem.isPending}>
+                  <Plus className="h-4 w-4" />
+                  <span>
+                    {addItem.isPending
+                      ? editingItemId
+                        ? 'Saving...'
+                        : 'Adding...'
+                      : editingItemId
+                        ? 'Save line item'
+                        : 'Add line item'}
+                  </span>
+                </Button>
+                {editingItemId && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setEditingItemId(null);
+                      setNewItem({
+                        kind: 'product',
+                        room_id: '',
+                        description: '',
+                        quantity: '1',
+                        unit: 'sq ft',
+                        unit_price: '0',
+                        markup_percent: '0',
+                        unit_cost: '0',
+                        waste_percent: '10',
+                      });
+                    }}
+                  >
+                    Cancel edit
+                  </Button>
+                )}
+              </div>
             </form>
           )}
         </CardContent>

@@ -35,7 +35,8 @@ function formatClockHHMM(iso: string, tz: string): string {
 
 export function TopBarAttendanceControl({ compact = false }: { compact?: boolean }) {
   const { profile } = useAuth();
-  const isAdmin = profile?.role === 'owner' || profile?.role === 'manager';
+  const isAdmin =
+    profile?.role === 'owner' || profile?.role === 'manager' || profile?.role === 'hr';
   const { data: settings } = useSettings();
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
 

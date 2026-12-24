@@ -277,7 +277,10 @@ export function useRbacMutations() {
 
   const removeUserRole = useMutation({
     mutationFn: async (userRoleId: string) => {
-      const { error } = await supabase.from('user_roles').delete().eq('id', userRoleId);
+      const { error } = await supabase
+        .from('user_roles')
+        .update({ archived_at: new Date().toISOString() })
+        .eq('id', userRoleId);
       if (error) throw error;
     },
     onSuccess: () => {

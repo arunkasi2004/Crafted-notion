@@ -127,7 +127,7 @@ export function MaterialEstimatorModal({
         .single();
       if (itemErr) throw itemErr;
 
-      if (role === 'owner' && estimate.trade_unit_cost !== null) {
+      if ((role === 'owner' || role === 'manager') && estimate.trade_unit_cost !== null) {
         await supabase.from('proposal_item_costs').upsert({
           proposal_item_id: item.id,
           unit_cost: estimate.trade_unit_cost,

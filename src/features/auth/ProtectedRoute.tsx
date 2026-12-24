@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useRbac } from '@/features/rbac/rbacContextDef';
+import type { PermissionAction } from '@/features/rbac/schemas';
 import type { UserRole } from '@/lib/supabase';
 import { useAuth } from './authContext';
 
@@ -37,18 +39,27 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 
 export function RoleRoute({
   allowedRoles,
+  area,
+  action = 'view',
   children,
 }: {
   allowedRoles: readonly UserRole[];
+  area?: string;
+  action?: PermissionAction;
   children: ReactNode;
 }) {
   const { profile, loading } = useAuth();
+  const { can, effectiveRole } = useRbac();
 
   if (loading) {
     return <RouteLoadingSkeleton />;
   }
 
-  if (!profile?.role || !allowedRoles.includes(profile.role)) {
+  const activeRole = effectiveRole ?? profile?.role;
+  const hasPermissionAccess = area ? can(area, action) : false;
+  const hasLegacyAccess = activeRole ? allowedRoles.includes(activeRole) : false;
+
+  if (!activeRole || (!hasPermissionAccess && !hasLegacyAccess)) {
     return <Navigate to="/today" replace />;
   }
 

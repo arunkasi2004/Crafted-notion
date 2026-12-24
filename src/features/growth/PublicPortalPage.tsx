@@ -30,14 +30,19 @@ export function PublicPortalPage() {
       setLoading(false);
       return;
     }
-    if (!isSupabaseConfigured) {
+    if (!isSupabaseConfigured || !env.VITE_SUPABASE_URL || !env.VITE_SUPABASE_ANON_KEY) {
       setError('Portal service is not configured yet.');
       setLoading(false);
       return;
     }
 
     let cancelled = false;
-    void fetch(`${env.VITE_SUPABASE_URL}/functions/v1/get-portal?token=${encodeURIComponent(token)}`)
+    void fetch(`${env.VITE_SUPABASE_URL}/functions/v1/get-portal?token=${encodeURIComponent(token)}`, {
+      headers: {
+        apikey: env.VITE_SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${env.VITE_SUPABASE_ANON_KEY}`,
+      },
+    })
       .then(async (res) => {
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || 'Could not load project status');

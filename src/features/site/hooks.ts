@@ -34,6 +34,8 @@ export function useProjectDailyReports(projectId: string | undefined) {
           weather: q.weather,
           work_summary: q.workSummary,
           attendance_hours: q.attendanceHours,
+          deliveries_summary: q.deliveriesSummary ?? null,
+          photo_paths: q.photoPaths ?? [],
           status: q.status,
           created_by: user?.id ?? null,
         },
@@ -100,6 +102,8 @@ export function useSaveDailyReport(projectId: string | undefined) {
           weather: params.weather?.trim() || null,
           workSummary: params.workSummary.trim(),
           attendanceHours: params.attendanceHours,
+          deliveriesSummary: params.deliveriesSummary?.trim() || null,
+          photoPaths: params.photoPaths ?? [],
           status: params.status,
           createdAt: new Date().toISOString(),
         });

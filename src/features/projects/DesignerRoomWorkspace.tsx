@@ -171,7 +171,7 @@ export function DesignerRoomWorkspace({
         snag_number: nextNum,
         title: snagTitle.trim(),
         description: snagDesc.trim() || null,
-        category: 'Finish',
+        category: 'Finishing',
         priority: snagPriority,
         created_by: user?.id ?? null,
       });

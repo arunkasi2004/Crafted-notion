@@ -85,10 +85,14 @@ export function usePayrollData(selectedRunId: string | undefined) {
   });
 
   const runsQuery = useQuery({
-    queryKey: ['payroll', 'runs', user?.id],
+    queryKey: ['payroll', 'runs', user?.id, canSeeSalaries],
     queryFn: async () => {
+      const tableName =
+        canSeeSalaries || can('hr_payroll', 'edit') || can('hr_payroll', 'approve')
+          ? 'payroll_runs'
+          : 'payroll_runs_safe';
       const { data, error } = await supabase
-        .from('payroll_runs')
+        .from(tableName)
         .select('*')
         .is('archived_at', null)
         .order('run_month', { ascending: false });

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Archive, ArrowLeft, Clock, Copy, Download, ExternalLink, FileText, Plus, Upload, Users } from 'lucide-react';
+import { Archive, ArrowLeft, Clock, Copy, Download, Edit3, ExternalLink, FileText, Plus, Trash2, Upload, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { ConfirmArchiveModal } from '@/components/ui/confirm-archive-modal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Modal } from '@/components/ui/modal';
 import { SlidingTabs } from '@/components/ui/motion';
 import { SaveIndicator } from '@/components/ui/save-indicator';
 import { Select } from '@/components/ui/select';
@@ -113,6 +114,13 @@ export function ProjectDetailPage() {
   const [deleteProjectOpen, setDeleteProjectOpen] = useState(false);
 
   const [newRoom, setNewRoom] = useState({ name: '', length: '', width: '', height: '10 ft' });
+  const [editingRoom, setEditingRoom] = useState<{
+    id: string;
+    name: string;
+    length: string;
+    width: string;
+    height: string;
+  } | null>(null);
 
   const { data: settings } = useSettings();
   const { data: team = [] } = useTeamProfiles();
@@ -309,7 +317,7 @@ export function ProjectDetailPage() {
   }
 
   const role = profile?.role;
-  const canSeeMoney = role === 'owner' || role === 'manager';
+  const canSeeMoney = role === 'owner' || role === 'manager' || role === 'accountant';
   const isSiteEngineer = role === 'site_engineer';
   const designerWorkspaceEnabled = true;
 
@@ -318,7 +326,6 @@ export function ProjectDetailPage() {
     if (isSiteEngineer) {
       return t !== 'Estimates' && t !== 'Proposals' && t !== 'Orders' && t !== 'Invoices';
     }
-    if (designerWorkspaceEnabled && t === 'Proposals') return true;
     return t !== 'Proposals' && t !== 'Invoices';
   });
 
@@ -756,9 +763,60 @@ export function ProjectDetailPage() {
                         {r.length_ft} ft × {r.width_ft} ft (H {r.height_ft} ft)
                       </p>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="neutral">Floor: {formatArea(r.floor_sq_ft, unit)}</Badge>
                       <Badge variant="outline">Wall: {formatArea(r.wall_sq_ft, unit)}</Badge>
+                      {!isSiteEngineer && (
+                        <>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Edit ${r.name}`}
+                            onClick={() =>
+                              setEditingRoom({
+                                id: r.id,
+                                name: r.name,
+                                length: String(r.length_ft),
+                                width: String(r.width_ft),
+                                height: String(r.height_ft),
+                              })
+                            }
+                          >
+                            <Edit3 className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Archive ${r.name}`}
+                            className="text-muted-foreground hover:text-primary"
+                            onClick={async () => {
+                              const { error } = await supabase
+                                .from('rooms')
+                                .update({ archived_at: new Date().toISOString() })
+                                .eq('id', r.id);
+                              if (error) {
+                                toast.error(error.message);
+                                return;
+                              }
+                              void queryClient.invalidateQueries({ queryKey: ['rooms', 'project', project.id] });
+                              toast(`Archived "${r.name}"`, {
+                                duration: 10_000,
+                                action: {
+                                  label: 'Undo',
+                                  onClick: async () => {
+                                    await supabase.from('rooms').update({ archived_at: null }).eq('id', r.id);
+                                    void queryClient.invalidateQueries({ queryKey: ['rooms', 'project', project.id] });
+                                  },
+                                },
+                              });
+                            }}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -880,9 +938,43 @@ export function ProjectDetailPage() {
                       height={260}
                       className="h-32 w-full"
                     />
-                    <p className="truncate px-2 py-1.5 text-xs text-muted-foreground">
-                      {att.caption ?? att.kind}
-                    </p>
+                    <div className="flex items-center justify-between gap-1 px-2 py-1.5">
+                      <p className="truncate text-xs text-muted-foreground">
+                        {att.caption ?? att.kind}
+                      </p>
+                      {!isSiteEngineer && (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Archive ${att.caption ?? att.kind}`}
+                          className="h-7 w-7 min-h-[28px] min-w-[28px] shrink-0 text-muted-foreground hover:text-primary"
+                          onClick={async () => {
+                            const { error } = await supabase
+                              .from('attachments')
+                              .update({ archived_at: new Date().toISOString() })
+                              .eq('id', att.id);
+                            if (error) {
+                              toast.error(error.message);
+                              return;
+                            }
+                            void queryClient.invalidateQueries({ queryKey: ['attachments', 'project', project.id] });
+                            toast('File archived', {
+                              duration: 10_000,
+                              action: {
+                                label: 'Undo',
+                                onClick: async () => {
+                                  await supabase.from('attachments').update({ archived_at: null }).eq('id', att.id);
+                                  void queryClient.invalidateQueries({ queryKey: ['attachments', 'project', project.id] });
+                                },
+                              },
+                            });
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1019,6 +1111,93 @@ export function ProjectDetailPage() {
           />
         </Suspense>
       )}
+
+      <Modal
+        open={Boolean(editingRoom)}
+        onClose={() => setEditingRoom(null)}
+        title="Edit room dimensions"
+      >
+        {editingRoom && (
+          <form
+            className="space-y-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const len = parseFeetInches(editingRoom.length);
+              const wid = parseFeetInches(editingRoom.width);
+              const ht = parseFeetInches(editingRoom.height) ?? 0;
+              if (!editingRoom.name.trim() || len === null || wid === null) {
+                toast.error('Enter valid room name, length, and width');
+                return;
+              }
+              const { error } = await supabase
+                .from('rooms')
+                .update({
+                  name: editingRoom.name.trim(),
+                  length_ft: len,
+                  width_ft: wid,
+                  height_ft: ht,
+                })
+                .eq('id', editingRoom.id);
+              if (error) {
+                toast.error(error.message);
+                return;
+              }
+              setEditingRoom(null);
+              void queryClient.invalidateQueries({ queryKey: ['rooms', 'project', project.id] });
+              toast.success('Room updated');
+            }}
+          >
+            <div>
+              <Label htmlFor="edit-rm-name">Room name *</Label>
+              <Input
+                id="edit-rm-name"
+                value={editingRoom.name}
+                onChange={(e) =>
+                  setEditingRoom((r) => (r ? { ...r, name: e.target.value } : null))
+                }
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <Label htmlFor="edit-rm-l">Length *</Label>
+                <Input
+                  id="edit-rm-l"
+                  value={editingRoom.length}
+                  onChange={(e) =>
+                    setEditingRoom((r) => (r ? { ...r, length: e.target.value } : null))
+                  }
+                />
+              </div>
+              <div>
+                <Label htmlFor="edit-rm-w">Width *</Label>
+                <Input
+                  id="edit-rm-w"
+                  value={editingRoom.width}
+                  onChange={(e) =>
+                    setEditingRoom((r) => (r ? { ...r, width: e.target.value } : null))
+                  }
+                />
+              </div>
+              <div>
+                <Label htmlFor="edit-rm-h">Height</Label>
+                <Input
+                  id="edit-rm-h"
+                  value={editingRoom.height}
+                  onChange={(e) =>
+                    setEditingRoom((r) => (r ? { ...r, height: e.target.value } : null))
+                  }
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setEditingRoom(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save room</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       <ConfirmArchiveModal
         open={deleteProjectOpen}

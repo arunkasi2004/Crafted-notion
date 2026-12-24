@@ -73,13 +73,18 @@ export function PublicRfqPage() {
       setLoading(false);
       return;
     }
-    if (!isSupabaseConfigured || !env.VITE_SUPABASE_URL) {
+    if (!isSupabaseConfigured || !env.VITE_SUPABASE_URL || !env.VITE_SUPABASE_ANON_KEY) {
       setError('Supabase environment is not configured.');
       setLoading(false);
       return;
     }
 
-    fetch(`${env.VITE_SUPABASE_URL}/functions/v1/get-rfq?token=${encodeURIComponent(token)}`)
+    fetch(`${env.VITE_SUPABASE_URL}/functions/v1/get-rfq?token=${encodeURIComponent(token)}`, {
+      headers: {
+        apikey: env.VITE_SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${env.VITE_SUPABASE_ANON_KEY}`,
+      },
+    })
       .then(async (res) => {
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || 'Could not load quote request');
@@ -131,7 +136,11 @@ export function PublicRfqPage() {
       }));
       const res = await fetch(`${env.VITE_SUPABASE_URL}/functions/v1/submit-rfq-bid`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: env.VITE_SUPABASE_ANON_KEY ?? '',
+          Authorization: `Bearer ${env.VITE_SUPABASE_ANON_KEY ?? ''}`,
+        },
         body: JSON.stringify({
           token,
           bids: bidsPayload,

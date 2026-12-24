@@ -128,22 +128,39 @@ export function CsvImportModal({ open, onClose, existingLeads }: CsvImportModalP
     setImporting(true);
     try {
       const followUp = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-      const payload = readyRows.map((r) => ({
-        name: r.name,
-        phone: r.phone || null,
-        email: r.email || null,
-        source: r.source,
-        project_type: r.project_type,
-        rough_budget: canSeeMoney && Number.isFinite(r.rough_budget) ? r.rough_budget : null,
-        city: r.city,
-        notes: r.notes,
-        owner_id: user?.id ?? null,
-        next_follow_up: followUp,
-        created_by: user?.id ?? null,
-      }));
+      if (canSeeMoney) {
+        const payload = readyRows.map((r) => ({
+          name: r.name,
+          phone: r.phone || null,
+          email: r.email || null,
+          source: r.source,
+          project_type: r.project_type,
+          rough_budget: Number.isFinite(r.rough_budget) ? r.rough_budget : null,
+          city: r.city,
+          notes: r.notes,
+          owner_id: user?.id ?? null,
+          next_follow_up: followUp,
+          created_by: user?.id ?? null,
+        }));
 
-      const { error } = await supabase.from('leads').insert(payload);
-      if (error) throw error;
+        const { error } = await supabase.from('leads').insert(payload);
+        if (error) throw error;
+      } else {
+        for (const r of readyRows) {
+          const { error } = await supabase.rpc('save_designer_lead', {
+            p_lead_id: null,
+            p_name: r.name,
+            p_phone: r.phone || null,
+            p_email: r.email || null,
+            p_source: r.source,
+            p_project_type: r.project_type,
+            p_city: r.city,
+            p_notes: r.notes,
+            p_next_follow_up: followUp,
+          });
+          if (error) throw error;
+        }
+      }
 
       void queryClient.invalidateQueries({ queryKey: ['leads'] });
       void queryClient.invalidateQueries({ queryKey: ['today'] });

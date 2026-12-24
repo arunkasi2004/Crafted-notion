@@ -6,7 +6,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AuthProvider } from '@/features/auth/AuthProvider';
 import { ProtectedRoute, RoleRoute } from '@/features/auth/ProtectedRoute';
 import { RbacProvider } from '@/features/rbac/rbacContext';
-import { DESIGN_TEAM_ROLES, OWNER_ONLY_ROLES, STUDIO_ADMIN_ROLES } from '@/lib/permissions';
+import {
+  DESIGN_TEAM_ROLES,
+  ORDERS_TEAM_ROLES,
+  OWNER_ONLY_ROLES,
+  REPORTS_TEAM_ROLES,
+  STUDIO_ADMIN_ROLES,
+} from '@/lib/permissions';
 import { queryClient } from '@/lib/queryClient';
 import { ThemeProvider } from '@/lib/theme';
 import { useTheme } from '@/lib/themeContext';
@@ -152,7 +158,7 @@ function AppShellRoutes() {
             <Route
               path="/leads"
               element={
-                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES} area="leads">
                   <LeadsPage />
                 </RoleRoute>
               }
@@ -160,7 +166,7 @@ function AppShellRoutes() {
             <Route
               path="/leads/:id"
               element={
-                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES} area="leads">
                   <LeadDetailPage />
                 </RoleRoute>
               }
@@ -169,7 +175,7 @@ function AppShellRoutes() {
             <Route
               path="/clients"
               element={
-                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES} area="clients">
                   <ClientsPage />
                 </RoleRoute>
               }
@@ -177,7 +183,7 @@ function AppShellRoutes() {
             <Route
               path="/clients/:id"
               element={
-                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES} area="clients">
                   <ClientDetailPage />
                 </RoleRoute>
               }
@@ -185,7 +191,7 @@ function AppShellRoutes() {
             <Route
               path="/settings"
               element={
-                <RoleRoute allowedRoles={OWNER_ONLY_ROLES}>
+                <RoleRoute allowedRoles={OWNER_ONLY_ROLES} area="settings">
                   <SettingsPage />
                 </RoleRoute>
               }
@@ -196,7 +202,7 @@ function AppShellRoutes() {
             <Route
               path="/projects/:projectId/proposals/:proposalId"
               element={
-                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                <RoleRoute allowedRoles={STUDIO_ADMIN_ROLES} area="proposals">
                   <ProposalBuilderPage />
                 </RoleRoute>
               }
@@ -204,7 +210,7 @@ function AppShellRoutes() {
             <Route
               path="/proposals/:proposalId"
               element={
-                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                <RoleRoute allowedRoles={STUDIO_ADMIN_ROLES} area="proposals">
                   <ProposalBuilderPage />
                 </RoleRoute>
               }
@@ -212,7 +218,7 @@ function AppShellRoutes() {
             <Route
               path="/orders"
               element={
-                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                <RoleRoute allowedRoles={ORDERS_TEAM_ROLES} area="vendors_products">
                   <OrdersPage />
                 </RoleRoute>
               }
@@ -220,7 +226,7 @@ function AppShellRoutes() {
             <Route
               path="/reports"
               element={
-                <RoleRoute allowedRoles={DESIGN_TEAM_ROLES}>
+                <RoleRoute allowedRoles={REPORTS_TEAM_ROLES} area="reports">
                   <ReportsPage />
                 </RoleRoute>
               }
@@ -228,7 +234,7 @@ function AppShellRoutes() {
             <Route
               path="/accounts"
               element={
-                <RoleRoute allowedRoles={STUDIO_ADMIN_ROLES}>
+                <RoleRoute allowedRoles={STUDIO_ADMIN_ROLES} area="accounts">
                   <AccountsPage />
                 </RoleRoute>
               }

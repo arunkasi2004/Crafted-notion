@@ -32,14 +32,19 @@ export function PublicSurveyPage() {
       setLoading(false);
       return;
     }
-    if (!isSupabaseConfigured) {
+    if (!isSupabaseConfigured || !env.VITE_SUPABASE_URL || !env.VITE_SUPABASE_ANON_KEY) {
       setError('Survey service is not configured yet.');
       setLoading(false);
       return;
     }
 
     let cancelled = false;
-    void fetch(`${env.VITE_SUPABASE_URL}/functions/v1/submit-survey?token=${encodeURIComponent(token)}`)
+    void fetch(`${env.VITE_SUPABASE_URL}/functions/v1/submit-survey?token=${encodeURIComponent(token)}`, {
+      headers: {
+        apikey: env.VITE_SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${env.VITE_SUPABASE_ANON_KEY}`,
+      },
+    })
       .then(async (res) => {
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || 'Could not open survey');
@@ -70,7 +75,11 @@ export function PublicSurveyPage() {
     try {
       const res = await fetch(`${env.VITE_SUPABASE_URL}/functions/v1/submit-survey`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: env.VITE_SUPABASE_ANON_KEY ?? '',
+          Authorization: `Bearer ${env.VITE_SUPABASE_ANON_KEY ?? ''}`,
+        },
         body: JSON.stringify({ token, rating, comment }),
       });
       const json = await res.json();

@@ -35,6 +35,7 @@ import { NotificationsBell } from '@/features/today/NotificationsBell';
 import { formatRoleLabel } from '@/lib/supabase';
 import { prefetchRoute } from '@/lib/prefetch';
 import { useTheme } from '@/lib/themeContext';
+import { toast } from 'sonner';
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { cn } from '@/lib/utils';
 import { navigateWithTransition } from '@/lib/viewTransition';
@@ -513,7 +514,17 @@ export function AppShell() {
               </div>
             )}
             <PageTransition routeKey={location.pathname}>
-              <Outlet />
+              <div
+                onSubmitCapture={(e) => {
+                  if (isViewingAs) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    toast.error('Exit View As preview to save or submit changes.');
+                  }
+                }}
+              >
+                <Outlet />
+              </div>
             </PageTransition>
           </div>
         </main>

@@ -2,6 +2,17 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.22.3] - Security, RBAC, Accountant Parity & Bugfix Pass
+
+### Fixed
+- **SQL Security, RBAC & Accounting Fixes (`20261224000035_audit_bugfixes_rls_and_functions.sql`, `rls_audit_bugfixes.sql`)**:
+  - Replaced nonexistent `project_members` lookup in `has_permission_for_user()` with project `owner_id`/`member_ids`/task/snag/visit checks and granted `EXECUTE` to `service_role` for delegated invites.
+  - Added `guard_advances_self_service()` trigger + split `advances` RLS policies to block employee self-approval or tampering with advance amounts/recovery; added `payroll_runs_safe` view to protect studio-wide payroll totals from non-salary users.
+  - Extended `accounts` permission parity to `accountant` across `fin_years`, `periods`, `parties`, `voucher_lines`, `bank_statement_lines`, `vendor_bill_lines`, `bill_approvals`, `petty_cash_entries`, `fixed_assets`, `depreciation_runs`, `period_adjustments`, `closing_runs`, `invoices`, `payments`, `purchase_orders`, `project_financials`, `project_profitability`, and Phase 12/13 RPCs, while keeping Designer/Site Engineer zero-money isolation intact.
+  - Fixed `propose_unbilled_revenue()` (`bi.rate` -> `bi.unit_rate`), `convert_lead()` (`can_access_lead(v_lead.id)` for Manager), `contractors_select_scoped` (removed stale `'contractor'`/`'procurement'` role strings), `email_queue` pending `INSERT` policy for staff, and cross-project scoping on `attachments`, `activities`, and `studio-files` `storage.objects`.
+- **Edge Functions, Embed Headers & CI Backups**: Added `CRON_SECRET`/auth checks to `daily-job` and `send-email`, honored `MAIL_FROM` in `send-email` Brevo fallback, replaced global `X-Frame-Options: DENY` with `/enquiry/*` `Content-Security-Policy: frame-ancestors *` in `vercel.json`, declared `verify_jwt = false` for public token Edge Functions in `supabase/config.toml`, and updated `.github/workflows/backup.yml` to cover Phases 15–18 tables and fail loudly on `psql` errors.
+- **Frontend Bugs & RBAC Alignment**: Fixed `RoleRoute` + `App.tsx` + `accounts/hooks.ts` + `statements.ts` for `accountant` & custom RBAC roles, enforced read-only guards during `View As`, routed Designer CSV imports via `save_designer_lead`, fixed `ProjectSiteOpsTab` `duration_seconds`, `DesignerRoomWorkspace` `'Finishing'` category, `DrawingTakeoffPage` cutout invalidation, `OrdersPage` PO `notes` & `MaterialEstimatorModal` Manager cost sync, `GlobalSearchModal` client route, HR attendance modal permissions, `PayrollPanel` double-hook & statutory state sync, `SiteVisitPage` offline room rendering & error handling, `offlineDb` daily report sync fields, public portal `apikey` headers, added `invoice_prefix` + `tax_rates` editing and Phase 8–18 exports in Settings, and added inline Edit & soft-Archive (10s Undo) UI across Vendors, Products, PO headers, Project Rooms/Files, Tasks, Punch Items, Snags, and Draft Proposal line items.
+
 ## [0.22.2] - Advanced Analytics Studio & Interactive Report Builder
 
 ### Added

@@ -101,6 +101,11 @@ export function SettingsPage() {
     timezone: DEFAULT_SETTINGS.timezone,
     round_robin_enabled: DEFAULT_SETTINGS.round_robin_enabled,
     tax_mode: DEFAULT_SETTINGS.tax_mode,
+    invoice_prefix: DEFAULT_SETTINGS.invoice_prefix,
+    flat_percent: String(DEFAULT_SETTINGS.tax_rates?.flat_percent ?? 18),
+    cgst_percent: String(DEFAULT_SETTINGS.tax_rates?.cgst_percent ?? 9),
+    sgst_percent: String(DEFAULT_SETTINGS.tax_rates?.sgst_percent ?? 9),
+    igst_percent: String(DEFAULT_SETTINGS.tax_rates?.igst_percent ?? 18),
     measurement_unit: DEFAULT_SETTINGS.measurement_unit ?? 'sqft',
     small_max_sqft: '500',
     medium_max_sqft: '1500',
@@ -124,6 +129,11 @@ export function SettingsPage() {
       timezone: settings.timezone,
       round_robin_enabled: settings.round_robin_enabled,
       tax_mode: settings.tax_mode ?? 'gst_split',
+      invoice_prefix: settings.invoice_prefix ?? DEFAULT_SETTINGS.invoice_prefix,
+      flat_percent: String(settings.tax_rates?.flat_percent ?? 18),
+      cgst_percent: String(settings.tax_rates?.cgst_percent ?? 9),
+      sgst_percent: String(settings.tax_rates?.sgst_percent ?? 9),
+      igst_percent: String(settings.tax_rates?.igst_percent ?? 18),
       measurement_unit: settings.measurement_unit ?? 'sqft',
       small_max_sqft: String(settings.size_thresholds?.small_max_sqft ?? 500),
       medium_max_sqft: String(settings.size_thresholds?.medium_max_sqft ?? 1500),
@@ -208,6 +218,13 @@ export function SettingsPage() {
       timezone: companyForm.timezone.trim(),
       round_robin_enabled: companyForm.round_robin_enabled,
       tax_mode: companyForm.tax_mode,
+      invoice_prefix: companyForm.invoice_prefix.trim().toUpperCase() || 'CN',
+      tax_rates: {
+        flat_percent: Number(companyForm.flat_percent || 18),
+        cgst_percent: Number(companyForm.cgst_percent || 9),
+        sgst_percent: Number(companyForm.sgst_percent || 9),
+        igst_percent: Number(companyForm.igst_percent || 18),
+      },
       measurement_unit: companyForm.measurement_unit,
       size_thresholds: {
         small_max_sqft: Number(companyForm.small_max_sqft || 500),
@@ -447,6 +464,61 @@ export function SettingsPage() {
                       type="time"
                       value={companyForm.digest_time}
                       onChange={(e) => setCompanyForm((f) => ({ ...f, digest_time: e.target.value }))}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-4 grid-cols-2 sm:grid-cols-5">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="s-inv-prefix">Invoice prefix</Label>
+                    <Input
+                      id="s-inv-prefix"
+                      value={companyForm.invoice_prefix}
+                      onChange={(e) => setCompanyForm((f) => ({ ...f, invoice_prefix: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="s-flat-tax">Flat tax %</Label>
+                    <Input
+                      id="s-flat-tax"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={companyForm.flat_percent}
+                      onChange={(e) => setCompanyForm((f) => ({ ...f, flat_percent: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="s-cgst">CGST %</Label>
+                    <Input
+                      id="s-cgst"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={companyForm.cgst_percent}
+                      onChange={(e) => setCompanyForm((f) => ({ ...f, cgst_percent: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="s-sgst">SGST %</Label>
+                    <Input
+                      id="s-sgst"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={companyForm.sgst_percent}
+                      onChange={(e) => setCompanyForm((f) => ({ ...f, sgst_percent: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="s-igst">IGST %</Label>
+                    <Input
+                      id="s-igst"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={companyForm.igst_percent}
+                      onChange={(e) => setCompanyForm((f) => ({ ...f, igst_percent: e.target.value }))}
                     />
                   </div>
                 </div>

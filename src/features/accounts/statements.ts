@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/authContext';
+import { useRbac } from '@/features/rbac/rbacContextDef';
 import { isSupabaseConfigured } from '@/lib/env';
 import { supabase } from '@/lib/supabase';
 
@@ -164,7 +165,12 @@ export function computeProfitLossSummary(rows: ProfitLossRow[]) {
 
 export function usePhase13StatementsData() {
   const { profile } = useAuth();
-  const isAdmin = profile?.role === 'owner' || profile?.role === 'manager';
+  const { can } = useRbac();
+  const isAdmin =
+    profile?.role === 'owner' ||
+    profile?.role === 'manager' ||
+    profile?.role === 'accountant' ||
+    can('accounts', 'view');
 
   const finYearsQuery = useQuery({
     queryKey: ['fin_years'],

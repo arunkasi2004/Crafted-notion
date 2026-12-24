@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Calculator,
   CheckCircle2,
@@ -53,12 +53,13 @@ export function PayrollPanel({
   const runs = useMemo(() => runsQuery.data ?? [], [runsQuery.data]);
   const activeRun = runs.find((r) => r.id === selectedRunId) ?? runs[0] ?? null;
 
-  // Keep lines synced with activeRun when selectedRunId was empty
-  const { linesQuery: activeLinesQuery } = usePayrollData(activeRun?.id);
-  const lines = useMemo(
-    () => activeLinesQuery.data ?? linesQuery.data ?? [],
-    [activeLinesQuery.data, linesQuery.data]
-  );
+  useEffect(() => {
+    if (!selectedRunId && runs[0]?.id) {
+      setSelectedRunId(runs[0].id);
+    }
+  }, [runs, selectedRunId]);
+
+  const lines = useMemo(() => linesQuery.data ?? [], [linesQuery.data]);
 
   const structures = useMemo(() => structuresQuery.data ?? [], [structuresQuery.data]);
   const bankAccounts = useMemo(() => bankQuery.data ?? [], [bankQuery.data]);
@@ -115,6 +116,26 @@ export function PayrollPanel({
   const [stTdsPct, setStTdsPct] = useState(String(latestStat?.tds_default_pct ?? 0));
   const [stLwfOn, setStLwfOn] = useState(Boolean(latestStat?.lwf_enabled));
   const [stLwfAmt, setStLwfAmt] = useState(String(latestStat?.lwf_amount ?? 0));
+
+  useEffect(() => {
+    if (!latestStat) return;
+    setStEff(latestStat.effective_from ?? '2026-04-01');
+    setStConfirmed(Boolean(latestStat.confirmed_by_accountant));
+    setStPfOn(Boolean(latestStat.pf_enabled));
+    setStPfEmp(String(latestStat.pf_employee_pct ?? 0));
+    setStPfEr(String(latestStat.pf_employer_pct ?? 0));
+    setStPfCap(String(latestStat.pf_wage_cap ?? 0));
+    setStEsiOn(Boolean(latestStat.esi_enabled));
+    setStEsiEmp(String(latestStat.esi_employee_pct ?? 0));
+    setStEsiEr(String(latestStat.esi_employer_pct ?? 0));
+    setStEsiLimit(String(latestStat.esi_wage_limit ?? 0));
+    setStPtOn(Boolean(latestStat.pt_enabled));
+    setStPtAmt(String(latestStat.pt_flat_amount ?? 0));
+    setStTdsOn(Boolean(latestStat.tds_enabled));
+    setStTdsPct(String(latestStat.tds_default_pct ?? 0));
+    setStLwfOn(Boolean(latestStat.lwf_enabled));
+    setStLwfAmt(String(latestStat.lwf_amount ?? 0));
+  }, [latestStat]);
 
   // Advance form
   const [advEmpId, setAdvEmpId] = useState('');
@@ -291,7 +312,8 @@ export function PayrollPanel({
               >
                 {runs.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.run_month} ({r.status}) — {formatCurrency(r.total_net, currency)}
+                    {r.run_month} ({r.status})
+                    {canSeeSalaries ? ` — ${formatCurrency(r.total_net, currency)}` : ''}
                   </option>
                 ))}
               </Select>
@@ -384,7 +406,7 @@ export function PayrollPanel({
             </div>
           )}
 
-          {activeRun && (
+          {activeRun && canSeeSalaries && (
             <div className="grid gap-3 sm:grid-cols-4 text-xs">
               <div className="rounded-lg border border-border p-3">
                 <p className="text-muted-foreground">Gross Pay</p>

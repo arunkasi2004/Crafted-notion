@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { Camera, CheckSquare, Clock, Play, Plus, Square, Wrench } from 'lucide-react';
+import { Camera, CheckSquare, Clock, Edit3, Play, Plus, Square, Trash2, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -76,7 +76,9 @@ export function ProjectScheduleTab({
 
   const [viewMode, setViewMode] = useState<'tasks' | 'gantt' | 'analytics'>('tasks');
   const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [punchModalOpen, setPunchModalOpen] = useState(false);
+  const [editingPunchId, setEditingPunchId] = useState<string | null>(null);
   const [tick, setTick] = useState(Date.now());
 
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
@@ -107,9 +109,36 @@ export function ProjectScheduleTab({
     void queryClient.invalidateQueries({ queryKey: ['calendar_visits'] });
   };
 
-  const onCreateTask = async (values: TaskFormInput) => {
-    const { error } = await supabase.from('tasks').insert({
-      project_id: projectId,
+  const openNewTaskModal = () => {
+    setEditingTaskId(null);
+    taskForm.reset({
+      kind: 'task',
+      title: '',
+      room_id: '',
+      assignee_profile_id: '',
+      contractor_id: '',
+      due_at: '',
+      description: '',
+    });
+    setTaskModalOpen(true);
+  };
+
+  const openEditTaskModal = (t: (typeof tasks)[number]) => {
+    setEditingTaskId(t.id);
+    taskForm.reset({
+      kind: t.kind,
+      title: t.title,
+      room_id: t.room_id ?? '',
+      assignee_profile_id: t.assignee_profile_id ?? '',
+      contractor_id: t.contractor_id ?? '',
+      due_at: t.due_at ? new Date(t.due_at).toISOString().slice(0, 16) : '',
+      description: t.description ?? '',
+    });
+    setTaskModalOpen(true);
+  };
+
+  const onSaveTask = async (values: TaskFormInput) => {
+    const payload = {
       room_id: values.room_id || null,
       title: values.title.trim(),
       kind: values.kind,
@@ -123,36 +152,117 @@ export function ProjectScheduleTab({
           : null,
       scheduled_end: values.scheduled_end ? new Date(values.scheduled_end).toISOString() : null,
       description: values.description?.trim() || null,
-      created_by: user?.id ?? null,
-    });
+    };
+    const { error } = editingTaskId
+      ? await supabase.from('tasks').update(payload).eq('id', editingTaskId)
+      : await supabase.from('tasks').insert({
+          project_id: projectId,
+          ...payload,
+          created_by: user?.id ?? null,
+        });
     if (error) {
       toast.error(error.message);
       return;
     }
     taskForm.reset({ kind: 'task' });
+    setEditingTaskId(null);
     setTaskModalOpen(false);
     refreshAll();
-    toast.success('Task scheduled');
+    toast.success(editingTaskId ? 'Task updated' : 'Task scheduled');
   };
 
-  const onCreatePunch = async (values: PunchFormInput) => {
-    const { error } = await supabase.from('punch_items').insert({
-      project_id: projectId,
+  const archiveTask = async (taskId: string, title: string) => {
+    const { error } = await supabase
+      .from('tasks')
+      .update({ archived_at: new Date().toISOString() })
+      .eq('id', taskId);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    refreshAll();
+    toast(`Archived "${title}"`, {
+      duration: 10_000,
+      action: {
+        label: 'Undo',
+        onClick: async () => {
+          await supabase.from('tasks').update({ archived_at: null }).eq('id', taskId);
+          refreshAll();
+        },
+      },
+    });
+  };
+
+  const openNewPunchModal = () => {
+    setEditingPunchId(null);
+    punchForm.reset({
+      title: '',
+      room_id: '',
+      assignee_profile_id: '',
+      contractor_id: '',
+      description: '',
+    });
+    setPunchModalOpen(true);
+  };
+
+  const openEditPunchModal = (p: (typeof punchItems)[number]) => {
+    setEditingPunchId(p.id);
+    punchForm.reset({
+      title: p.title,
+      room_id: p.room_id ?? '',
+      assignee_profile_id: p.assignee_profile_id ?? '',
+      contractor_id: p.contractor_id ?? '',
+      description: p.description ?? '',
+    });
+    setPunchModalOpen(true);
+  };
+
+  const onSavePunch = async (values: PunchFormInput) => {
+    const payload = {
       room_id: values.room_id || null,
       title: values.title.trim(),
       assignee_profile_id: values.assignee_profile_id || null,
       contractor_id: values.contractor_id || null,
       description: values.description?.trim() || null,
-      created_by: user?.id ?? null,
-    });
+    };
+    const { error } = editingPunchId
+      ? await supabase.from('punch_items').update(payload).eq('id', editingPunchId)
+      : await supabase.from('punch_items').insert({
+          project_id: projectId,
+          ...payload,
+          created_by: user?.id ?? null,
+        });
     if (error) {
       toast.error(error.message);
       return;
     }
     punchForm.reset();
+    setEditingPunchId(null);
     setPunchModalOpen(false);
     refreshAll();
-    toast.success('Punch item added');
+    toast.success(editingPunchId ? 'Punch item updated' : 'Punch item added');
+  };
+
+  const archivePunch = async (punchId: string, title: string) => {
+    const { error } = await supabase
+      .from('punch_items')
+      .update({ archived_at: new Date().toISOString() })
+      .eq('id', punchId);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    refreshAll();
+    toast(`Archived "${title}"`, {
+      duration: 10_000,
+      action: {
+        label: 'Undo',
+        onClick: async () => {
+          await supabase.from('punch_items').update({ archived_at: null }).eq('id', punchId);
+          refreshAll();
+        },
+      },
+    });
   };
 
   const handleStartTimer = async (taskId: string) => {
@@ -282,7 +392,7 @@ export function ProjectScheduleTab({
             >
               Export CSV
             </Button>
-            <Button type="button" onClick={() => setTaskModalOpen(true)}>
+            <Button type="button" onClick={openNewTaskModal}>
               <Plus className="h-4 w-4" />
               <span>New task</span>
             </Button>
@@ -353,6 +463,26 @@ export function ProjectScheduleTab({
                         <span>Start timer</span>
                       </Button>
                     )}
+
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Edit ${t.title}`}
+                      onClick={() => openEditTaskModal(t)}
+                    >
+                      <Edit3 className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Archive ${t.title}`}
+                      className="text-muted-foreground hover:text-primary"
+                      onClick={() => void archiveTask(t.id, t.title)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </div>
                 </div>
               );
@@ -393,7 +523,7 @@ export function ProjectScheduleTab({
             >
               Export CSV
             </Button>
-            <Button type="button" onClick={() => setPunchModalOpen(true)}>
+            <Button type="button" onClick={openNewPunchModal}>
               <Plus className="h-4 w-4" />
               <span>Add punch item</span>
             </Button>
@@ -466,6 +596,26 @@ export function ProjectScheduleTab({
                       </option>
                     ))}
                   </Select>
+
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Edit ${p.title}`}
+                    onClick={() => openEditPunchModal(p)}
+                  >
+                    <Edit3 className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Archive ${p.title}`}
+                    className="text-muted-foreground hover:text-primary"
+                    onClick={() => void archivePunch(p.id, p.title)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
                 </div>
               </div>
             ))
@@ -473,9 +623,16 @@ export function ProjectScheduleTab({
         </CardContent>
       </Card>
 
-      {/* New Task Modal */}
-      <Modal open={taskModalOpen} onClose={() => setTaskModalOpen(false)} title="Schedule task">
-        <form onSubmit={taskForm.handleSubmit(onCreateTask)} className="space-y-4">
+      {/* Task Modal */}
+      <Modal
+        open={taskModalOpen}
+        onClose={() => {
+          setEditingTaskId(null);
+          setTaskModalOpen(false);
+        }}
+        title={editingTaskId ? 'Edit task' : 'Schedule task'}
+      >
+        <form onSubmit={taskForm.handleSubmit(onSaveTask)} className="space-y-4">
           <div>
             <Label htmlFor="tk-title">Title *</Label>
             <Input id="tk-title" placeholder="Install master wardrobe" {...taskForm.register('title')} />
@@ -538,17 +695,31 @@ export function ProjectScheduleTab({
             <Textarea id="tk-desc" {...taskForm.register('description')} />
           </div>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setTaskModalOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setEditingTaskId(null);
+                setTaskModalOpen(false);
+              }}
+            >
               Cancel
             </Button>
-            <Button type="submit">Create task</Button>
+            <Button type="submit">{editingTaskId ? 'Save changes' : 'Create task'}</Button>
           </div>
         </form>
       </Modal>
 
-      {/* New Punch Modal */}
-      <Modal open={punchModalOpen} onClose={() => setPunchModalOpen(false)} title="New punch item">
-        <form onSubmit={punchForm.handleSubmit(onCreatePunch)} className="space-y-4">
+      {/* Punch Modal */}
+      <Modal
+        open={punchModalOpen}
+        onClose={() => {
+          setEditingPunchId(null);
+          setPunchModalOpen(false);
+        }}
+        title={editingPunchId ? 'Edit punch item' : 'New punch item'}
+      >
+        <form onSubmit={punchForm.handleSubmit(onSavePunch)} className="space-y-4">
           <div>
             <Label htmlFor="pn-title">Issue *</Label>
             <Input id="pn-title" placeholder="Touch-up paint near skirting" {...punchForm.register('title')} />
@@ -595,10 +766,17 @@ export function ProjectScheduleTab({
             <Textarea id="pn-desc" {...punchForm.register('description')} />
           </div>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setPunchModalOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setEditingPunchId(null);
+                setPunchModalOpen(false);
+              }}
+            >
               Cancel
             </Button>
-            <Button type="submit">Add punch item</Button>
+            <Button type="submit">{editingPunchId ? 'Save changes' : 'Add punch item'}</Button>
           </div>
         </form>
       </Modal>

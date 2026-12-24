@@ -34,7 +34,8 @@ export function AttendanceReportModal({
   onClose: () => void;
 }) {
   const { profile } = useAuth();
-  const isAdmin = profile?.role === 'owner' || profile?.role === 'manager';
+  const isAdmin =
+    profile?.role === 'owner' || profile?.role === 'manager' || profile?.role === 'hr';
   const { data: settings } = useSettings();
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
 

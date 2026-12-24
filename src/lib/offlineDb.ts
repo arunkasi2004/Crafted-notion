@@ -60,6 +60,8 @@ export interface QueuedDailyReport {
   weather: string | null;
   workSummary: string;
   attendanceHours: number;
+  deliveriesSummary?: string | null;
+  photoPaths?: string[];
   status: 'Draft' | 'Submitted';
   createdAt: string;
 }

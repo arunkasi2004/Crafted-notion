@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -43,6 +44,7 @@ type ToolMode = 'select' | 'calibrate' | 'polyline' | 'polygon' | 'count';
 
 export function DrawingTakeoffPage() {
   const { id: projectId, drawingId } = useParams<{ id: string; drawingId: string }>();
+  const queryClient = useQueryClient();
   const { profile } = useAuth();
   const canEdit = profile?.role !== 'site_engineer';
 
@@ -246,6 +248,7 @@ export function DrawingTakeoffPage() {
         toast.error(error.message);
         return;
       }
+      void queryClient.invalidateQueries({ queryKey: ['takeoff_measurements', drawingId] });
       toast.success('Cutout subtracted from polygon area');
       setCutoutTargetId(null);
       setDraftPoints([]);

@@ -14,6 +14,7 @@ export function RbacProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<RbacContextValue>(() => {
     const effectiveRole = effective?.legacy_role ?? profile?.role;
+    const isViewingAs = Boolean(activeTargetId);
     return {
       effective,
       effectiveRole,
@@ -21,8 +22,11 @@ export function RbacProvider({ children }: { children: ReactNode }) {
       setViewAsUserId: (id) => {
         if (canSimulate) setViewAsUserId(id);
       },
-      isViewingAs: Boolean(activeTargetId),
-      can: (area, action) => hasAreaPermission(effective, effectiveRole, area, action),
+      isViewingAs,
+      can: (area, action) => {
+        if (isViewingAs && action !== 'view') return false;
+        return hasAreaPermission(effective, effectiveRole, area, action);
+      },
     };
   }, [activeTargetId, canSimulate, effective, profile?.role]);
 

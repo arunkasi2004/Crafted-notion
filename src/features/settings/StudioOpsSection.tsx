@@ -29,6 +29,9 @@ const NOTIFICATION_EVENTS = [
   { key: 'vendor_bill_due', label: 'Vendor bill due or awaiting approval' },
   { key: 'collection_promise_due', label: 'Collection promise due' },
   { key: 'period_close_reminder', label: 'Accounting period close reminder' },
+  { key: 'order_by_due', label: 'Purchase order lead-time order-by due' },
+  { key: 'rfq_bid_received', label: 'Vendor RFQ quote submitted' },
+  { key: 'handover_survey', label: 'Client handover CSAT survey submitted' },
 ] as const;
 
 interface StudioMeters {
@@ -380,6 +383,18 @@ export function StudioOpsSection() {
                       'change_orders',
                       'invoices',
                       'payments',
+                      'boqs',
+                      'boq_items',
+                      'running_bills',
+                      'tenders',
+                      'vendor_bills',
+                      'vouchers',
+                      'employees',
+                      'leave_requests',
+                      'expense_claims',
+                      'payroll_runs',
+                      'reviews',
+                      'candidates',
                       'enquiry_forms',
                       'audit_log',
                     ] as const

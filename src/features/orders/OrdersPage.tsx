@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Calculator,
   Download,
+  Edit3,
   LayoutGrid,
   List,
   Mail,
@@ -93,10 +94,14 @@ export function OrdersPage() {
   const debouncedSearch = useDebouncedValue(search, 150);
   const [estimatorOpen, setEstimatorOpen] = useState(false);
   const [vendorModalOpen, setVendorModalOpen] = useState(false);
+  const [editingVendorId, setEditingVendorId] = useState<string | null>(null);
   const [productModalOpen, setProductModalOpen] = useState(false);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [productImageFile, setProductImageFile] = useState<File | null>(null);
   const [poModalOpen, setPoModalOpen] = useState(false);
   const [selectedPo, setSelectedPo] = useState<PurchaseOrderRow | null>(null);
+  const [poEditDelivery, setPoEditDelivery] = useState('');
+  const [poEditNotes, setPoEditNotes] = useState('');
   const [pendingArchive, setPendingArchive] = useState<{
     kind: 'product' | 'vendor' | 'po' | 'po_line';
     id: string;
@@ -166,8 +171,84 @@ export function OrdersPage() {
     },
   });
 
+  const openNewVendorModal = () => {
+    setEditingVendorId(null);
+    vendorForm.reset({
+      name: '',
+      contact_name: '',
+      email: '',
+      phone: '',
+      default_lead_time_days: 14,
+      payment_terms: '',
+      notes: '',
+    });
+    setVendorModalOpen(true);
+  };
+
+  const openEditVendorModal = (v: (typeof vendors)[number]) => {
+    setEditingVendorId(v.id);
+    vendorForm.reset({
+      name: v.name,
+      contact_name: v.contact_name ?? '',
+      email: v.email ?? '',
+      phone: v.phone ?? '',
+      default_lead_time_days: v.default_lead_time_days ?? 14,
+      payment_terms: v.payment_terms ?? '',
+      notes: v.notes ?? '',
+    });
+    setVendorModalOpen(true);
+  };
+
+  const openNewProductModal = () => {
+    setEditingProductId(null);
+    setProductImageFile(null);
+    productForm.reset({
+      sku: '',
+      name: '',
+      vendor_id: '',
+      category: '',
+      price_unit: 'box',
+      coverage_per_unit: 1,
+      waste_percent: 10,
+      lead_time_days: 14,
+      dimensions: '',
+      finish: '',
+      notes: '',
+      trade_cost: '',
+      retail_price: '',
+    });
+    setProductModalOpen(true);
+  };
+
+  const openEditProductModal = (p: (typeof products)[number]) => {
+    setEditingProductId(p.id);
+    setProductImageFile(null);
+    productForm.reset({
+      sku: p.sku,
+      name: p.name,
+      vendor_id: p.vendor_id ?? '',
+      category: p.category ?? '',
+      price_unit: p.price_unit,
+      coverage_per_unit: p.coverage_per_unit,
+      waste_percent: p.waste_percent,
+      lead_time_days: p.lead_time_days,
+      dimensions: p.dimensions ?? '',
+      finish: p.finish ?? '',
+      notes: p.notes ?? '',
+      trade_cost: p.trade_cost != null ? Number(p.trade_cost) : '',
+      retail_price: p.retail_price != null ? Number(p.retail_price) : '',
+    });
+    setProductModalOpen(true);
+  };
+
+  const openPoDetail = (po: PurchaseOrderRow) => {
+    setSelectedPo(po);
+    setPoEditDelivery(po.expected_delivery_date ?? '');
+    setPoEditNotes(po.notes ?? '');
+  };
+
   const onSaveVendor = async (values: VendorFormInput) => {
-    const { error } = await supabase.from('vendors').insert({
+    const payload = {
       name: values.name.trim(),
       contact_name: values.contact_name?.trim() || null,
       email: values.email?.trim() || null,
@@ -175,21 +256,24 @@ export function OrdersPage() {
       default_lead_time_days: values.default_lead_time_days,
       payment_terms: values.payment_terms?.trim() || null,
       notes: values.notes?.trim() || null,
-      created_by: user?.id ?? null,
-    });
+    };
+    const { error } = editingVendorId
+      ? await supabase.from('vendors').update(payload).eq('id', editingVendorId)
+      : await supabase.from('vendors').insert({ ...payload, created_by: user?.id ?? null });
     if (error) {
       toast.error(error.message);
       return;
     }
     vendorForm.reset();
+    setEditingVendorId(null);
     setVendorModalOpen(false);
     void queryClient.invalidateQueries({ queryKey: ['vendors'] });
-    toast.success('Vendor saved');
+    toast.success(editingVendorId ? 'Vendor updated' : 'Vendor saved');
   };
 
   const onSaveProduct = async (values: ProductFormInput) => {
     try {
-      let imagePath: string | null = null;
+      let imagePath: string | null | undefined = undefined;
       if (productImageFile) {
         const compressed = await compressImageForUpload(productImageFile);
         const safeSku = values.sku.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -200,48 +284,75 @@ export function OrdersPage() {
         if (upErr) throw upErr;
       }
 
-      const { data: created, error } = await supabase
-        .from('products')
-        .insert({
-          vendor_id: values.vendor_id || null,
-          sku: values.sku.trim(),
-          name: values.name.trim(),
-          category: values.category?.trim() || null,
-          image_path: imagePath,
-          price_unit: values.price_unit,
-          coverage_per_unit: values.coverage_per_unit,
-          waste_percent: values.waste_percent,
-          lead_time_days: values.lead_time_days,
-          dimensions: values.dimensions?.trim() || null,
-          finish: values.finish?.trim() || null,
-          notes: values.notes?.trim() || null,
-          created_by: user?.id ?? null,
-        })
-        .select('id')
-        .single();
+      const basePayload = {
+        vendor_id: values.vendor_id || null,
+        sku: values.sku.trim(),
+        name: values.name.trim(),
+        category: values.category?.trim() || null,
+        ...(imagePath !== undefined ? { image_path: imagePath } : {}),
+        price_unit: values.price_unit,
+        coverage_per_unit: values.coverage_per_unit,
+        waste_percent: values.waste_percent,
+        lead_time_days: values.lead_time_days,
+        dimensions: values.dimensions?.trim() || null,
+        finish: values.finish?.trim() || null,
+        notes: values.notes?.trim() || null,
+      };
 
-      if (error) throw error;
+      let savedProductId = editingProductId;
+      if (editingProductId) {
+        const { error } = await supabase
+          .from('products')
+          .update(basePayload)
+          .eq('id', editingProductId);
+        if (error) throw error;
+      } else {
+        const { data: created, error } = await supabase
+          .from('products')
+          .insert({ ...basePayload, created_by: user?.id ?? null })
+          .select('id')
+          .single();
+        if (error) throw error;
+        savedProductId = created.id;
+      }
 
-      if (canReadTrade && values.trade_cost !== '' && values.trade_cost !== undefined) {
+      const existingProduct = editingProductId
+        ? products.find((p) => p.id === editingProductId)
+        : null;
+
+      if (
+        savedProductId &&
+        canReadTrade &&
+        values.trade_cost !== '' &&
+        values.trade_cost !== undefined &&
+        (!existingProduct || Number(values.trade_cost) !== Number(existingProduct.trade_cost ?? -1))
+      ) {
         await supabase.from('product_trade_prices').insert({
-          product_id: created.id,
+          product_id: savedProductId,
           unit_cost: Number(values.trade_cost),
           created_by: user?.id ?? null,
         });
       }
-      if (canReadRetail && values.retail_price !== '' && values.retail_price !== undefined) {
+      if (
+        savedProductId &&
+        canReadRetail &&
+        values.retail_price !== '' &&
+        values.retail_price !== undefined &&
+        (!existingProduct || Number(values.retail_price) !== Number(existingProduct.retail_price ?? -1))
+      ) {
         await supabase.from('product_retail_prices').insert({
-          product_id: created.id,
+          product_id: savedProductId,
           unit_price: Number(values.retail_price),
           created_by: user?.id ?? null,
         });
       }
 
       productForm.reset();
+      setEditingProductId(null);
       setProductImageFile(null);
       setProductModalOpen(false);
       void queryClient.invalidateQueries({ queryKey: ['products'] });
-      toast.success('Product added');
+      toast.success(editingProductId ? 'Product updated' : 'Product added');
     } catch (err) {
       toast.error(humanizeDbError(err));
     }
@@ -295,6 +406,7 @@ export function OrdersPage() {
         po_number: poNumber,
         status: 'Draft',
         expected_delivery_date: newPo.expected_delivery_date || null,
+        notes: newPo.notes.trim() || null,
         created_by: user?.id ?? null,
       })
       .select('*, vendors(name, email), projects(name)')
@@ -360,13 +472,17 @@ export function OrdersPage() {
       toast.error('Vendor has no email configured');
       return;
     }
-    await supabase.from('email_queue').insert({
+    const { error: queueErr } = await supabase.from('email_queue').insert({
       recipient_email: po.vendors.email,
       subject: `${settings?.company_name ?? 'Crafted Notion'} Purchase Order ${po.po_number}`,
       body_text: `Hello ${po.vendors.name}, please confirm Purchase Order ${po.po_number} (expected delivery: ${po.expected_delivery_date ?? 'TBD'}).`,
       body_html: `<p>Hello ${po.vendors.name},</p><p>Please confirm Purchase Order <strong>${po.po_number}</strong>.</p>`,
       created_by: user?.id ?? null,
     });
+    if (queueErr) {
+      toast.error(humanizeDbError(queueErr));
+      return;
+    }
     void supabase.functions.invoke('send-email');
     await handleUpdatePoStatus(po.id, 'Sent');
   };
@@ -615,7 +731,7 @@ export function OrdersPage() {
                             >
                               {po.payment_status === 'Paid' ? 'Mark Unpaid' : 'Mark Paid'}
                             </Button>
-                            <Button type="button" size="sm" variant="outline" onClick={() => setSelectedPo(po)}>
+                            <Button type="button" size="sm" variant="outline" onClick={() => openPoDetail(po)}>
                               Manage
                             </Button>
                             <Button
@@ -675,7 +791,7 @@ export function OrdersPage() {
                           >
                             {po.payment_status === 'Paid' ? 'Mark Unpaid' : 'Mark Paid'}
                           </Button>
-                          <Button type="button" variant="outline" onClick={() => setSelectedPo(po)}>
+                          <Button type="button" variant="outline" onClick={() => openPoDetail(po)}>
                             Manage
                           </Button>
                           <Button
@@ -814,7 +930,7 @@ export function OrdersPage() {
                   <Button
                     type="button"
                     className="shrink-0"
-                    onClick={() => setProductModalOpen(true)}
+                    onClick={openNewProductModal}
                   >
                     <Plus className="h-4 w-4 shrink-0" />
                     <span>New product</span>
@@ -833,7 +949,7 @@ export function OrdersPage() {
                   No products found matching your search.
                 </p>
                 {canManageOrders && (
-                  <Button type="button" onClick={() => setProductModalOpen(true)}>
+                  <Button type="button" onClick={openNewProductModal}>
                     <Plus className="h-4 w-4" />
                     <span>New product</span>
                   </Button>
@@ -858,18 +974,30 @@ export function OrdersPage() {
                         <Package className="h-8 w-8 text-muted-foreground/60" aria-hidden="true" />
                       )}
                       {canManageOrders && (
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="outline"
-                          aria-label={`Delete ${p.name}`}
-                          className="absolute right-2 top-2 h-9 w-9 min-h-[36px] min-w-[36px] bg-card/90 text-muted-foreground hover:text-primary"
-                          onClick={() =>
-                            setPendingArchive({ kind: 'product', id: p.id, name: p.name })
-                          }
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        <div className="absolute right-2 top-2 flex gap-1">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="outline"
+                            aria-label={`Edit ${p.name}`}
+                            className="h-9 w-9 min-h-[36px] min-w-[36px] bg-card/90 text-muted-foreground hover:text-foreground"
+                            onClick={() => openEditProductModal(p)}
+                          >
+                            <Edit3 className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="outline"
+                            aria-label={`Delete ${p.name}`}
+                            className="h-9 w-9 min-h-[36px] min-w-[36px] bg-card/90 text-muted-foreground hover:text-primary"
+                            onClick={() =>
+                              setPendingArchive({ kind: 'product', id: p.id, name: p.name })
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       )}
                     </div>
                     <CardContent className="p-4 space-y-2">
@@ -975,18 +1103,30 @@ export function OrdersPage() {
                         </td>
                         {canManageOrders && (
                           <td className="py-3.5 px-4 text-right">
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              aria-label={`Delete ${p.name}`}
-                              className="text-muted-foreground hover:text-primary"
-                              onClick={() =>
-                                setPendingArchive({ kind: 'product', id: p.id, name: p.name })
-                              }
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            <div className="inline-flex items-center gap-1">
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                aria-label={`Edit ${p.name}`}
+                                className="text-muted-foreground hover:text-foreground"
+                                onClick={() => openEditProductModal(p)}
+                              >
+                                <Edit3 className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                aria-label={`Delete ${p.name}`}
+                                className="text-muted-foreground hover:text-primary"
+                                onClick={() =>
+                                  setPendingArchive({ kind: 'product', id: p.id, name: p.name })
+                                }
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
                           </td>
                         )}
                       </tr>
@@ -1032,18 +1172,30 @@ export function OrdersPage() {
                           <div className="flex items-center gap-1">
                             <Badge variant="outline">{p.price_unit}</Badge>
                             {canManageOrders && (
-                              <Button
-                                type="button"
-                                size="icon"
-                                variant="ghost"
-                                aria-label={`Delete ${p.name}`}
-                                className="text-muted-foreground hover:text-primary"
-                                onClick={() =>
-                                  setPendingArchive({ kind: 'product', id: p.id, name: p.name })
-                                }
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
+                              <>
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  aria-label={`Edit ${p.name}`}
+                                  className="text-muted-foreground hover:text-foreground"
+                                  onClick={() => openEditProductModal(p)}
+                                >
+                                  <Edit3 className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  aria-label={`Delete ${p.name}`}
+                                  className="text-muted-foreground hover:text-primary"
+                                  onClick={() =>
+                                    setPendingArchive({ kind: 'product', id: p.id, name: p.name })
+                                  }
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </>
                             )}
                           </div>
                         </div>
@@ -1100,7 +1252,7 @@ export function OrdersPage() {
         <div className="space-y-4">
           {canManageOrders && (
             <div className="flex justify-end">
-              <Button type="button" onClick={() => setVendorModalOpen(true)}>
+              <Button type="button" onClick={openNewVendorModal}>
                 <Plus className="h-4 w-4" />
                 <span>New vendor</span>
               </Button>
@@ -1115,18 +1267,30 @@ export function OrdersPage() {
                     <div className="flex items-center gap-1.5">
                       <Badge variant="outline">{v.default_lead_time_days}d lead</Badge>
                       {canManageOrders && (
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          aria-label={`Delete ${v.name}`}
-                          className="h-9 w-9 min-h-[36px] min-w-[36px] text-muted-foreground hover:text-primary"
-                          onClick={() =>
-                            setPendingArchive({ kind: 'vendor', id: v.id, name: v.name })
-                          }
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        <>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Edit ${v.name}`}
+                            className="h-9 w-9 min-h-[36px] min-w-[36px] text-muted-foreground hover:text-foreground"
+                            onClick={() => openEditVendorModal(v)}
+                          >
+                            <Edit3 className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Delete ${v.name}`}
+                            className="h-9 w-9 min-h-[36px] min-w-[36px] text-muted-foreground hover:text-primary"
+                            onClick={() =>
+                              setPendingArchive({ kind: 'vendor', id: v.id, name: v.name })
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -1215,6 +1379,52 @@ export function OrdersPage() {
               </div>
             </div>
 
+            <div className="grid gap-3 rounded-lg border border-border bg-secondary/20 p-3 sm:grid-cols-3 items-end">
+              <div>
+                <Label htmlFor="po-edit-deliv">Expected delivery</Label>
+                <Input
+                  id="po-edit-deliv"
+                  type="date"
+                  value={poEditDelivery}
+                  onChange={(e) => setPoEditDelivery(e.target.value)}
+                />
+              </div>
+              <div className="sm:col-span-2 flex gap-2 items-end">
+                <div className="flex-1">
+                  <Label htmlFor="po-edit-notes">PO Notes</Label>
+                  <Input
+                    id="po-edit-notes"
+                    value={poEditNotes}
+                    onChange={(e) => setPoEditNotes(e.target.value)}
+                    placeholder="Delivery instructions or reference"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={async () => {
+                    const nextDate = poEditDelivery || null;
+                    const nextNotes = poEditNotes.trim() || null;
+                    const { error } = await supabase
+                      .from('purchase_orders')
+                      .update({ expected_delivery_date: nextDate, notes: nextNotes })
+                      .eq('id', selectedPo.id);
+                    if (error) {
+                      toast.error(error.message);
+                      return;
+                    }
+                    setSelectedPo((prev) =>
+                      prev ? { ...prev, expected_delivery_date: nextDate, notes: nextNotes } : null
+                    );
+                    void queryClient.invalidateQueries({ queryKey: ['purchase_orders'] });
+                    toast.success('PO details updated');
+                  }}
+                >
+                  Save details
+                </Button>
+              </div>
+            </div>
+
             <div className="divide-y divide-border rounded-lg border border-border">
               {selectedPoLines.length === 0 ? (
                 <p className="p-4 text-sm text-muted-foreground">
@@ -1266,8 +1476,15 @@ export function OrdersPage() {
         )}
       </Modal>
 
-      {/* New Vendor Modal */}
-      <Modal open={vendorModalOpen} onClose={() => setVendorModalOpen(false)} title="New vendor">
+      {/* Vendor Modal */}
+      <Modal
+        open={vendorModalOpen}
+        onClose={() => {
+          setEditingVendorId(null);
+          setVendorModalOpen(false);
+        }}
+        title={editingVendorId ? 'Edit vendor' : 'New vendor'}
+      >
         <form onSubmit={vendorForm.handleSubmit(onSaveVendor)} className="space-y-4">
           <div>
             <Label htmlFor="v-name">Vendor name *</Label>
@@ -1304,8 +1521,15 @@ export function OrdersPage() {
         </form>
       </Modal>
 
-      {/* New Product Modal */}
-      <Modal open={productModalOpen} onClose={() => setProductModalOpen(false)} title="New product">
+      {/* Product Modal */}
+      <Modal
+        open={productModalOpen}
+        onClose={() => {
+          setEditingProductId(null);
+          setProductModalOpen(false);
+        }}
+        title={editingProductId ? 'Edit product' : 'New product'}
+      >
         <form onSubmit={productForm.handleSubmit(onSaveProduct)} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
