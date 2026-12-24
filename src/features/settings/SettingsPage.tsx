@@ -1,6 +1,19 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, ExternalLink, Plus, Trash2, UserPlus } from 'lucide-react';
+import {
+  Building2,
+  Check,
+  Copy,
+  Database,
+  ExternalLink,
+  ListChecks,
+  Plus,
+  Save,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,7 +26,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
 import { MfaEnrollCard } from '@/features/auth/MfaEnrollCard';
-import { supabase, type UserRole } from '@/lib/supabase';
+import { formatRoleLabel, supabase, type UserRole } from '@/lib/supabase';
 import {
   DEFAULT_SETTINGS,
   useLookupValues,
@@ -39,11 +52,22 @@ const LOOKUP_KINDS: Array<{ kind: LookupKind; label: string }> = [
   { kind: 'product_category', label: 'Product categories' },
 ];
 
+const SETTINGS_TABS = [
+  { id: 'studio', label: 'Studio & Routing', icon: Building2 },
+  { id: 'team', label: 'Team & Roles', icon: Users },
+  { id: 'templates', label: 'Templates & Lists', icon: ListChecks },
+  { id: 'data', label: 'Data & Audit', icon: Database },
+  { id: 'security', label: 'Security', icon: ShieldCheck },
+] as const;
+
+type SettingsTab = (typeof SETTINGS_TABS)[number]['id'];
+
 export function SettingsPage() {
   const { profile } = useAuth();
   const isOwner = profile?.role === 'owner';
   const queryClient = useQueryClient();
 
+  const [tab, setTab] = useState<SettingsTab>('studio');
   const { data: settings, isLoading: settingsLoading } = useSettings();
   const updateSettings = useUpdateSettings();
   const { data: team = [], isLoading: teamLoading } = useTeamProfiles();
@@ -245,7 +269,8 @@ export function SettingsPage() {
     return (
       <div className="space-y-4">
         <Skeleton className="h-10 w-48" />
-        <Skeleton className="h-64 w-full" />
+        <Skeleton className="h-12 w-full max-w-2xl rounded-full" />
+        <Skeleton className="h-72 w-full rounded-xl" />
       </div>
     );
   }
@@ -265,459 +290,528 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Settings</h1>
-          <p className="text-base text-muted-foreground">
-            Studio defaults, team roles, lead routing, and enquiry embeds.
-          </p>
+      {/* Header & Section Tabs */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Settings</h1>
+            <p className="text-sm text-muted-foreground md:text-base">
+              Studio defaults, role permissions, templates, backups, and security.
+            </p>
+          </div>
+          {tab === 'studio' && (
+            <Button type="button" onClick={() => void handleSaveCompany()} disabled={updateSettings.isPending}>
+              <Save className="mr-1.5 h-4 w-4" />
+              <span>{updateSettings.isPending ? 'Saving…' : 'Save studio settings'}</span>
+            </Button>
+          )}
         </div>
-        {!isOwner && <Badge variant="neutral">Read-only (Owner edits)</Badge>}
+
+        <div
+          role="tablist"
+          aria-label="Settings sections"
+          className="flex items-center gap-2 overflow-x-auto pb-1"
+        >
+          {SETTINGS_TABS.map(({ id, label, icon: Icon }) => {
+            const active = tab === id;
+            return (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={active}
+                type="button"
+                onClick={() => setTab(id)}
+                className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors ${
+                  active
+                    ? 'bg-[#D9232A] text-white shadow-sm'
+                    : 'border border-border bg-card text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Company & Lead Routing */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Studio Profile & Lead Routing</CardTitle>
-          <CardDescription>
-            Company timezone, currency, and automatic round-robin assignment across active designers.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <Label htmlFor="s-company">Company name</Label>
-              <Input
-                id="s-company"
-                disabled={!isOwner}
-                value={companyForm.company_name}
-                onChange={(e) => setCompanyForm((f) => ({ ...f, company_name: e.target.value }))}
-              />
-            </div>
-            <div>
-              <Label htmlFor="s-email">Studio email</Label>
-              <Input
-                id="s-email"
-                type="email"
-                disabled={!isOwner}
-                value={companyForm.email}
-                onChange={(e) => setCompanyForm((f) => ({ ...f, email: e.target.value }))}
-              />
-            </div>
-            <div>
-              <Label htmlFor="s-phone">Studio phone</Label>
-              <Input
-                id="s-phone"
-                disabled={!isOwner}
-                value={companyForm.phone}
-                onChange={(e) => setCompanyForm((f) => ({ ...f, phone: e.target.value }))}
-              />
-            </div>
-            <div>
-              <Label htmlFor="s-state">State (for GST split)</Label>
-              <Input
-                id="s-state"
-                disabled={!isOwner}
-                value={companyForm.state}
-                onChange={(e) => setCompanyForm((f) => ({ ...f, state: e.target.value }))}
-              />
-            </div>
-            <div>
-              <Label htmlFor="s-currency">Currency (ISO)</Label>
-              <Input
-                id="s-currency"
-                disabled={!isOwner}
-                value={companyForm.currency}
-                onChange={(e) => setCompanyForm((f) => ({ ...f, currency: e.target.value }))}
-              />
-            </div>
-            <div>
-              <Label htmlFor="s-timezone">Time zone</Label>
-              <Input
-                id="s-timezone"
-                disabled={!isOwner}
-                value={companyForm.timezone}
-                onChange={(e) => setCompanyForm((f) => ({ ...f, timezone: e.target.value }))}
-              />
-            </div>
-          </div>
-
-          <div>
-            <Label htmlFor="s-address">Studio address</Label>
-            <Input
-              id="s-address"
-              disabled={!isOwner}
-              value={companyForm.address}
-              onChange={(e) => setCompanyForm((f) => ({ ...f, address: e.target.value }))}
-            />
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-3">
-            <div>
-              <Label htmlFor="s-tax-mode">Tax rule</Label>
-              <Select
-                id="s-tax-mode"
-                disabled={!isOwner}
-                value={companyForm.tax_mode}
-                onChange={(e) =>
-                  setCompanyForm((f) => ({ ...f, tax_mode: e.target.value as 'flat' | 'gst_split' }))
-                }
-              >
-                <option value="gst_split">GST split (CGST+SGST / IGST)</option>
-                <option value="flat">Single flat tax rate</option>
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="s-unit">Measurement display</Label>
-              <Select
-                id="s-unit"
-                disabled={!isOwner}
-                value={companyForm.measurement_unit}
-                onChange={(e) =>
-                  setCompanyForm((f) => ({
-                    ...f,
-                    measurement_unit: e.target.value as 'sqft' | 'sqm',
-                  }))
-                }
-              >
-                <option value="sqft">Feet &amp; sq ft</option>
-                <option value="sqm">Metric (sq m)</option>
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="s-digest">Daily digest time</Label>
-              <Input
-                id="s-digest"
-                type="time"
-                disabled={!isOwner}
-                value={companyForm.digest_time}
-                onChange={(e) => setCompanyForm((f) => ({ ...f, digest_time: e.target.value }))}
-              />
-            </div>
-            <div>
-              <Label htmlFor="s-small">Small max (sq ft)</Label>
-              <Input
-                id="s-small"
-                type="number"
-                disabled={!isOwner}
-                value={companyForm.small_max_sqft}
-                onChange={(e) => setCompanyForm((f) => ({ ...f, small_max_sqft: e.target.value }))}
-              />
-            </div>
-            <div>
-              <Label htmlFor="s-medium">Medium max (sq ft)</Label>
-              <Input
-                id="s-medium"
-                type="number"
-                disabled={!isOwner}
-                value={companyForm.medium_max_sqft}
-                onChange={(e) => setCompanyForm((f) => ({ ...f, medium_max_sqft: e.target.value }))}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <Label htmlFor="s-off-start">Office open</Label>
-                <Input
-                  id="s-off-start"
-                  type="time"
-                  disabled={!isOwner}
-                  value={companyForm.office_start}
-                  onChange={(e) => setCompanyForm((f) => ({ ...f, office_start: e.target.value }))}
-                />
+      {/* TAB 1: STUDIO PROFILE, OPERATIONS, WHATSAPP & PUBLIC ENQUIRY */}
+      {tab === 'studio' && (
+        <div className="grid gap-6 xl:grid-cols-12 items-start">
+          <Card className="xl:col-span-7">
+            <CardHeader>
+              <CardTitle>Studio Profile &amp; Operations</CardTitle>
+              <CardDescription>
+                Company identity, GST state, working hours, measurement scale, and round-robin routing.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="s-company">Company name</Label>
+                  <Input
+                    id="s-company"
+                    value={companyForm.company_name}
+                    onChange={(e) => setCompanyForm((f) => ({ ...f, company_name: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="s-email">Studio email</Label>
+                  <Input
+                    id="s-email"
+                    type="email"
+                    value={companyForm.email}
+                    onChange={(e) => setCompanyForm((f) => ({ ...f, email: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="s-phone">Studio phone</Label>
+                  <Input
+                    id="s-phone"
+                    value={companyForm.phone}
+                    onChange={(e) => setCompanyForm((f) => ({ ...f, phone: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="s-state">State (for GST split)</Label>
+                  <Input
+                    id="s-state"
+                    value={companyForm.state}
+                    onChange={(e) => setCompanyForm((f) => ({ ...f, state: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="s-currency">Currency (ISO)</Label>
+                  <Input
+                    id="s-currency"
+                    value={companyForm.currency}
+                    onChange={(e) => setCompanyForm((f) => ({ ...f, currency: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="s-timezone">Time zone</Label>
+                  <Input
+                    id="s-timezone"
+                    value={companyForm.timezone}
+                    onChange={(e) => setCompanyForm((f) => ({ ...f, timezone: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="s-address">Studio address</Label>
+                  <Input
+                    id="s-address"
+                    value={companyForm.address}
+                    onChange={(e) => setCompanyForm((f) => ({ ...f, address: e.target.value }))}
+                  />
+                </div>
               </div>
-              <div>
-                <Label htmlFor="s-off-end">Office close</Label>
-                <Input
-                  id="s-off-end"
-                  type="time"
-                  disabled={!isOwner}
-                  value={companyForm.office_end}
-                  onChange={(e) => setCompanyForm((f) => ({ ...f, office_end: e.target.value }))}
-                />
-              </div>
-            </div>
-          </div>
 
-          <label className="flex min-h-[44px] items-center gap-3 rounded-md border border-border px-3 py-2 cursor-pointer">
-            <input
-              type="checkbox"
-              className="h-5 w-5 accent-[#D9232A]"
-              disabled={!isOwner}
-              checked={companyForm.round_robin_enabled}
-              onChange={(e) =>
-                setCompanyForm((f) => ({ ...f, round_robin_enabled: e.target.checked }))
-              }
-            />
-            <span className="text-base font-medium">
-              Enable round-robin assignment across active designers
-            </span>
-          </label>
-
-          <div className="space-y-3 pt-2">
-            <h3 className="text-base font-semibold">WhatsApp Message Templates</h3>
-            <div>
-              <Label htmlFor="wa-first">First response</Label>
-              <Textarea
-                id="wa-first"
-                disabled={!isOwner}
-                value={companyForm.first_response}
-                onChange={(e) => setCompanyForm((f) => ({ ...f, first_response: e.target.value }))}
-              />
-            </div>
-            <div>
-              <Label htmlFor="wa-followup">Follow-up</Label>
-              <Textarea
-                id="wa-followup"
-                disabled={!isOwner}
-                value={companyForm.follow_up}
-                onChange={(e) => setCompanyForm((f) => ({ ...f, follow_up: e.target.value }))}
-              />
-            </div>
-          </div>
-
-          {isOwner && (
-            <div className="flex justify-end">
-              <Button type="button" onClick={handleSaveCompany} disabled={updateSettings.isPending}>
-                {updateSettings.isPending ? 'Saving...' : 'Save studio settings'}
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Public Enquiry Link & Website Embed */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Public Enquiry Form & Website Embed</CardTitle>
-          <CardDescription>
-            Share the plain link or embed the form on your studio website with one script tag.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Input readOnly value={publicFormUrl} className="flex-1 font-mono text-sm" />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void copyText('url', publicFormUrl)}
-            >
-              {copiedKey === 'url' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              <span>Copy link</span>
-            </Button>
-            <a href={`/enquiry/${formSlug}`} target="_blank" rel="noreferrer">
-              <Button type="button" variant="outline">
-                <ExternalLink className="h-4 w-4" />
-                <span>Open</span>
-              </Button>
-            </a>
-          </div>
-
-          <div>
-            <Label htmlFor="embed-code">Website embed snippet</Label>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Textarea
-                id="embed-code"
-                readOnly
-                value={embedSnippet}
-                className="font-mono text-sm min-h-[72px]"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void copyText('embed', embedSnippet)}
-              >
-                {copiedKey === 'embed' ? (
-                  <Check className="h-4 w-4" />
-                ) : (
-                  <Copy className="h-4 w-4" />
-                )}
-                <span>Copy embed</span>
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Team & Roles */}
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 space-y-0">
-          <div>
-            <CardTitle>Team & Roles</CardTitle>
-            <CardDescription>
-              Manage active studio members, roles, and hourly labour rates.
-            </CardDescription>
-          </div>
-          {isOwner && (
-            <Button type="button" onClick={() => setInviteOpen(true)}>
-              <UserPlus className="h-4 w-4" />
-              <span>Invite member</span>
-            </Button>
-          )}
-        </CardHeader>
-        <CardContent>
-          {teamLoading ? (
-            <Skeleton className="h-24 w-full" />
-          ) : (
-            <div className="space-y-3">
-              {(() => {
-                const activeOwnerCount = team.filter((m) => m.role === 'owner' && m.active).length;
-                return team.map((member) => {
-                  const isOnlyActiveOwner =
-                    member.role === 'owner' && member.active && activeOwnerCount <= 1;
-
-                  return (
-                    <div
-                      key={member.id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border p-4"
+              <div className="border-t border-border pt-5 space-y-4">
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                  Tax, Schedule &amp; Size Thresholds
+                </h3>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="s-tax-mode">Tax rule</Label>
+                    <Select
+                      id="s-tax-mode"
+                      value={companyForm.tax_mode}
+                      onChange={(e) =>
+                        setCompanyForm((f) => ({ ...f, tax_mode: e.target.value as 'flat' | 'gst_split' }))
+                      }
                     >
-                      <div>
-                        <p className="font-semibold text-foreground">{member.full_name}</p>
-                        <p className="text-sm text-muted-foreground">
-                          Rate: {member.labour_rate_per_hour}/hr ·{' '}
-                          {member.active ? 'Active' : 'Inactive'}
-                          {isOnlyActiveOwner ? ' · Primary Owner (add another Owner to change)' : ''}
-                        </p>
-                      </div>
+                      <option value="gst_split">GST split (CGST+SGST / IGST)</option>
+                      <option value="flat">Single flat tax rate</option>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="s-unit">Measurement display</Label>
+                    <Select
+                      id="s-unit"
+                      value={companyForm.measurement_unit}
+                      onChange={(e) =>
+                        setCompanyForm((f) => ({
+                          ...f,
+                          measurement_unit: e.target.value as 'sqft' | 'sqm',
+                        }))
+                      }
+                    >
+                      <option value="sqft">Feet &amp; sq ft</option>
+                      <option value="sqm">Metric (sq m)</option>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="s-digest">Daily digest time</Label>
+                    <Input
+                      id="s-digest"
+                      type="time"
+                      value={companyForm.digest_time}
+                      onChange={(e) => setCompanyForm((f) => ({ ...f, digest_time: e.target.value }))}
+                    />
+                  </div>
+                </div>
 
-                      {isOwner ? (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Select
-                            aria-label={`Role for ${member.full_name}`}
-                            value={member.role}
-                            disabled={isOnlyActiveOwner}
-                            className="w-40"
-                            onChange={(e) =>
-                              updateTeamProfile.mutate({
-                                id: member.id,
-                                role: e.target.value as UserRole,
-                              })
-                            }
-                          >
-                            <option value="owner">Owner</option>
-                            <option value="manager">Manager</option>
-                            <option value="designer">Designer</option>
-                            <option value="site_engineer">Site Engineer</option>
-                            <option value="accountant">Accountant</option>
-                            <option value="hr">HR</option>
-                          </Select>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            disabled={isOnlyActiveOwner}
-                            title={
-                              isOnlyActiveOwner
-                                ? 'Assign another Owner before deactivating this account'
-                                : undefined
-                            }
-                            onClick={() =>
-                              updateTeamProfile.mutate({
-                                id: member.id,
-                                active: !member.active,
-                              })
-                            }
-                          >
-                            {member.active ? 'Deactivate' : 'Activate'}
-                          </Button>
-                        </div>
-                      ) : (
-                        <Badge>{member.role}</Badge>
-                      )}
-                    </div>
-                  );
-                });
-              })()}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                <div className="grid gap-4 grid-cols-2 sm:grid-cols-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="s-small">Small max (sq ft)</Label>
+                    <Input
+                      id="s-small"
+                      type="number"
+                      value={companyForm.small_max_sqft}
+                      onChange={(e) => setCompanyForm((f) => ({ ...f, small_max_sqft: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="s-medium">Medium max (sq ft)</Label>
+                    <Input
+                      id="s-medium"
+                      type="number"
+                      value={companyForm.medium_max_sqft}
+                      onChange={(e) => setCompanyForm((f) => ({ ...f, medium_max_sqft: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="s-off-start">Office open</Label>
+                    <Input
+                      id="s-off-start"
+                      type="time"
+                      value={companyForm.office_start}
+                      onChange={(e) => setCompanyForm((f) => ({ ...f, office_start: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="s-off-end">Office close</Label>
+                    <Input
+                      id="s-off-end"
+                      type="time"
+                      value={companyForm.office_end}
+                      onChange={(e) => setCompanyForm((f) => ({ ...f, office_end: e.target.value }))}
+                    />
+                  </div>
+                </div>
 
-      {isOwner && (
-        <Suspense fallback={<Skeleton className="h-72 w-full rounded-xl" />}>
-          <RoleEditorCard team={team} currency={companyForm.currency} />
-        </Suspense>
-      )}
+                <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-xl border border-border bg-secondary/30 px-4 py-2.5">
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5 shrink-0 accent-[#D9232A]"
+                    checked={companyForm.round_robin_enabled}
+                    onChange={(e) =>
+                      setCompanyForm((f) => ({ ...f, round_robin_enabled: e.target.checked }))
+                    }
+                  />
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">Round-robin lead assignment</p>
+                    <p className="text-xs text-muted-foreground">
+                      Automatically distribute incoming public enquiries across active designers.
+                    </p>
+                  </div>
+                </label>
+              </div>
 
-      <TradesSection />
+              <div className="flex justify-end border-t border-border pt-4">
+                <Button type="button" onClick={() => void handleSaveCompany()} disabled={updateSettings.isPending}>
+                  <Save className="mr-1.5 h-4 w-4" />
+                  <span>{updateSettings.isPending ? 'Saving…' : 'Save studio settings'}</span>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
 
-      <ProposalTemplatesCard />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Account Security (2FA)</CardTitle>
-          <CardDescription>
-            Optional authenticator app verification (TOTP) for studio logins.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <MfaEnrollCard />
-        </CardContent>
-      </Card>
-
-      <StudioOpsSection />
-
-      {/* Editable Lists */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Editable Lists</CardTitle>
-          <CardDescription>
-            Customize dropdown options used across leads, projects, and products.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            {LOOKUP_KINDS.map((item) => (
-              <Button
-                key={item.kind}
-                type="button"
-                variant={selectedKind === item.kind ? 'default' : 'outline'}
-                onClick={() => setSelectedKind(item.kind)}
-              >
-                {item.label}
-              </Button>
-            ))}
-          </div>
-
-          {isOwner && (
-            <form
-              className="flex flex-wrap gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void addLookup.mutate();
-              }}
-            >
-              <Input
-                value={newLookupLabel}
-                onChange={(e) => setNewLookupLabel(e.target.value)}
-                placeholder="Add new option..."
-                className="flex-1 min-w-[200px]"
-              />
-              <Button type="submit" disabled={addLookup.isPending}>
-                <Plus className="h-4 w-4" />
-                <span>Add option</span>
-              </Button>
-            </form>
-          )}
-
-          <div className="divide-y divide-border rounded-lg border border-border">
-            {lookups.map((item) => (
-              <div key={item.id} className="flex items-center justify-between px-4 py-3">
-                <span className="text-base">{item.label}</span>
-                {isOwner && (
+          <div className="space-y-6 xl:col-span-5">
+            <Card>
+              <CardHeader>
+                <CardTitle>WhatsApp Message Templates</CardTitle>
+                <CardDescription>
+                  Pre-filled click-to-chat messages used across Today &amp; Lead drawers.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="wa-first">First response</Label>
+                  <Textarea
+                    id="wa-first"
+                    className="min-h-[80px]"
+                    value={companyForm.first_response}
+                    onChange={(e) => setCompanyForm((f) => ({ ...f, first_response: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="wa-followup">Follow-up</Label>
+                  <Textarea
+                    id="wa-followup"
+                    className="min-h-[80px]"
+                    value={companyForm.follow_up}
+                    onChange={(e) => setCompanyForm((f) => ({ ...f, follow_up: e.target.value }))}
+                  />
+                </div>
+                <div className="flex justify-end">
                   <Button
                     type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Archive ${item.label}`}
-                    onClick={() => archiveLookup.mutate(item.id)}
+                    size="sm"
+                    onClick={() => void handleSaveCompany()}
+                    disabled={updateSettings.isPending}
                   >
-                    <Trash2 className="h-4 w-4 text-muted-foreground" />
+                    Save templates
                   </Button>
-                )}
-              </div>
-            ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Public Enquiry Link &amp; Website Embed</CardTitle>
+                <CardDescription>
+                  Share your studio enquiry URL or drop one script tag on your website.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="pub-form-url">Shareable URL</Label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input id="pub-form-url" readOnly value={publicFormUrl} className="flex-1 font-mono text-xs sm:text-sm" />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void copyText('url', publicFormUrl)}
+                    >
+                      {copiedKey === 'url' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                      <span>Copy</span>
+                    </Button>
+                    <a href={`/enquiry/${formSlug}`} target="_blank" rel="noreferrer">
+                      <Button type="button" variant="outline" size="sm">
+                        <ExternalLink className="h-4 w-4" />
+                        <span>Open</span>
+                      </Button>
+                    </a>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="embed-code">Website embed snippet</Label>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                    <Textarea
+                      id="embed-code"
+                      readOnly
+                      value={embedSnippet}
+                      className="flex-1 font-mono text-xs min-h-[76px]"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0"
+                      onClick={() => void copyText('embed', embedSnippet)}
+                    >
+                      {copiedKey === 'embed' ? (
+                        <Check className="h-4 w-4" />
+                      ) : (
+                        <Copy className="h-4 w-4" />
+                      )}
+                      <span>Copy embed</span>
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      )}
+
+      {/* TAB 2: TEAM MEMBERS & FLEXIBLE ROLE MATRIX */}
+      {tab === 'team' && (
+        <div className="space-y-6">
+          <Card>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 space-y-0">
+              <div>
+                <CardTitle>Team &amp; Roles</CardTitle>
+                <CardDescription>
+                  Manage active studio members, assigned roles, and hourly labour rates.
+                </CardDescription>
+              </div>
+              <Button type="button" onClick={() => setInviteOpen(true)}>
+                <UserPlus className="mr-1.5 h-4 w-4" />
+                <span>Invite member</span>
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {teamLoading ? (
+                <Skeleton className="h-24 w-full" />
+              ) : (
+                <div className="divide-y divide-border rounded-xl border border-border">
+                  {(() => {
+                    const activeOwnerCount = team.filter((m) => m.role === 'owner' && m.active).length;
+                    return team.map((member) => {
+                      const isOnlyActiveOwner =
+                        member.role === 'owner' && member.active && activeOwnerCount <= 1;
+
+                      return (
+                        <div
+                          key={member.id}
+                          className="flex flex-wrap items-center justify-between gap-4 p-4"
+                        >
+                          <div className="space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-semibold text-foreground">{member.full_name}</p>
+                              <Badge variant={member.active ? 'outline' : 'neutral'}>
+                                {formatRoleLabel(member.role)}
+                              </Badge>
+                              {!member.active && <Badge variant="warning">Inactive</Badge>}
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                              Hourly rate: {member.labour_rate_per_hour}/hr
+                              {isOnlyActiveOwner ? ' · Primary Owner (add another Owner before changing)' : ''}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <Select
+                              aria-label={`Role for ${member.full_name}`}
+                              value={member.role}
+                              disabled={isOnlyActiveOwner}
+                              className="w-40"
+                              onChange={(e) =>
+                                updateTeamProfile.mutate({
+                                  id: member.id,
+                                  role: e.target.value as UserRole,
+                                })
+                              }
+                            >
+                              <option value="owner">Owner</option>
+                              <option value="manager">Manager</option>
+                              <option value="designer">Designer</option>
+                              <option value="site_engineer">Site Engineer</option>
+                              <option value="accountant">Accountant</option>
+                              <option value="hr">HR</option>
+                            </Select>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isOnlyActiveOwner}
+                              title={
+                                isOnlyActiveOwner
+                                  ? 'Assign another Owner before deactivating this account'
+                                  : undefined
+                              }
+                              onClick={() =>
+                                updateTeamProfile.mutate({
+                                  id: member.id,
+                                  active: !member.active,
+                                })
+                              }
+                            >
+                              {member.active ? 'Deactivate' : 'Activate'}
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Suspense fallback={<Skeleton className="h-72 w-full rounded-xl" />}>
+            <RoleEditorCard team={team} currency={companyForm.currency} />
+          </Suspense>
+        </div>
+      )}
+
+      {/* TAB 3: PROPOSAL TEMPLATES, TRADES & EDITABLE DROPDOWN LISTS */}
+      {tab === 'templates' && (
+        <div className="space-y-6">
+          <ProposalTemplatesCard />
+
+          <div className="grid gap-6 xl:grid-cols-2 items-start">
+            <TradesSection />
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Editable Studio Lists</CardTitle>
+                <CardDescription>
+                  Customize dropdown options used across leads, projects, and products.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex flex-wrap gap-1.5">
+                  {LOOKUP_KINDS.map((item) => (
+                    <button
+                      key={item.kind}
+                      type="button"
+                      onClick={() => setSelectedKind(item.kind)}
+                      className={`min-h-[38px] rounded-full px-3.5 text-xs font-medium transition-colors ${
+                        selectedKind === item.kind
+                          ? 'bg-[#D9232A] text-white'
+                          : 'border border-border bg-background text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                <form
+                  className="flex flex-wrap gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void addLookup.mutate();
+                  }}
+                >
+                  <Input
+                    value={newLookupLabel}
+                    onChange={(e) => setNewLookupLabel(e.target.value)}
+                    placeholder="Add new option..."
+                    className="flex-1 min-w-[200px]"
+                  />
+                  <Button type="submit" size="sm" disabled={addLookup.isPending}>
+                    <Plus className="mr-1 h-4 w-4" />
+                    <span>Add</span>
+                  </Button>
+                </form>
+
+                <div className="divide-y divide-border rounded-xl border border-border">
+                  {lookups.map((item) => (
+                    <div key={item.id} className="flex items-center justify-between px-4 py-2.5">
+                      <span className="text-sm font-medium">{item.label}</span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Archive ${item.label}`}
+                        onClick={() => archiveLookup.mutate(item.id)}
+                      >
+                        <Trash2 className="h-4 w-4 text-muted-foreground" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: NOTIFICATIONS, STORAGE METERS, BACKUPS & AUDIT LOG */}
+      {tab === 'data' && <StudioOpsSection />}
+
+      {/* TAB 5: ACCOUNT SECURITY (2FA) */}
+      {tab === 'security' && (
+        <div className="max-w-2xl">
+          <Card>
+            <CardHeader>
+              <CardTitle>Account Security (2FA)</CardTitle>
+              <CardDescription>
+                Optional authenticator app verification (TOTP) for studio logins.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <MfaEnrollCard />
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* Invite Modal */}
       <Modal
@@ -727,7 +821,7 @@ export function SettingsPage() {
         description="Send an email invite with an assigned role and hourly rate."
       >
         <form onSubmit={handleInviteSubmit} className="space-y-4">
-          <div>
+          <div className="space-y-1.5">
             <Label htmlFor="inv-name">Full name</Label>
             <Input
               id="inv-name"
@@ -736,7 +830,7 @@ export function SettingsPage() {
               onChange={(e) => setInviteData((d) => ({ ...d, fullName: e.target.value }))}
             />
           </div>
-          <div>
+          <div className="space-y-1.5">
             <Label htmlFor="inv-email">Email</Label>
             <Input
               id="inv-email"
@@ -747,7 +841,7 @@ export function SettingsPage() {
             />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="inv-role">Role</Label>
               <Select
                 id="inv-role"
@@ -764,7 +858,7 @@ export function SettingsPage() {
                 <option value="owner">Owner</option>
               </Select>
             </div>
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="inv-rate">Labour rate / hr</Label>
               <Input
                 id="inv-rate"
