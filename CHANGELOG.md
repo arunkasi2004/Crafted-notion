@@ -2,6 +2,11 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.22.2] - Advanced Analytics Studio & Interactive Report Builder
+
+### Added
+- **Twenty-Style Analytics Studio (`ReportsCharts.tsx`, `analytics.ts`, `ReportsPage.tsx`, `ReportsExecutivePdf.tsx`)**: Added Revenue Collected Area Chart, ordered Pipeline Conversion Funnel with step conversion percentages, Monthly Enquiries vs Wins Composed Chart, Lead Source & Size Mix Donut Chart, Project Budget vs Spent Utilization Bar Chart, a **Custom Report Builder** (`Leads` / `Projects` / `Payments` × `Group By` × `Count / Sum / Avg` × `Bar / Area / Donut` + instant CSV export), and lazy-loaded **Executive Analytics PDF** export (`@react-pdf/renderer`).
+
 ## [0.22.1] - Unified Sidebar Navigation & Always-On Studio Modules
 
 ### Changed

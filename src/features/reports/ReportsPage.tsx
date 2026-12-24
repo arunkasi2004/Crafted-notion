@@ -1,7 +1,8 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Download } from 'lucide-react';
+import { AlertTriangle, Download, FileText } from 'lucide-react';
+import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,6 +24,7 @@ import {
   type LeadReportRow,
 } from '@/lib/reports';
 import { supabase } from '@/lib/supabase';
+import { computePipelineFunnel } from './analytics';
 
 const ReportsCharts = lazy(() =>
   import('./ReportsCharts').then((m) => ({ default: m.ReportsCharts }))
@@ -41,12 +43,14 @@ const GrowthReportsSection = lazy(() =>
 export function ReportsPage() {
   const { profile } = useAuth();
   const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
+  const canSeeAccounts = canSeeMoney || profile?.role === 'accountant';
   const { data: settings } = useSettings();
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
 
-  const [section, setSection] = useState<'studio' | 'accounts'>('studio');
+  const [section, setSection] = useState<'studio' | 'growth' | 'accounts'>('studio');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const { data: leadRows = [], isLoading: leadsLoading } = useQuery({
     queryKey: ['reports', 'lead_response_times', profile?.role],
@@ -97,17 +101,6 @@ export function ReportsPage() {
     [filteredLeads]
   );
 
-  const pipelineByStage = useMemo(() => {
-    const map = new Map<string, { stage: string; count: number; value: number }>();
-    for (const row of filteredLeads) {
-      const entry = map.get(row.stage) ?? { stage: row.stage, count: 0, value: 0 };
-      entry.count += 1;
-      entry.value += Number(row.rough_budget) || 0;
-      map.set(row.stage, entry);
-    }
-    return Array.from(map.values());
-  }, [filteredLeads]);
-
   const { bySize: responseBySize, avgDaysLeadToSigned } = useMemo(
     () => computeResponseTimesBySize(filteredLeads),
     [filteredLeads]
@@ -117,6 +110,8 @@ export function ReportsPage() {
     () => computeMonthlyRevenue(filteredPayments),
     [filteredPayments]
   );
+
+  const funnel = useMemo(() => computePipelineFunnel(filteredLeads), [filteredLeads]);
 
   const overBudgetProjects = useMemo(
     () => financials.filter((pf) => pf.over_90_percent || Number(pf.spent_total) > Number(pf.budget_total)),
@@ -134,6 +129,38 @@ export function ReportsPage() {
 
     return { total, won, winRate, avgProjectValue, totalRevenue };
   }, [filteredLeads, financials, filteredPayments]);
+
+  const handleExportPdf = async () => {
+    setExportingPdf(true);
+    try {
+      const { downloadExecutiveReportPdf } = await import('./ReportsExecutivePdf');
+      await downloadExecutiveReportPdf({
+        companyName: settings?.company_name ?? DEFAULT_SETTINGS.company_name,
+        currency,
+        dateRangeLabel:
+          fromDate || toDate ? `${fromDate || 'Start'} to ${toDate || 'Today'}` : 'All time',
+        canSeeMoney,
+        kpis: {
+          totalLeads: kpis.total,
+          wonLeads: kpis.won,
+          winRate: kpis.winRate,
+          avgDaysToSign: avgDaysLeadToSigned,
+          totalRevenue: kpis.totalRevenue,
+          avgProjectValue: kpis.avgProjectValue,
+        },
+        funnel,
+        bySource: conversionBySource,
+        byDesigner: conversionByDesigner,
+        monthlyRevenue,
+        financials,
+      });
+      toast.success('Executive Analytics PDF exported');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'PDF export failed');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
 
   const applyPresetDays = (days: number | null) => {
     if (days === null) {
@@ -171,19 +198,30 @@ export function ReportsPage() {
               Conversion performance, studio response times, monthly revenue, and budget health.
             </p>
           </div>
-          {canSeeMoney && (
-            <div className="inline-flex gap-2">
-              <button
-                type="button"
-                onClick={() => setSection('studio')}
-                className={`min-h-[40px] rounded-full px-4 text-sm font-medium transition-colors ${
-                  section === 'studio'
-                    ? 'bg-[#D9232A] text-white'
-                    : 'border border-border bg-card text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Studio Reports
-              </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setSection('studio')}
+              className={`min-h-[40px] rounded-full px-4 text-sm font-medium transition-colors ${
+                section === 'studio'
+                  ? 'bg-[#D9232A] text-white'
+                  : 'border border-border bg-card text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              Analytics Studio
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection('growth')}
+              className={`min-h-[40px] rounded-full px-4 text-sm font-medium transition-colors ${
+                section === 'growth'
+                  ? 'bg-[#D9232A] text-white'
+                  : 'border border-border bg-card text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              Growth &amp; Targets
+            </button>
+            {canSeeAccounts && (
               <button
                 type="button"
                 onClick={() => setSection('accounts')}
@@ -195,8 +233,8 @@ export function ReportsPage() {
               >
                 Accounts &amp; Ledgers
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {section === 'studio' && (
@@ -208,7 +246,7 @@ export function ReportsPage() {
             <Input
               id="rep-from"
               type="date"
-              className="w-full sm:w-40"
+              className="w-full sm:w-36"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
             />
@@ -220,12 +258,12 @@ export function ReportsPage() {
             <Input
               id="rep-to"
               type="date"
-              className="w-full sm:w-40"
+              className="w-full sm:w-36"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
             />
           </div>
-          <div className="col-span-2 flex items-center gap-2 sm:col-span-1">
+          <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1">
             <Button type="button" variant="outline" size="sm" onClick={() => applyPresetDays(30)}>
               30d
             </Button>
@@ -235,14 +273,27 @@ export function ReportsPage() {
             <Button type="button" variant="ghost" size="sm" onClick={() => applyPresetDays(null)}>
               All time
             </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={exportingPdf || loading}
+              onClick={() => void handleExportPdf()}
+            >
+              <FileText className="mr-1.5 h-4 w-4" />
+              <span>{exportingPdf ? 'Exporting…' : 'Executive PDF'}</span>
+            </Button>
           </div>
         </div>
         )}
       </div>
 
-      {canSeeMoney && section === 'accounts' ? (
+      {canSeeAccounts && section === 'accounts' ? (
         <Suspense fallback={<Skeleton className="h-96 w-full rounded-xl" />}>
           <AccountsWorkspace />
+        </Suspense>
+      ) : section === 'growth' ? (
+        <Suspense fallback={<Skeleton className="h-44 w-full rounded-xl" />}>
+          <GrowthReportsSection currency={currency} />
         </Suspense>
       ) : (
       <>
@@ -296,22 +347,25 @@ export function ReportsPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Revenue by Month + Pipeline Value Charts (Owner & Manager ONLY) */}
-          {canSeeMoney && (
-            <Suspense
-              fallback={
-                <div className="grid gap-6 lg:grid-cols-2">
-                  <Skeleton className="h-80 w-full rounded-lg" />
-                  <Skeleton className="h-80 w-full rounded-lg" />
-                </div>
-              }
-            >
-              <ReportsCharts
-                monthlyRevenue={monthlyRevenue}
-                pipelineByStage={pipelineByStage}
-              />
-            </Suspense>
-          )}
+          {/* Rich Twenty-Style Visualizations & Custom Report Builder */}
+          <Suspense
+            fallback={
+              <div className="grid gap-6 lg:grid-cols-2">
+                <Skeleton className="h-80 w-full rounded-lg" />
+                <Skeleton className="h-80 w-full rounded-lg" />
+              </div>
+            }
+          >
+            <ReportsCharts
+              currency={currency}
+              canSeeMoney={canSeeMoney}
+              filteredLeads={filteredLeads}
+              filteredPayments={filteredPayments}
+              monthlyRevenue={monthlyRevenue}
+              conversionBySource={conversionBySource}
+              financials={financials}
+            />
+          </Suspense>
 
           {/* Lead Conversion by Source & Designer */}
           <div className="grid gap-6 lg:grid-cols-2">
@@ -642,11 +696,6 @@ export function ReportsPage() {
         </div>
       )}
 
-      {profile && (
-        <Suspense fallback={<Skeleton className="h-44 w-full rounded-xl" />}>
-          <GrowthReportsSection currency={currency} />
-        </Suspense>
-      )}
       </>
       )}
     </div>
