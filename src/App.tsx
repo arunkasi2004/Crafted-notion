@@ -60,6 +60,9 @@ const SiteVisitPage = lazy(() =>
 const ProjectsPage = lazy(() =>
   import('@/features/projects/ProjectsPage').then((m) => ({ default: m.ProjectsPage }))
 );
+const TasksPage = lazy(() =>
+  import('@/features/tasks/TasksPage').then((m) => ({ default: m.TasksPage }))
+);
 const ProjectDetailPage = lazy(() =>
   import('@/features/projects/ProjectDetailPage').then((m) => ({
     default: m.ProjectDetailPage,
@@ -199,6 +202,7 @@ function AppShellRoutes() {
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
             <Route path="/projects/:id/drawings/:drawingId" element={<DrawingTakeoffPage />} />
+            <Route path="/tasks" element={<TasksPage />} />
             <Route
               path="/projects/:projectId/proposals/:proposalId"
               element={

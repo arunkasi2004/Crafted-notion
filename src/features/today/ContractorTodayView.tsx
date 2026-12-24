@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, Camera, CheckSquare, Play, Square, Truck, Wrench } from 'lucide-react';
+import { CalendarClock, Camera, CheckCircle2, CheckSquare, Play, Square, Truck, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,7 +19,8 @@ import {
   useUpdatePunchStatus,
   useUpdateTaskStatus,
 } from '@/features/schedule/hooks';
-import { TASK_STATUSES, type TaskStatus } from '@/features/schedule/schemas';
+import { CompleteTaskModal } from '@/features/tasks/CompleteTaskModal';
+import { TASK_STATUSES, type TaskRow, type TaskStatus } from '@/features/schedule/schemas';
 import { DEFAULT_SETTINGS, useSettings } from '@/features/settings/hooks';
 import { formatDateTimeToSecond } from '@/lib/format';
 import { compressImageForUpload } from '@/lib/imageCompression';
@@ -31,6 +32,7 @@ export function ContractorTodayView() {
   const { data: settings } = useSettings();
   const tz = settings?.timezone ?? DEFAULT_SETTINGS.timezone;
   const [damageDrafts, setDamageDrafts] = useState<Record<string, string>>({});
+  const [completingTask, setCompletingTask] = useState<TaskRow | null>(null);
 
   const { data: assignedProjects = [] } = useContractorProjects();
   const { data: tasks = [] } = useProjectTasks();
@@ -120,7 +122,7 @@ export function ContractorTodayView() {
     }
   };
 
-  const toggleTimer = async (taskId: string, projectId: string) => {
+  const toggleTimer = async (taskId: string, projectId: string | null) => {
     if (!user?.id) return;
     const isStop = Boolean(runningEntry && runningEntry.task_id === taskId);
     await toggleTaskTimer.mutateAsync({
@@ -227,19 +229,26 @@ export function ContractorTodayView() {
 
       {/* Assigned Tasks */}
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CheckSquare className="h-5 w-5 text-primary" />
-            <span>Assigned Tasks</span>
-          </CardTitle>
-          <CardDescription>Update status or run a timer while on site.</CardDescription>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <CheckSquare className="h-5 w-5 text-primary" />
+              <span>Assigned Tasks</span>
+            </CardTitle>
+            <CardDescription>Update status, run a timer, or complete tasks with notes.</CardDescription>
+          </div>
+          <Link to="/tasks">
+            <Button type="button" size="sm" variant="outline">
+              All tasks
+            </Button>
+          </Link>
         </CardHeader>
         <CardContent className="space-y-3">
           {tasks.length === 0 ? (
             <p className="text-base text-muted-foreground">No tasks assigned to you right now.</p>
           ) : (
             tasks.map((t) => {
-              const proj = projectMap.get(t.project_id);
+              const proj = t.project_id ? projectMap.get(t.project_id) : undefined;
               const isRunning = runningEntry?.task_id === t.id;
               return (
                 <div
@@ -247,14 +256,27 @@ export function ContractorTodayView() {
                   className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4"
                 >
                   <div>
-                    <p className="font-semibold text-foreground">{t.title}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-foreground">{t.title}</p>
+                      <Badge variant="outline">{t.priority ?? 'Medium'}</Badge>
+                    </div>
                     <p className="text-sm text-muted-foreground">
-                      {proj?.name ?? 'Project'}
+                      {t.project_id ? proj?.name ?? 'Project' : 'General Studio Task'}
                       {proj?.site_address ? ` · ${proj.site_address}` : ''}
                       {t.due_at ? ` · Due: ${formatDateTimeToSecond(t.due_at, tz)}` : ''}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    {t.status !== 'Done' && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setCompletingTask(t)}
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>Complete</span>
+                      </Button>
+                    )}
                     <Select
                       aria-label={`Status for ${t.title}`}
                       className="w-32"
@@ -379,6 +401,11 @@ export function ContractorTodayView() {
           )}
         </CardContent>
       </Card>
+
+      <CompleteTaskModal
+        task={completingTask}
+        onClose={() => setCompletingTask(null)}
+      />
     </div>
   );
 }

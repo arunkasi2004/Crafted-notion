@@ -4,7 +4,14 @@ import { useAuth } from '@/features/auth/authContext';
 import type { ContractorRow } from '@/features/settings/TradesSection';
 import { isSupabaseConfigured } from '@/lib/env';
 import { supabase } from '@/lib/supabase';
-import type { PunchItemRow, PunchStatus, TaskRow, TaskStatus, TimeEntryRow } from './schemas';
+import type {
+  PunchItemRow,
+  PunchStatus,
+  TaskChecklistItem,
+  TaskRow,
+  TaskStatus,
+  TimeEntryRow,
+} from './schemas';
 
 export function useContractors() {
   return useQuery({
@@ -35,7 +42,11 @@ export function useProjectTasks(projectId?: string) {
       if (projectId) q = q.eq('project_id', projectId);
       const { data, error } = await q;
       if (error) throw error;
-      return (data ?? []) as TaskRow[];
+      return ((data ?? []) as Array<Partial<TaskRow>>).map((row) => ({
+        ...row,
+        priority: row.priority ?? 'Medium',
+        checklist: Array.isArray(row.checklist) ? row.checklist : [],
+      })) as TaskRow[];
     },
     enabled: isSupabaseConfigured,
   });
@@ -98,19 +109,44 @@ export function useContractorProjects() {
 
 export function useUpdateTaskStatus() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   return useMutation({
-    mutationFn: async (params: { id: string; status: TaskStatus }) => {
-      const { error } = await supabase
-        .from('tasks')
-        .update({ status: params.status })
-        .eq('id', params.id);
+    mutationFn: async (params: {
+      id: string;
+      status: TaskStatus;
+      completion_notes?: string | null;
+    }) => {
+      const patch: Record<string, unknown> = { status: params.status };
+      if (params.completion_notes !== undefined) {
+        patch.completion_notes = params.completion_notes?.trim() || null;
+      }
+      if (params.status === 'Done') {
+        patch.completed_at = new Date().toISOString();
+        patch.completed_by = user?.id ?? null;
+      } else {
+        patch.completed_at = null;
+        patch.completed_by = null;
+      }
+      const { error } = await supabase.from('tasks').update(patch).eq('id', params.id);
       if (error) throw error;
     },
-    onMutate: async ({ id, status }) => {
+    onMutate: async ({ id, status, completion_notes }) => {
       await queryClient.cancelQueries({ queryKey: ['tasks'] });
       const previous = queryClient.getQueriesData<TaskRow[]>({ queryKey: ['tasks'] });
+      const nowIso = new Date().toISOString();
       queryClient.setQueriesData<TaskRow[]>({ queryKey: ['tasks'] }, (old) =>
-        old?.map((t) => (t.id === id ? { ...t, status } : t))
+        old?.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                status,
+                completion_notes:
+                  completion_notes !== undefined ? completion_notes : t.completion_notes,
+                completed_at: status === 'Done' ? nowIso : null,
+                completed_by: status === 'Done' ? (user?.id ?? null) : null,
+              }
+            : t
+        )
       );
       return { previous };
     },
@@ -121,6 +157,34 @@ export function useUpdateTaskStatus() {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['tasks'] });
       void queryClient.invalidateQueries({ queryKey: ['calendar_visits'] });
+    },
+  });
+}
+
+export function useUpdateTaskChecklist() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: { id: string; checklist: TaskChecklistItem[] }) => {
+      const { error } = await supabase
+        .from('tasks')
+        .update({ checklist: params.checklist })
+        .eq('id', params.id);
+      if (error) throw error;
+    },
+    onMutate: async ({ id, checklist }) => {
+      await queryClient.cancelQueries({ queryKey: ['tasks'] });
+      const previous = queryClient.getQueriesData<TaskRow[]>({ queryKey: ['tasks'] });
+      queryClient.setQueriesData<TaskRow[]>({ queryKey: ['tasks'] }, (old) =>
+        old?.map((t) => (t.id === id ? { ...t, checklist } : t))
+      );
+      return { previous };
+    },
+    onError: (err: Error, _vars, ctx) => {
+      ctx?.previous?.forEach(([key, data]) => queryClient.setQueryData(key, data));
+      toast.error(err.message || 'Could not update checklist');
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
     },
   });
 }
@@ -159,7 +223,7 @@ export function useToggleTaskTimer() {
   return useMutation({
     mutationFn: async (params: {
       taskId: string;
-      projectId: string;
+      projectId: string | null;
       runningEntryId?: string;
       action: 'start' | 'stop';
     }) => {
@@ -180,7 +244,7 @@ export function useToggleTaskTimer() {
       }
       const { error } = await supabase.from('time_entries').insert({
         task_id: params.taskId,
-        project_id: params.projectId,
+        project_id: params.projectId || null,
         user_id: user!.id,
         started_at: nowIso,
         created_by: user?.id ?? null,
@@ -209,7 +273,7 @@ export function useToggleTaskTimer() {
         const optimistic: TimeEntryRow = {
           id: `optimistic-timer-${Date.now()}`,
           task_id: params.taskId,
-          project_id: params.projectId,
+          project_id: params.projectId || null,
           user_id: user?.id ?? '',
           started_at: nowIso,
           stopped_at: null,

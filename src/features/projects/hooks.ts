@@ -497,3 +497,94 @@ export function useArchiveProject() {
     onError: (err: Error) => toast.error(err.message),
   });
 }
+
+export function useManageProjectMembers() {
+  const queryClient = useQueryClient();
+  const { profile } = useAuth();
+
+  return useMutation({
+    mutationFn: async (params: {
+      projectId: string;
+      memberIds: string[];
+      ownerId?: string | null;
+      previousMemberIds?: string[];
+      previousOwnerId?: string | null;
+      actionLabel?: string;
+    }) => {
+      const { data, error } = await supabase.rpc('manage_project_members', {
+        p_project_id: params.projectId,
+        p_member_ids: params.memberIds,
+        p_owner_id: params.ownerId ?? null,
+      });
+      if (error) throw error;
+      return data as { project_id: string; owner_id: string | null; member_ids: string[] };
+    },
+    onMutate: async (params) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ['project', profile?.role, params.projectId] }),
+        queryClient.cancelQueries({ queryKey: ['projects'] }),
+      ]);
+      const previousDetail = queryClient.getQueryData<ProjectRow>([
+        'project',
+        profile?.role,
+        params.projectId,
+      ]);
+      const previousLists = queryClient.getQueriesData<ProjectRow[]>({ queryKey: ['projects'] });
+      const nextOwner = params.ownerId !== undefined ? params.ownerId : previousDetail?.owner_id ?? null;
+      const cleanMembers = Array.from(
+        new Set(params.memberIds.filter((id) => Boolean(id) && id !== nextOwner))
+      );
+      const patch: Partial<ProjectRow> = {
+        member_ids: cleanMembers,
+        ...(params.ownerId !== undefined ? { owner_id: nextOwner } : {}),
+        updated_at: new Date().toISOString(),
+      };
+      if (previousDetail) {
+        queryClient.setQueryData<ProjectRow>(['project', profile?.role, params.projectId], {
+          ...previousDetail,
+          ...patch,
+        });
+      }
+      queryClient.setQueriesData({ queryKey: ['projects'] }, (old) =>
+        patchListOrInfiniteCache<ProjectRow>(old, (items) =>
+          items.map((item) => (item.id === params.projectId ? { ...item, ...patch } : item))
+        )
+      );
+      return { previousDetail, previousLists };
+    },
+    onSuccess: (res, params) => {
+      if (params.previousMemberIds && params.actionLabel) {
+        const prevMembers = params.previousMemberIds;
+        const prevOwner = params.previousOwnerId ?? res.owner_id;
+        toast.success(params.actionLabel, {
+          duration: 10_000,
+          action: {
+            label: 'Undo',
+            onClick: async () => {
+              await supabase.rpc('manage_project_members', {
+                p_project_id: params.projectId,
+                p_member_ids: prevMembers,
+                p_owner_id: prevOwner ?? null,
+              });
+              void queryClient.invalidateQueries({ queryKey: ['project'] });
+              void queryClient.invalidateQueries({ queryKey: ['projects'] });
+            },
+          },
+        });
+      }
+    },
+    onError: (err: Error, params, context) => {
+      if (context?.previousDetail) {
+        queryClient.setQueryData(['project', profile?.role, params.projectId], context.previousDetail);
+      }
+      context?.previousLists?.forEach(([key, data]) => {
+        queryClient.setQueryData(key, data);
+      });
+      toast.error(err.message || 'Could not update project members');
+    },
+    onSettled: (_data, _err, params) => {
+      void queryClient.invalidateQueries({ queryKey: ['project', profile?.role, params.projectId] });
+      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+    },
+  });
+}

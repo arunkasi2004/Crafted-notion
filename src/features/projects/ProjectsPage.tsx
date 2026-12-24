@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Download, Plus, RotateCcw, Search } from 'lucide-react';
+import { Download, Plus, RotateCcw, Search, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -17,6 +17,7 @@ import { useClients } from '@/features/clients/hooks';
 import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
 import { downloadCsvFile } from '@/lib/csv';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
+import { formatRoleLabel } from '@/lib/supabase';
 import { prefetchProjectDetail } from '@/lib/prefetch';
 import { daysUntilTarget } from '@/lib/studioHelpers';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
@@ -29,7 +30,7 @@ import { PROJECT_STAGES, projectFormSchema, type ProjectFormInput, type ProjectS
 export function ProjectsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const canSeeMoney = profile?.role === 'owner' || profile?.role === 'manager';
   const isSiteEngineer = profile?.role === 'site_engineer';
   const [search, setSearch] = useState('');
@@ -67,11 +68,13 @@ export function ProjectsPage() {
   }, [projects, archivedProjects, stageFilter, ownerFilter]);
 
   const clientMap = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients]);
+  const [newProjectMembers, setNewProjectMembers] = useState<string[]>([]);
 
   const {
     register,
     handleSubmit,
     reset,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<ProjectFormInput>({
     resolver: zodResolver(projectFormSchema),
@@ -79,12 +82,25 @@ export function ProjectsPage() {
       project_type: 'Full Home Interior',
       size: 'Medium',
       budget: 0,
+      owner_id: user?.id ?? '',
     },
   });
 
+  const watchedLeadId = watch('owner_id') || user?.id || '';
+
   const onCreate = async (values: ProjectFormInput) => {
-    const created = await createProject.mutateAsync(values);
-    reset();
+    const created = await createProject.mutateAsync({
+      ...values,
+      owner_id: values.owner_id || user?.id || '',
+      member_ids: newProjectMembers.filter((id) => id !== (values.owner_id || user?.id)),
+    });
+    reset({
+      project_type: 'Full Home Interior',
+      size: 'Medium',
+      budget: 0,
+      owner_id: user?.id ?? '',
+    });
+    setNewProjectMembers([]);
     setModalOpen(false);
     navigate(`/projects/${created.id}`);
   };
@@ -263,6 +279,11 @@ export function ProjectsPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border text-sm">
                     <div className="flex flex-wrap items-center gap-2">
                       {p.size && <Badge variant="outline">{p.size}</Badge>}
+                      <Badge variant="neutral">
+                        <Users className="mr-1 h-3 w-3" />
+                        {(p.owner_id ? 1 : 0) +
+                          (p.member_ids ?? []).filter((m) => m !== p.owner_id).length}
+                      </Badge>
                       <ProjectTargetBadge targetDate={p.target_date} />
                       {p.site_address && (
                         <span className="text-muted-foreground truncate max-w-[180px]">
@@ -356,6 +377,49 @@ export function ProjectsPage() {
             <Label htmlFor="pr-addr">Site address</Label>
             <Input id="pr-addr" {...register('site_address')} />
           </div>
+
+          {team.length > 0 && (
+            <div className="space-y-3 rounded-lg border border-border p-3">
+              <div>
+                <Label htmlFor="pr-lead">Project lead</Label>
+                <Select id="pr-lead" {...register('owner_id')}>
+                  <option value="">Assign to me</option>
+                  {team
+                    .filter((m) => m.active)
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.full_name} ({formatRoleLabel(m.role)})
+                      </option>
+                    ))}
+                </Select>
+              </div>
+              <div>
+                <Label>Team members ({newProjectMembers.filter((id) => id !== watchedLeadId).length})</Label>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {team
+                    .filter((m) => m.active && m.id !== watchedLeadId)
+                    .map((m) => {
+                      const selected = newProjectMembers.includes(m.id);
+                      return (
+                        <Button
+                          key={m.id}
+                          type="button"
+                          size="sm"
+                          variant={selected ? 'default' : 'outline'}
+                          onClick={() =>
+                            setNewProjectMembers((prev) =>
+                              selected ? prev.filter((x) => x !== m.id) : [...prev, m.id]
+                            )
+                          }
+                        >
+                          {selected ? `✓ ${m.full_name}` : `+ ${m.full_name}`}
+                        </Button>
+                      );
+                    })}
+                </div>
+              </div>
+            </div>
+          )}
 
           <div>
             <Label htmlFor="pr-notes">Notes</Label>

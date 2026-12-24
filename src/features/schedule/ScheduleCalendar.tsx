@@ -92,7 +92,7 @@ export function ScheduleCalendar({ projectId }: ScheduleCalendarProps) {
           backgroundColor: isInstall ? '#D9232A' : isMeeting ? '#404040' : '#F4F4F5',
           borderColor: isInstall ? '#D9232A' : isMeeting ? '#404040' : '#D4D4D8',
           textColor: isInstall || isMeeting ? '#FFFFFF' : '#111111',
-          extendedProps: { href: `/projects/${t.project_id}` },
+          extendedProps: { href: t.project_id ? `/projects/${t.project_id}` : `/tasks?task=${t.id}` },
         };
       });
 

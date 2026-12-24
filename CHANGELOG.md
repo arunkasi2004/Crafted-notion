@@ -2,6 +2,13 @@
 
 All notable changes to **Crafted Notion - Studio CRM** are documented in this file.
 
+## [0.22.4] - Employee Task Management & Project Team Member Controls
+
+### Added
+- **Migration 36 & RLS Tests (`20261224000036_task_management_and_project_members.sql`, `rls_task_management_and_members.sql`)**: Extended `public.tasks` with nullable `project_id` (supporting both project and general studio tasks), `priority` (`Low` / `Medium` / `High` / `Urgent`), `assigned_by`, `assigned_at`, `started_at`, `completed_at`, `completed_by`, `completion_notes`, `checklist`, and `assignee_employee_id`, added `sync_task_lifecycle()` + `notify_task_events()` (`task_assigned` / `task_completed` notifications), updated `is_assigned_to_project()` & `tasks` RLS so any assigned employee can work on and complete assigned tasks, and added `manage_project_members()` RPC with `project_member_added` notifications.
+- **Employee Tasks Hub (`/tasks`) & Today Action Card (`TasksPage.tsx`, `TaskFormModal.tsx`, `CompleteTaskModal.tsx`, `TaskCard.tsx`, `TodayPage.tsx`, `ContractorTodayView.tsx`)**: Added `/tasks` under the **Projects** sidebar group with List/Board views, `My Tasks` / `Assigned by Me` / `All Studio Tasks` scopes, priority/project/employee filters, interactive checklists, live timers, completion notes, CSV export, and actionable `My assigned tasks` on Today.
+- **Proper Project Team Add/Remove (`ProjectMembersCard.tsx`, `ProjectDetailPage.tsx`, `ProjectsPage.tsx`)**: Added structured **Project Team & Members** management with Lead selector, searchable employee Add Member picker, explicit Remove button with 10-second Undo, New Project team assignment, and member count badges.
+
 ## [0.22.3] - Security, RBAC, Accountant Parity & Bugfix Pass
 
 ### Fixed

@@ -5,6 +5,7 @@ import {
   BarChart3,
   Briefcase,
   CalendarCheck,
+  CheckSquare,
   Eye,
   Landmark,
   LayoutGrid,
@@ -48,6 +49,7 @@ const MfaEnrollCard = lazy(() =>
 );
 
 function getMobileHeaderTitle(pathname: string): string {
+  if (pathname.startsWith('/tasks')) return 'Employee Tasks';
   if (pathname.startsWith('/hr')) return 'HR & People';
   if (pathname.startsWith('/accounts')) return 'Accounts';
   if (pathname.startsWith('/leads/')) return 'Lead Details';
@@ -67,7 +69,12 @@ function getMobileHeaderTitle(pathname: string): string {
 
 function isNavActive(pathname: string, to: string, includeChildren = true): boolean {
   if (pathname === to || pathname.startsWith(`${to}/`)) return true;
-  if (to === '/projects' && (pathname.startsWith('/visits/') || pathname.startsWith('/proposals/'))) {
+  if (
+    to === '/projects' &&
+    (pathname.startsWith('/visits/') ||
+      pathname.startsWith('/proposals/') ||
+      (includeChildren && pathname.startsWith('/tasks')))
+  ) {
     return true;
   }
   if (includeChildren && to === '/leads' && pathname.startsWith('/clients')) {
@@ -156,7 +163,10 @@ export function AppShell() {
       label: 'Projects',
       icon: Briefcase,
       show: hasAreaPermission(effective, effectiveRole, 'projects', 'view'),
-      children: undefined,
+      children: [
+        { to: '/projects', label: 'All Projects', icon: Briefcase },
+        { to: '/tasks', label: 'Tasks', icon: CheckSquare },
+      ],
     },
     {
       to: '/orders',
@@ -223,6 +233,7 @@ export function AppShell() {
     ...(canLeads ? [{ label: 'Leads Pipeline', path: '/leads' }] : []),
     ...(canClients ? [{ label: 'Clients 360°', path: '/clients' }] : []),
     { label: 'Projects & Designer Rooms', path: '/projects' },
+    { label: 'Employee Tasks & Assignments', path: '/tasks' },
     { label: 'Purchases & Vendors', path: '/orders' },
     ...(canHr ? [{ label: 'HR, Payroll, Reviews & Hiring', path: '/hr' }] : []),
     ...(hasAreaPermission(effective, effectiveRole, 'accounts', 'view')
@@ -639,6 +650,17 @@ export function AppShell() {
         description="Jump directly to any workspace."
       >
         <div className="grid grid-cols-2 gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-[48px] justify-start gap-2"
+            onClick={() => {
+              setMobileMoreOpen(false);
+              navigateSavingScroll('/tasks');
+            }}
+          >
+            <CheckSquare className="h-4 w-4 text-primary" /> Employee Tasks
+          </Button>
           {canClients && (
             <Button
               type="button"

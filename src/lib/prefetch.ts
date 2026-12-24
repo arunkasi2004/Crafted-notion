@@ -7,6 +7,7 @@ const routePrefetchers: Record<string, Array<() => Promise<unknown>>> = {
   '/today': [() => import('@/features/today/TodayPage')],
   '/leads': [() => import('@/features/leads/LeadsPage')],
   '/projects': [() => import('@/features/projects/ProjectsPage')],
+  '/tasks': [() => import('@/features/tasks/TasksPage')],
   '/clients': [() => import('@/features/clients/ClientsPage')],
   '/orders': [() => import('@/features/orders/OrdersPage')],
   '/reports': [

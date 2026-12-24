@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StorageImage } from '@/components/ui/storage-image';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/authContext';
+import { useRbac } from '@/features/rbac/rbacContextDef';
 import { useProjectFinancials } from '@/features/finance/hooks';
 import { formatDuration } from '@/features/leads/schemas';
 import { useProjectOrderSummaries } from '@/features/orders/hooks';
@@ -39,6 +40,7 @@ import {
   ProjectStageStepper,
   ProjectTargetBadge,
 } from './ProjectStageStepper';
+import { ProjectMembersCard } from './ProjectMembersCard';
 import { PROJECT_STAGES, type ProjectRow, type ProjectStage } from './schemas';
 
 const loadBoardsTab = () =>
@@ -108,6 +110,7 @@ export function ProjectDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, profile } = useAuth();
+  const { can } = useRbac();
   const [activeTab, setActiveTab] = useState<ProjectTab>('Overview');
   const [creatingProposal, setCreatingProposal] = useState(false);
   const [estimatorOpen, setEstimatorOpen] = useState(false);
@@ -319,6 +322,17 @@ export function ProjectDetailPage() {
   const role = profile?.role;
   const canSeeMoney = role === 'owner' || role === 'manager' || role === 'accountant';
   const isSiteEngineer = role === 'site_engineer';
+  const canManageTeam = Boolean(
+    !isSiteEngineer &&
+      (role === 'owner' ||
+        role === 'manager' ||
+        can('projects', 'edit') ||
+        project.owner_id === user?.id ||
+        project.created_by === user?.id)
+  );
+  const projectMemberCount =
+    (project.owner_id ? 1 : 0) +
+    (project.member_ids ?? []).filter((m) => m !== project.owner_id).length;
   const designerWorkspaceEnabled = true;
 
   const visibleTabs = TABS.filter((t) => {
@@ -362,6 +376,21 @@ export function ProjectDetailPage() {
 
         {!isSiteEngineer && (
           <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setActiveTab('Overview');
+                window.setTimeout(() => {
+                  document
+                    .getElementById('project-team-section')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 60);
+              }}
+            >
+              <Users className="h-4 w-4" />
+              <span>Team ({projectMemberCount})</span>
+            </Button>
             {canSeeMoney && (
               <Button type="button" disabled={creatingProposal} onClick={() => void handleCreateProposal()}>
                 <Plus className="h-4 w-4" />
@@ -571,73 +600,12 @@ export function ProjectDetailPage() {
             </CardContent>
           </Card>
 
-          {canSeeMoney && team.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Users className="h-5 w-5 text-primary" />
-                  <span>Project Team &amp; Members</span>
-                </CardTitle>
-                <CardDescription>
-                  Assign project owner and members (Designers / Site Engineers see assigned projects only).
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="max-w-xs">
-                  <Label htmlFor="p-owner">Project lead</Label>
-                  <Select
-                    id="p-owner"
-                    value={project.owner_id ?? ''}
-                    onChange={(e) =>
-                      void updateProject.mutate({
-                        id: project.id,
-                        patch: { owner_id: e.target.value || null },
-                      })
-                    }
-                  >
-                    <option value="">Unassigned</option>
-                    {team
-                      .filter((m) => m.active)
-                      .map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.full_name} ({m.role})
-                        </option>
-                      ))}
-                  </Select>
-                </div>
-
-                <div>
-                  <Label>Assigned members</Label>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {team
-                      .filter((m) => m.active && m.id !== project.owner_id)
-                      .map((m) => {
-                        const isMember = project.member_ids?.includes(m.id) ?? false;
-                        return (
-                          <Button
-                            key={m.id}
-                            type="button"
-                            size="sm"
-                            variant={isMember ? 'default' : 'outline'}
-                            onClick={() => {
-                              const current = project.member_ids ?? [];
-                              const next = isMember
-                                ? current.filter((x) => x !== m.id)
-                                : [...current, m.id];
-                              void updateProject.mutate({
-                                id: project.id,
-                                patch: { member_ids: next },
-                              });
-                            }}
-                          >
-                            {m.full_name} ({m.role})
-                          </Button>
-                        );
-                      })}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+          {team.length > 0 && (
+            <ProjectMembersCard
+              project={project}
+              team={team}
+              canManage={canManageTeam}
+            />
           )}
 
           {stageHistory.length > 0 && (

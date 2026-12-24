@@ -20,6 +20,8 @@ export const projectFormSchema = z.object({
   start_date: z.string().optional().or(z.literal('')),
   target_date: z.string().optional().or(z.literal('')),
   budget: z.coerce.number().min(0).default(0),
+  owner_id: z.string().optional().or(z.literal('')),
+  member_ids: z.array(z.string()).optional(),
   notes: z.string().trim().optional().or(z.literal('')),
 });
 
@@ -41,6 +43,7 @@ export interface ProjectRow {
   member_ids: string[];
   lead_id: string | null;
   notes: string | null;
+  created_by?: string | null;
   created_at: string;
   updated_at: string;
   archived_at: string | null;

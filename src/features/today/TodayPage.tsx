@@ -6,6 +6,8 @@ import {
   ArrowRight,
   CalendarClock,
   CalendarDays,
+  CheckCircle2,
+  CheckSquare,
   MessageCircle,
   PanelRightOpen,
   Phone,
@@ -24,7 +26,8 @@ import { useAuth } from '@/features/auth/authContext';
 import { useAllProjectFinancials, useOutstandingInvoices } from '@/features/finance/hooks';
 import { useLogActivity, useUpdateLead } from '@/features/leads/hooks';
 import type { LeadRow } from '@/features/leads/schemas';
-import { useProjectTasks, usePunchItems } from '@/features/schedule/hooks';
+import { useProjectTasks, usePunchItems, useUpdateTaskStatus } from '@/features/schedule/hooks';
+import type { TaskRow } from '@/features/schedule/schemas';
 import { DEFAULT_SETTINGS, useSettings, useTeamProfiles } from '@/features/settings/hooks';
 import { isSupabaseConfigured } from '@/lib/env';
 import { formatCurrency, formatDateTimeToSecond } from '@/lib/format';
@@ -63,6 +66,16 @@ const TodayApprovalsInbox = lazy(() =>
     default: m.TodayApprovalsInbox,
   }))
 );
+const TaskFormModal = lazy(() =>
+  import('@/features/tasks/TaskFormModal').then((m) => ({
+    default: m.TaskFormModal,
+  }))
+);
+const CompleteTaskModal = lazy(() =>
+  import('@/features/tasks/CompleteTaskModal').then((m) => ({
+    default: m.CompleteTaskModal,
+  }))
+);
 
 export function TodayPage() {
   const queryClient = useQueryClient();
@@ -75,6 +88,8 @@ export function TodayPage() {
   const [drawerLeadId, setDrawerLeadId] = useState<string | null>(null);
   const [inlineNoteLeadId, setInlineNoteLeadId] = useState<string | null>(null);
   const [inlineNoteText, setInlineNoteText] = useState('');
+  const [assignTaskOpen, setAssignTaskOpen] = useState(false);
+  const [completingTask, setCompletingTask] = useState<TaskRow | null>(null);
 
   useEffect(() => {
     if (profile?.role) {
@@ -88,6 +103,7 @@ export function TodayPage() {
   const logActivity = useLogActivity();
   const { data: allTasks = [] } = useProjectTasks();
   const { data: allPunchItems = [] } = usePunchItems();
+  const updateTaskStatus = useUpdateTaskStatus();
   const scopedOwnerId = !(isStudioAdmin && studioWide) && user?.id ? user.id : undefined;
   const { data: projectFinancials = [] } = useAllProjectFinancials(scopedOwnerId);
   const { data: outstandingInvoices = [] } = useOutstandingInvoices(scopedOwnerId);
@@ -232,7 +248,14 @@ export function TodayPage() {
   }
 
   const openPunchItems = allPunchItems.filter((p) => p.status === 'Open');
-  const openTasks = allTasks.filter((t) => t.status !== 'Done');
+  const openTasks = allTasks.filter((t) => {
+    if (t.status === 'Done') return false;
+    if (isStudioAdmin && studioWide) return true;
+    return (
+      t.assignee_profile_id === user?.id ||
+      (!t.assignee_profile_id && t.created_by === user?.id)
+    );
+  });
 
   return (
     <div className="space-y-6">
@@ -708,51 +731,121 @@ export function TodayPage() {
         </Card>
       )}
 
-      {(openTasks.length > 0 || openPunchItems.length > 0) && (
-        <div className="grid gap-6 md:grid-cols-2">
-          {openTasks.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Open project tasks</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {openTasks.slice(0, 6).map((t) => (
-                  <Link
-                    key={t.id}
-                    to={`/projects/${t.project_id}`}
-                    onMouseEnter={() => prefetchProjectDetail(queryClient, t.project_id, profile?.role)}
-                    onFocus={() => prefetchProjectDetail(queryClient, t.project_id, profile?.role)}
-                    onTouchStart={() => prefetchProjectDetail(queryClient, t.project_id, profile?.role)}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 hover:bg-secondary/40"
-                  >
-                    <span className="font-medium">{t.title}</span>
-                    <Badge variant="outline">{t.status}</Badge>
-                  </Link>
-                ))}
-              </CardContent>
-            </Card>
-          )}
+      <div className={`grid gap-6 ${openPunchItems.length > 0 ? 'md:grid-cols-2' : ''}`}>
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <CheckSquare className="h-5 w-5 text-primary" />
+                <span>{isStudioAdmin && studioWide ? 'Open studio tasks' : 'My assigned tasks'}</span>
+                <Badge variant="outline">{openTasks.length}</Badge>
+              </CardTitle>
+              <CardDescription>
+                Start tasks, track work, and mark deliverables complete.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setAssignTaskOpen(true)}>
+                <Plus className="h-4 w-4" />
+                <span>Assign task</span>
+              </Button>
+              <Link to="/tasks">
+                <Button type="button" size="sm" variant="outline">
+                  <span>All tasks</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {openTasks.length === 0 ? (
+              <p className="py-4 text-sm text-muted-foreground">
+                No open tasks assigned right now. Assign a task or check the full task board.
+              </p>
+            ) : (
+              openTasks.slice(0, 6).map((t) => (
+                <div
+                  key={t.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Link
+                        to={t.project_id ? `/projects/${t.project_id}` : `/tasks?task=${t.id}`}
+                        onMouseEnter={() => {
+                          if (t.project_id) {
+                            prefetchProjectDetail(queryClient, t.project_id, profile?.role);
+                          }
+                        }}
+                        className="font-medium text-foreground hover:text-primary hover:underline truncate"
+                      >
+                        {t.title}
+                      </Link>
+                      <Badge variant="outline">{t.priority ?? 'Medium'}</Badge>
+                      <Badge variant="neutral">{t.status}</Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Assignee: {teamMap.get(t.assignee_profile_id ?? '') ?? 'Unassigned'}
+                      {t.due_at ? ` · Due ${formatDateTimeToSecond(t.due_at, tz)}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {t.status === 'To do' && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => updateTaskStatus.mutate({ id: t.id, status: 'Doing' })}
+                      >
+                        Start
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => setCompletingTask(t)}
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>Complete</span>
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
 
-          {openPunchItems.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Open punch items</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {openPunchItems.slice(0, 6).map((p) => (
-                  <Link
-                    key={p.id}
-                    to={`/projects/${p.project_id}`}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 hover:bg-secondary/40"
-                  >
-                    <span className="font-medium">{p.title}</span>
-                    <Badge>{p.status}</Badge>
-                  </Link>
-                ))}
-              </CardContent>
-            </Card>
-          )}
-        </div>
+        {openPunchItems.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Open punch items</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {openPunchItems.slice(0, 6).map((p) => (
+                <Link
+                  key={p.id}
+                  to={`/projects/${p.project_id}`}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 hover:bg-secondary/40"
+                >
+                  <span className="font-medium">{p.title}</span>
+                  <Badge>{p.status}</Badge>
+                </Link>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      {assignTaskOpen && (
+        <Suspense fallback={null}>
+          <TaskFormModal open={assignTaskOpen} onClose={() => setAssignTaskOpen(false)} />
+        </Suspense>
+      )}
+
+      {completingTask && (
+        <Suspense fallback={null}>
+          <CompleteTaskModal task={completingTask} onClose={() => setCompletingTask(null)} />
+        </Suspense>
       )}
       {profile && (
         <Suspense fallback={null}>

@@ -91,12 +91,20 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
               .or(`name.ilike.${pattern},sku.ilike.${pattern}`)
               .limit(5);
 
-      const [leadsRes, clientsRes, projectsRes, proposalsRes, productsRes] = await Promise.all([
+      const tasksPromise = supabase
+        .from('tasks')
+        .select('id, title, status, priority')
+        .is('archived_at', null)
+        .ilike('title', pattern)
+        .limit(5);
+
+      const [leadsRes, clientsRes, projectsRes, proposalsRes, productsRes, tasksRes] = await Promise.all([
         leadsPromise,
         clientsPromise,
         projectsPromise,
         proposalsPromise,
         productsPromise,
+        tasksPromise,
       ]);
 
       return {
@@ -127,6 +135,12 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
           id: string;
           name: string;
           sku: string;
+        }>,
+        tasks: (tasksRes.data ?? []) as Array<{
+          id: string;
+          title: string;
+          status: string;
+          priority: string;
         }>,
       };
     },
@@ -167,6 +181,7 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                   ['Today', '/today'],
                   ['Leads Board', '/leads'],
                   ['Projects', '/projects'],
+                  ['Employee Tasks', '/tasks'],
                   ['Clients', '/clients'],
                   ['Orders', '/orders'],
                   ['Accounts', '/accounts'],
@@ -301,6 +316,27 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                     >
                       <span className="font-medium">{prod.name}</span>
                       <Badge variant="outline">{prod.sku}</Badge>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {data?.tasks && data.tasks.length > 0 && (
+              <div>
+                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Tasks
+                </p>
+                <div className="space-y-1">
+                  {data.tasks.map((task) => (
+                    <button
+                      key={task.id}
+                      type="button"
+                      onClick={() => go(`/tasks?task=${task.id}`)}
+                      className="flex w-full min-h-[44px] items-center justify-between rounded-md px-3 py-2 text-left hover:bg-secondary"
+                    >
+                      <span className="font-medium">{task.title}</span>
+                      <Badge variant="outline">{task.status}</Badge>
                     </button>
                   ))}
                 </div>

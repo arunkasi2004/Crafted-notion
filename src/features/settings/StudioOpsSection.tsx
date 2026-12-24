@@ -24,6 +24,8 @@ const NOTIFICATION_EVENTS = [
   { key: 'invoice_overdue', label: 'Invoice overdue' },
   { key: 'budget_over_90', label: 'Project budget over 90%' },
   { key: 'snag_assigned', label: 'Snag assigned or overdue' },
+  { key: 'task_assigned', label: 'Task assigned to me' },
+  { key: 'task_completed', label: 'Assigned task completed' },
   { key: 'rfi_due', label: 'RFI due or answered' },
   { key: 'activity_slipping', label: 'Schedule activity slipping' },
   { key: 'vendor_bill_due', label: 'Vendor bill due or awaiting approval' },
